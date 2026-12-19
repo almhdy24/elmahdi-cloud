@@ -40,6 +40,17 @@ Options -Indexes
 	ErrorDocument 404 index.php
 </IfModule>
 
+# Never serve PHP settings, data, or dotfiles.
+<FilesMatch "^(\.user\.ini|\.env.*|.*\.(sqlite|sqlite-wal|sqlite-shm|backup|log|sql|bak))$">
+	Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+	Header always set X-Robots-Tag "noindex, nofollow"
+	Header always set X-Content-Type-Options "nosniff"
+	Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
 # Disable server signature start
 ServerSignature Off
 # Disable server signature end
