@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useRoute} from 'vue-router'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
@@ -25,6 +26,7 @@ async function save(){
  }
  return change('draft',{draft:list})
 }
+if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)open('publish')
 </script>
 <template>
 <div class="tools"><input v-model="query" type="search" aria-label="بحث في المفاتيح" placeholder="بحث في المسودة">

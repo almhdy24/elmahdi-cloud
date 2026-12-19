@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useRoute} from 'vue-router'
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
@@ -10,6 +11,7 @@ const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public
 watch([app,kind],()=>scopes.value=[])
 function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[]}
 function submit(password:string){return change(action.value,{password,key_id:id.value,kind:kind.value,app:app.value,scopes:scopes.value})}
+if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 </script>
 <template>
 <div class="tools"><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل App لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار API Key</button></div>

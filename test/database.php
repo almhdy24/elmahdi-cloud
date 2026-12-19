@@ -76,6 +76,9 @@ $pr=['project'=>'example','env'=>'dev','target'=>'alpha'];
 $change=fn($a,$in=[])=>$projects->handle($a,$pr+['version'=>$projects->find('example','dev')['version']]+$in);
 $backup=$change('backup');
 verify($projects->handle('view',$pr+['section'=>'recovery'])['backup']['digest']===$backup['digest']);
+$summary=$projects->handle('view',$pr+['section'=>'overview']);
+verify($summary['collection_count']===1 && $summary['used']===0 && $summary['backup']['bytes']>0);
+verify($summary['published']==='[]' && !isset($summary['backup']['digest']));
 $start=microtime(true)+0.55;
 $workers=[];
 for ($i=0;$i<2;$i++) {

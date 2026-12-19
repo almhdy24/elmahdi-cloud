@@ -86,7 +86,14 @@ final class Projects
             Fault::check(is_array($in['report']));
             $out['report']=Analytics::report($this->db,$p+['id'=>$id],$in['report']);
         }
-        if ($section==='licenses' && in_array('licenses',$p['services'],true)) {
+        if ($section==='overview') {
+            $store=new Store($dataPath.'.sqlite');
+            $out['used']=$store->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
+            $out['collection_count']=$store->one('SELECT count(*) n FROM collections')['n'];
+            $out['published']=$this->published($p+['id'=>$id]);
+            $path=$dataPath.'.backup';
+            $out['backup']=is_file($path)?['created'=>filemtime($path),'bytes'=>filesize($path)]:null;
+        } elseif ($section==='licenses' && in_array('licenses',$p['services'],true)) {
             $out+=(new Licensing($this->db,$p+['id'=>$id],$this->secret))->view(new Store($authPath.'.sqlite'),$in);
         } elseif ($section === 'config') {
             $out['published'] = $this->published($p+['id'=>$id]);

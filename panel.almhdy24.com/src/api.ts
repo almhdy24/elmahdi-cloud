@@ -28,7 +28,7 @@ export interface View {
  notices:{id:number;title:string;body:string;app:string;active:number;expires:number}[]
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
  licenses:License[];more:boolean;events:{label:string;action:string;created:number}[]
- local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string};bytes:number;used:number
+ collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string};bytes:number;used:number
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string
 }
@@ -126,3 +126,19 @@ export async function choose(project:string,env:string,target=''){
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
+export const isolate=(value:string)=>'\u2066'+value+'\u2069'
+export function formatBytes(bytes:number){
+ const index=bytes>=2**30?3:bytes>=2**20?2:bytes>=1024?1:0
+ return isolate(Number((bytes/1024**index).toFixed(2))+' '+['B','KiB','MiB','GiB'][index])
+}
+const actions:Record<string,string>={
+ create:'أُنشئت البيئة',application:'سُجّلت بيانات التطبيق',settings:'تغيّرت إعدادات البيئة',
+ issue:'صدر مفتاح API',rotate:'استُبدل مفتاح API',revoke:'سُحب مفتاح API',
+ draft:'حُفظت مسودة الإعدادات',publish:'نُشر إصدار إعدادات',rollback:'استُعيد إصدار إعدادات',
+ user:'تغيّرت حالة حساب أو جلساته',file:'تغيّرت الملفات',collection:'حُفظت بنية مجموعة',
+ document:'تغيّر مستند',license:'نُفّذت عملية ترخيص','license-policy':'تغيّرت شروط الترخيص',
+ backup:'أُنشئت نسخة احتياطية',restore:'استُعيدت بيانات نسخة احتياطية',connector:'تغيّرت إعدادات المزوّد',
+ 'email-settings':'حُفظت إعدادات البريد','ai-route':'حُفظ مسار AI',notify:'نُشرت رسالة',withdraw:'سُحبت رسالة',
+ 'disk-settings':'تغيّرت ميزانية القرص'
+}
+export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}

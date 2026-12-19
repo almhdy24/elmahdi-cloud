@@ -124,3 +124,14 @@ button:disabled{cursor:not-allowed;opacity:.6}
  nav a,.linkbar a,td a{display:flex;align-items:center}
  .session-tools small{display:none}
 }
+.surface{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-inline-size:0;overflow-wrap:anywhere}
+.surface h2{margin-block-start:0}
+.rows{list-style:none;padding:0;margin:0}
+.rows li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:10px}
+.rows li+li{border-block-start:1px solid var(--line)}
+.rows time{font-size:14px;color:var(--muted)}.attention div{flex:1}.warn-text{color:var(--warn-ink)}.info-text{color:var(--info-ink)}
+.metrics,.panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-block:14px}
+.panes{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.metrics strong{display:block;font-size:18px;margin-block:6px}
+.meter{--level:var(--ok)}.meter[data-level=warn]{--level:var(--warn)}.meter[data-level=critical]{--level:var(--danger)}
+.meter small{color:var(--level);font-weight:bold}.meter progress{display:block;inline-size:100%;block-size:9px;accent-color:var(--level)}

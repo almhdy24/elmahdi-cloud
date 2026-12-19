@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import {useRoute} from 'vue-router'
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref} from 'vue'
 import {data,date,change} from '../api'
 const id=ref(0),open=ref(false),form=ref({app:'',title:'',body:'',days:7})
+if(useRoute().query.intent==='notify'&&data.value.apps.some(a=>a.scopes.includes('notices.read')))open.value=true
 </script>
 <template>
 <div class="tools"><p>رسائل داخل App تُقرأ عبر <code>/notices</code>.</p>

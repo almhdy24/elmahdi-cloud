@@ -1,26 +1,66 @@
 <script setup lang="ts">
-import {link} from '../api'
-import {useRouter} from 'vue-router'
-import {ref,computed} from 'vue'
-import {ctx,data,titles,usd,date} from '../api'
-import Grid from '../components/Grid.vue'
-import Dialog from '../components/Dialog.vue'
-const router=useRouter()
-const key='pins.'+ctx.project+'.'+ctx.env
-const pins=ref((localStorage.getItem(key)||'apps,config,keys,ai').split(',').filter(k=>Object.hasOwn(titles,k)))
-const edit=ref(false)
-const cards=computed(()=>data.value.apps.map(app=>{
- const rows=data.value.usage.filter(x=>x.app===app.slug)
- return {app,usage:rows.find(x=>x.metric==='requests'),ai:rows.find(x=>x.metric==='ai'),failures:rows.reduce((n,x)=>n+(!x.metric.startsWith('route.')?x.failures:0),0)}
-}))
-async function save(){localStorage.setItem(key,pins.value.join(','))}
+import {computed} from 'vue'
+import {data,p,ctx,link,service,usd,formatBytes,isolate,titles} from '../api'
+import Meter from '../components/Meter.vue'
+import AuditList from '../components/AuditList.vue'
+const ratio=(n:number,d:number)=>d?n*100/d:0
+const quota=computed(()=>p.value.quota*1048576)
+const local=computed(()=>ratio(data.value.used,quota.value))
+const pending=computed(()=>p.value.draft!==data.value.published)
+const cards=computed(()=>{
+ const sum=(metric:string,key:'count'|'failures'|'cost'='count')=>data.value.usage.reduce((n,r)=>n+(r.metric===metric?r[key]:0),0)
+ const requests=sum('requests'),max=data.value.apps.reduce((n,a)=>n+a.daily,0)
+ const errors=sum('ai','failures')+sum('mail','failures')
+ const cost=sum('ai','cost'),budget=data.value.apps.reduce((n,a)=>n+a.ai_budget,0)
+ return [
+  {name:'API Requests',value:isolate(requests+' / '+max),percent:ratio(requests,max)},
+  {name:'أخطاء AI والبريد',value:errors,percent:ratio(errors,sum('ai')+sum('mail'))},
+  {name:'التخزين المحلي',value:formatBytes(data.value.used)+' / '+formatBytes(quota.value),percent:local.value},
+  {name:'تكلفة AI التقديرية',value:isolate(usd(cost)),percent:ratio(cost,budget)}
+ ]
+})
+const attention=computed(()=>{
+ const rows:{level:string;title:string;note:string;section:string;label:string}[]=[]
+ const add=(level:string,title:string,note:string,section:string,label:string)=>rows.push({level,title,note,section,label})
+ const backup=data.value.backup
+ if(!p.value.enabled)add('حرج','البيئة متوقفة','لا يمكن للتطبيقات الوصول إلى الخدمات.','settings','إدارة البيئة')
+ if(!backup||Date.now()/1000-backup.created>604800)add('تنبيه',backup?'النسخة الاحتياطية قديمة':'لا توجد نسخة احتياطية لهذا النطاق','أنشئ نسخة قبل تغيير البيانات.','recovery','النسخ')
+ if(local.value>=80)add(local.value>=95?'حرج':'تنبيه','التخزين المحلي وصل إلى '+Math.round(local.value)+'%','راجع الملفات المتبقية قبل بلوغ الحد.','storage','الملفات')
+ if(p.value.registration&&service('auth'))add('معلومة','التسجيل مفتوح','يمكن للمستخدمين إنشاء حسابات جديدة.','settings','الإعدادات')
+ if(pending.value)add('معلومة','مسودة إعدادات غير منشورة','لا تظهر التغييرات للعملاء بعد.','config','مراجعة')
+ return rows
+})
+const services=computed(()=>[
+ ['config','الإصدار '+p.value.revision],['database',data.value.collection_count+' Collections'],
+ ['storage',Math.round(local.value)+'% محلي'],['auth',p.value.registration?'التسجيل مفتوح':'التسجيل مغلق'],
+ ['licenses',service('require_storage')||service('require_database')?'شروط وصول مفعّلة':'اختياري']
+])
 </script>
 <template>
-<div class="row"><bdi>{{ctx.project}} / {{ctx.env}}</bdi><button @click="edit=true">تخصيص الاختصارات</button></div>
-<div class="linkbar"><RouterLink v-for="k in pins.filter(k=>router.hasRoute(k))" :key="k" :to="link(k)">{{titles[k]}}</RouterLink></div>
-<h2>App Usage اليوم · UTC</h2>
-<Grid :rows="cards" :headers="['App','Platform','Usage / Quota','AI Requests','AI Cost (est.)','Errors']" :cells="r=>[r.app.name+(r.app.enabled?'':' · متوقف'),r.app.platform,(r.usage?.count||0)+' / '+r.app.daily,r.ai?.count||0,usd(r.ai?.cost||0),r.failures]" empty="لم تسجّل أي App بعد."></Grid>
-<div class="tools"><RouterLink v-if="router.hasRoute('apps')" :to="link('apps')">إدارة Apps ←</RouterLink></div>
-<h2>آخر التغييرات</h2><Grid :rows="data.audit.slice(0,8)" :headers="['العملية','التوقيت']" :cells="a=>[a.action,date(a.created)]"/>
-<Dialog confirm="احفظ الاختصارات" v-if="edit" title="اختصارات هذا الجهاز" :submit="save" @close="edit=false"><div class="split"><label v-for="(name,k) in titles" v-show="k!=='objects'" :key="k" class="check"><input type="checkbox" v-model="pins" :value="k">{{name}}</label></div></Dialog>
+<div class="linkbar">
+ <RouterLink v-if="service('config')" :to="link('config',{intent:'publish'})">نشر إعدادات</RouterLink>
+ <RouterLink v-if="data.apps.length" :to="link('keys',{intent:'issue'})">إصدار مفتاح</RouterLink>
+ <RouterLink v-else :to="link('apps')">تسجيل أول App</RouterLink>
+ <RouterLink v-if="data.apps.some(a=>a.enabled&&a.scopes.includes('notices.read'))" :to="link('notifications',{intent:'notify'})">نشر رسالة</RouterLink>
+</div>
+<section class="surface" v-if="attention.length"><h2>يحتاج انتباهك</h2>
+ <ul class="rows attention"><li v-for="r in attention" :key="r.title">
+  <strong :class="r.level==='حرج'?'danger':r.level==='تنبيه'?'warn-text':'info-text'">{{r.level}}</strong>
+  <div>{{r.title}}<small>{{r.note}}</small></div><RouterLink :to="link(r.section)">{{r.label}}</RouterLink>
+ </li></ul>
+</section><p v-else>لا شيء يحتاج انتباهك</p>
+<h2>اليوم · UTC</h2>
+<small>الطلبات والتكلفة لكل التطبيقات. التخزين والمجموعات والنسخة تخص {{ctx.target||'قاعدة البيئة المشتركة'}}.</small>
+<div class="metrics">
+ <section v-for="r in cards" :key="r.name" class="surface">
+  <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter :label="r.name" :percent="r.percent"/>
+ </section>
+</div>
+<div class="panes">
+ <section class="surface"><h2>آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('recovery')">كل السجل</RouterLink></section>
+ <section class="surface"><h2>الخدمات</h2><ul class="rows">
+  <li v-for="[key,detail] in services" :key="key"><RouterLink :to="link(key)">{{titles[key]}}</RouterLink>
+   <span>{{service(key)?'مفعّلة':'متوقفة'}}<small>{{detail}}</small></span></li>
+ </ul></section>
+</div>
 </template>

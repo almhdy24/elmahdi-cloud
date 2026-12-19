@@ -58,3 +58,4 @@
 ## Owner backup metadata
 
 A recovery view includes backup.digest, the SHA-256 digest of the current SQLite snapshot for the selected scope. Restore still requires the digest, owner password and paused environment.
+The owner overview view also returns used (local file bytes), collection_count, published, and backup metadata for the selected scope. Only recovery includes the digest. Usage counters for requests, mail and AI are environment-wide UTC totals grouped by App.
