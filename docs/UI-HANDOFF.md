@@ -176,3 +176,12 @@ Supersedes the language and palette rules of rounds 2 to 4 (glossary, "developer
 8. Project settings: Save changes stays enabled and says "No changes" until you edit a field.
 9. Activity: tap a time to see the absolute time and the ISO-8601 value.
 10. At 360px: no sideways scroll on Overview, Keys, Config, Authentication; the row menu opens inside the screen.
+
+## Round 6: first-run guidance and Licenses
+
+- Empty install: `/welcome` shows a three-step guide with "Create project waraqatak" (prefills name, ID and the prod environment).
+- Overview checklist deep-links: Register app (`intent=register`), Create key (`intent=issue`), Issue license (`licenses?intent=issue`, shown when Licenses is on).
+- Licenses: "Set up licenses" guide (4 steps with status, then Dart code from `sdk/dart`: `CloudLicenses`, `check()`, `redeem(code)`), radio cards for Device / Account / Account + Device, 30/90/365 day shortcuts, empty state, status chip in detail, one-time code text in the secret dialog.
+- Live field messages (`idProblem`, `featureProblem`, `versionProblem`, `scopeProblem` in `api.ts`): Project ID, Environment ID, App ID, Config key, fingerprint, digest, custom feature.
+- Toast live region stays mounted; danger toasts use `role="alert"`.
+- Not checked in a browser: layout at 360px, focus order, the `:has()` selector for radio cards.
