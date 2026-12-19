@@ -198,3 +198,6 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 [data-density=compact] .scroll td,[data-density=compact] .scroll th{padding-block:4px}[data-density=compact] .rows li,[data-density=compact] .res-list a{min-block-size:36px}
 [data-density=compact] .tile,[data-density=compact] .ui-card{padding:10px}
 .owner-menu .ui-seg{inline-size:100%}.owner-menu .ui-seg button{flex:1;padding-inline:8px}
+.grid-12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--space-4)}.grid-12>.span-4{grid-column:span 4}.grid-12>.span-6{grid-column:span 6}.grid-12>.span-8{grid-column:span 8}.grid-12>.span-12{grid-column:span 12}
+@media(max-width:1023px){.grid-12>*{grid-column:1/-1!important}}
+@media(min-width:1024px){.workspace{max-inline-size:1180px}}

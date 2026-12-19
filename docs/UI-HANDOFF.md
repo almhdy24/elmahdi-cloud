@@ -91,3 +91,32 @@ Decisions: no Tajawal Medium (no install attempted, avoids risking the dev serve
 Remainder, in priority order: (1) Database, Notifications, Licenses, Providers, Settings and Activity onto `EmptyState`/`Badge`/`InlineBanner`; (2) Arabic error texts in `messages.ts`; (3) dark theme from the same tokens; (4) device review of the Overview hero at 360px.
 
 Owner checks on the phone: Overview hero colours change with state (create a pause or old backup to see amber/red); stepper rows are tappable across the whole row and the next step is highlighted; the pill in the header opens the scope sheet and shows إنتاج in amber; refresh icon spins; More sheet has three titled groups; Usage page shows the sentence, one bar and a legend row for every segment; digits are Western everywhere; times say Khartoum; input borders are visible; nothing scrolls sideways at 360px; Config, Keys, Apps and Analytics read in Arabic.
+
+---
+
+# Round 4: console soul (v3)
+
+## Step A: crashes and bugs
+
+- **Root cause of "Cannot read properties of undefined (reading 'some')":** my own getting-started stepper read `data.keys.some(...)`, but the Overview view returns only `keys_active` (a count); `keys` exists only in the Keys section (`Projects.php` view per section, `Platform::view`). Fixed (`keys_active>0`) and made structural: `normalizeView()` in `api.ts` fills a safe default for every field the UI reads (lists, counters, `published`, `report`, `templates`, `local_usage`, `selected.services/draft`, app `scopes/allowed_backends/limits`). It is called where the view is stored. `parseList()` replaces unguarded `JSON.parse` of key scopes and config drafts.
+- **Fault panel:** `app.config.errorHandler` and `onErrorCaptured` in `Shell.vue` set `fault`; the page area shows "تعذّر عرض هذه الصفحة" with a collapsed LTR technical detail, "إعادة المحاولة" and "العودة إلى النظرة العامة". `friendly()` makes sure only Arabic text reaches banners; any other exception shows a generic Arabic line.
+- **Quantities:** pure functions in `src/format.ts` (`formatQty`, `qtyBytes`, `formatOf`, `pctOf`, `bytesText`, `relTime`). "used / limit" is one isolated LTR unit, used first. A limit of 0 or missing prints "· بدون حد", has no percentage and no progress bar (`pctOf` returns null; Overview tiles skip the meter). Migrated: Overview tiles, Storage, Database, Usage (local/R2 quota cell), R2 quota cell. Remaining places print a single value, not two numbers.
+- **Visual:** circle and greeting removed; remaining English phrases translated; reasons added for disabled controls (Settings save, AI route app, App platform, Licence binding; others already had one).
+- **SSR smoke harness:** `npm run test:ui` (`node test/ui/run.mjs`) loads every page and the Shell through Vite's `ssrLoadModule` in middleware mode (no port) and renders with `vue/server-renderer` against 7 fixtures in `test/ui/fixtures` (empty project, no apps, minimal, full, paused prod, errors and warnings, missing fields), plus pure-helper checks. It fails on a throw, on "undefined", "NaN", "[object", "Cannot read", "TypeError", or a raw English alert. 139 checks pass. **Second check that it works:** I temporarily restored the old `data.keys.some` and removed `keys` from the defaults; the harness failed with the owner's exact message on the empty-project, no-apps and Shell cases, then passed again after `git checkout`. Fixtures are hand-built from the View types, not from real data. Vue renders a missing value as an empty string, so the harness cannot see a bare `{{ x }}` of undefined; it catches throws and string concatenations.
+
+## Step B: console shape
+
+| Item | State |
+|---|---|
+| B1 Page anatomy | Done in `Shell.vue` for every page: breadcrumb (project / environment / target / page), title, one-line description, collapsible "كيف يعمل هذا؟", section tabs (Storage: محلي / R2). Pages keep their own toolbar below; a per-page primary action slot in the header was not built. |
+| B2 Overview | Done: slim status strip (dot + shape + words, Khartoum time, inline stats), 2/4-column tiles, services list with status dot and chevron, activity with relative time (tap shows the absolute time), attention only when non-empty, stepper collapses to "الخطوات الأولى N من M" past half and disappears when complete. Sparkline and trend arrow: not built, because the Overview view only has today's usage rows (no history); add when the API returns seven days. |
+| B3 Tables | Done: sticky header, dense rows, status words get a shape dot, ID-like columns monospace with a copy button (desktop), phones get flat compact rows instead of cards. Not done: row action menu and column sorting (the API sorts server-side only). |
+| B4 Desktop | Partly: the fixed rail with groups, the top bar (project pill, search, refresh, owner menu), max width 1180 and a `.grid-12` utility exist; side-by-side detail panels were not built. Checked by reading CSS at 360, 768, 1024, 1440 only. |
+| B5 Search | Done: Ctrl or Cmd+K palette on desktop, full-screen on phones, pages, apps, keys (keys only when the Keys section data is loaded), recents, account-search shortcut to Authentication; combobox/listbox roles and arrow keys. Users are not searched live from the palette. |
+| B6 Soul | `CodeSnippet` used for SDK quickstarts and the app base URL; relative times; help text; density toggle (مريح / مضغوط, `localStorage` `cloud.density`). Webhook URL on Providers still uses the old copy control. |
+| B7 Other pages | They get the new anatomy, tokens, labels and dense tables; `EmptyState` layouts for Database, Notifications, Licenses, Providers, Settings, Activity are not rebuilt. `messages.ts` translated (Schema, Collection, Backends, Android). |
+| B8 Dark theme | Not started. |
+
+Owner phone checklist (additions): open Overview of an environment with no keys (no error banner; steps show "أصدر مفتاحاً" as pending); read the strip and 2-column tiles; tap a time in "آخر النشاط"; tap the magnifier and type "keys"; use the owner menu to switch density; open Storage and use the two tabs; check a tile with no limit shows "· بدون حد" and no bar; trigger a failed request and confirm the message is Arabic.
+
+Remainder in priority order: (1) Overview history and sparkline once the API offers it; (2) Database, Notifications, Licenses, Providers, Settings, Activity onto `EmptyState`/`Badge`; (3) per-page primary action in the page head and row action menus; (4) side-by-side detail panels on desktop; (5) dark theme; (6) Prettier is still deliberately not used.

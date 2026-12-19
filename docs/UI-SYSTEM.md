@@ -54,3 +54,12 @@ Tokens live in `panel.almhdy24.com/src/style.css` (`:root`) and `src/ui.css` (sp
 | Healthy / needs attention / critical | سليم / يحتاج انتباهك / حرج |
 
 Technical identifiers (App ID, project id, keys, URLs, versions, sizes) stay left-to-right inside `<bdi dir="ltr">`. Quantities go through `formatQty(used, limit, unit)` ("used / limit") or `formatOf` ("X من Y") in `api.ts`, which isolate each number and unit so they never reorder. Dates and times use `date()` and `clock()` (Western digits, Africa/Khartoum); show `tzLabel` where a time is the main fact.
+
+## Console additions (v3)
+
+- `src/format.ts`: pure helpers, safe for the SSR test. `formatQty(used, limit, unit)` and `qtyBytes(used, limit)` return one LTR-isolated "used / limit" unit; no limit reads "· بدون حد" and `pctOf` returns null (no bar, no percent). `relTime(seconds)` gives "قبل 5 دقائق".
+- `normalizeView()`, `parseList()`, `friendly()` in `api.ts`: never read a view field without them; never show a raw exception.
+- `ui/CodeSnippet.vue` (language label, copy), `CommandPalette.vue`, `Grid.vue` (status dots, monospace ID columns with copy).
+- Page anatomy lives in `Shell.vue`: `pageInfo[section]` gives the description and help, `sectionTabs[section]` gives tabs.
+- Density: `density` / `setDensity` in `api.ts`, `html[data-density=compact]` in `ui.css`.
+- Test: `npm run test:ui` renders every page against `test/ui/fixtures/*.json`. Add a fixture when a new optional field appears.
