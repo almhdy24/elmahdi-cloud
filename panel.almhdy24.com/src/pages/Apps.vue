@@ -30,17 +30,17 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 </script>
 <template>
 <div class="tools"><p>لكل تطبيق هوية وصلاحيات مستقلة داخل هذه البيئة.</p><button class="primary" @click="edit()">تسجيل تطبيق</button></div>
-<Grid :rows="data.apps" :headers="['التطبيق','معرّف التطبيق','المنصة','الهوية','الحسابات','البيانات','التخزين الافتراضي','الحالة']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'مشترك':'خاص',a.share_data?'مشتركة':'خاصة',a.default_storage||'Off',a.enabled?'نشط':'متوقف']" empty="سجّل أول تطبيق للحصول على إعدادات الاتصال." ><template #default="{row}">
+<Grid :rows="data.apps" :headers="['التطبيق','معرّف التطبيق','المنصة','الهوية','الحسابات','البيانات','التخزين الافتراضي','الحالة']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'مشترك':'خاص',a.share_data?'مشتركة':'خاصة',a.default_storage==='local'?'محلي':a.default_storage==='r2'?'R2':'متوقف',a.enabled?'نشط':'متوقف']" empty="سجّل أول تطبيق للحصول على إعدادات الاتصال." ><template #default="{row}">
 <button @click="info=row">ربط</button><button @click="edit(row)">إدارة</button></template><template #empty><button class="primary" @click="edit()">تسجيل أول تطبيق</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
-<p>Default Storage · {{info.default_storage||"Off"}} · <code>/app-storage</code></p><p>العنوان الأساسي</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/apps/{{info.slug}}</pre>
+<p>التخزين الافتراضي · {{info.default_storage==='local'?'محلي':info.default_storage==='r2'?'Cloudflare R2':'متوقف'}} · <code>/app-storage</code></p><p>العنوان الأساسي</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/apps/{{info.slug}}</pre>
 <p v-if="info.origin">أصل الويب · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
 <RouterLink :to="link('keys')">إدارة المفاتيح</RouterLink></Dialog>
 <Dialog v-if="editing" :confirm="f.edit?'احفظ التغييرات':'سجّل التطبيق'"  :title="f.edit?'إدارة التطبيق':'تسجيل تطبيق'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>الاسم<input required maxlength="80" v-model.trim="f.name" name="name"></label>
 <label>معرّف التطبيق<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" :placeholder="ctx.env+'-app'"></label>
-<label>المنصة<select :disabled="f.edit" v-model="f.platform"><option v-for="x in ['android','ios','web','macos','windows','linux','server','other']" :key="x" :value="x">{{formatPlatform(x)}}</option></select></label>
+<p v-if="f.edit" class="hint">المنصة وهوية التطبيق ومعرّفه لا تتغير بعد التسجيل. لتغييرها سجّل تطبيقاً جديداً.</p><label>المنصة<select :disabled="f.edit" v-model="f.platform"><option v-for="x in ['android','ios','web','macos','windows','linux','server','other']" :key="x" :value="x">{{formatPlatform(x)}}</option></select></label>
 <label>{{f.platform==='android'?'اسم الحزمة (Package name)':f.platform==='ios'?'معرّف الحزمة (Bundle ID)':'معرّف العميل'}}<input dir="ltr" required :readonly="f.edit" v-model.trim="f.client" name="client"></label></div>
 <label v-if="f.platform==='web'">أصل الويب (Origin)<input dir="ltr" placeholder="https://app.example.org" type="url" v-model.trim="f.origin" required></label>
 <label class="check"><input type="checkbox" v-model="f.enabled">تفعيل التطبيق</label>
@@ -57,8 +57,8 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 <label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}}</label>
 </template></div></div>
 <label v-if="f.allowed_backends.length">التخزين الافتراضي<select name="default_storage" v-model="f.default_storage" required>
-<option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'Local':'Cloudflare R2'}}</option></select></label>
-<small>لا انتقال تلقائي عند الفشل. تبقى الملفات في موقعها. يخضع Local أيضاً لحدّ قاعدة البيانات. يتطلب R2 إعداد Provider.</small></fieldset>
+<option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'محلي':'Cloudflare R2'}}</option></select></label>
+<small>لا انتقال تلقائي عند الفشل. تبقى الملفات في موقعها. يخضع التخزين المحلي أيضاً لحدّ قاعدة البيانات. يتطلب R2 إعداد المزوّد.</small></fieldset>
 <Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" v-model="f.scopes"/>
 <h3 class="form-group">الحدود اليومية</h3><p>الطلبات والتكلفة يومية بتوقيت UTC. كل مليون µUSD يعادل دولاراً.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>

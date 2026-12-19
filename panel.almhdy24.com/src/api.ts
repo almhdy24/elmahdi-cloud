@@ -35,6 +35,41 @@ export interface View {
 }
 export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'التطبيقات',config:'الإعدادات عن بُعد',auth:'المصادقة',database:'قاعدة البيانات',storage:'التخزين',objects:'التخزين',licenses:'التراخيص',email:'البريد',notifications:'الإشعارات',analytics:'التحليلات',ai:'بوابة الذكاء الاصطناعي',providers:'المزوّدون',keys:'المفاتيح',security:'الأمان والجلسات',recovery:'النسخ الاحتياطية والسجل',settings:'إعدادات المشروع'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
+const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
+const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
+const emptyTemplates:Templates={reset:{subject:'',text:''},verify:{subject:'',text:''},message:{subject:'',text:''}}
+/** Parses a stored JSON list (key scopes, config) without ever throwing. */
+export function parseList<T=string>(value:unknown):T[]{
+ if(Array.isArray(value))return value as T[]
+ try{const v=JSON.parse(String(value));return Array.isArray(v)?v:[]}catch{return[]}
+}
+/** The server returns only the fields the current section needs. Every field the UI reads gets a safe default here. */
+export function normalizeView(raw:Partial<View>|undefined|null):View{
+ const v:Record<string,unknown>={...(raw||{})}
+ for(const k of listKeys)if(!Array.isArray(v[k]))v[k]=[]
+ for(const k of ['suppressed','collection_count','bytes','used','keys_active'])if(typeof v[k]!=='number')v[k]=0
+ if(typeof v.published!=='string')v.published='[]'
+ v.report={...emptyReport,...((v.report&&typeof v.report==='object'?v.report:{}) as object)}
+ v.templates={...emptyTemplates,...((v.templates as object)||{})}
+ const lu=v.local_usage as {bytes?:number;files?:number}|undefined
+ v.local_usage={bytes:Number(lu?.bytes)||0,files:Number(lu?.files)||0}
+ if(v.backup===undefined)v.backup=null
+ v.more=!!v.more
+ const sel=(v.selected&&typeof v.selected==='object'?v.selected:{}) as Partial<Project>
+ v.selected={project:'',env:'',name:'',enabled:0,version:0,revision:0,description:'',quota:0,registration:false,...sel,
+  services:Array.isArray(sel.services)?sel.services:[],draft:typeof sel.draft==='string'?sel.draft:'[]'}
+ v.apps=(v.apps as App[]).map(a=>({...a,scopes:Array.isArray(a.scopes)?a.scopes:[],allowed_backends:Array.isArray(a.allowed_backends)?a.allowed_backends:[],
+  daily:Number(a.daily)||0,ai_daily:Number(a.ai_daily)||0,ai_budget:Number(a.ai_budget)||0,mail_daily:Number(a.mail_daily)||0,local_mb:Number(a.local_mb)||0,storage_mb:Number(a.storage_mb)||0}))
+ return v as unknown as View
+}
+/** Arabic message for anything thrown. Raw English exceptions never reach the screen. */
+export function friendly(e:unknown):string{
+ if(e instanceof SyntaxError)return 'راجع صيغة JSON'
+ const m=e instanceof Error?e.message:String(e)
+ return /[\u0600-\u06FF]/.test(m)?m:'تعذّر إتمام العملية. حاول مرة أخرى.'
+}
+export const fault=ref<{detail:string}|null>(null)
+export function reportFault(e:unknown){fault.value={detail:e instanceof Error?(e.stack||e.message).slice(0,800):String(e).slice(0,800)}}
 export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
 export function bindRouter(instance:Router){router=instance}
@@ -89,7 +124,7 @@ export async function refresh(){
  try{
   const result=await request<View>('view',{...ctx,section:ctx.section==='activity'?'recovery':ctx.section,report:ctx.section==='analytics'?{}:undefined,project:ctx.project||undefined,env:ctx.env||undefined})
   if(id!==epoch)return
-  ctx.project=result.selected.project;ctx.env=result.selected.env;view.value=result;loadedKey=viewKey()
+  const normal=normalizeView(result);ctx.project=normal.selected.project||ctx.project;ctx.env=normal.selected.env||ctx.env;view.value=normal;loadedKey=viewKey()
   lastRefresh.value=Date.now()
   try{localStorage.setItem('cloud.last',JSON.stringify({project:ctx.project,env:ctx.env}))}catch{}
  }catch(e){if(id===epoch){if(loadedKey!==viewKey())view.value=undefined;error.value=(e as Error).message}}
@@ -98,7 +133,7 @@ export async function refresh(){
 export async function run(work:()=>Promise<unknown>){
  if(busy.value)return
  busy.value=true;error.value='';errorCode.value=''
- try{return await work()}catch(e){error.value=e instanceof SyntaxError?'راجع صيغة JSON':(e as Error).message;throw e}
+ try{return await work()}catch(e){error.value=friendly(e);throw e}
  finally{busy.value=false}
 }
 const done:Record<string,string>={
@@ -121,7 +156,7 @@ export async function change(action:string,body:object={}){
    const key=input.key_id?data.value.keys?.find(k=>k.id===input.key_id):undefined
    const meta=(r.secretMeta??r) as {kind?:string;scopes?:string[]}
    const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
-   const scopes=meta.scopes||(key?JSON.parse(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
+   const scopes=meta.scopes||(key?parseList(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
    secretMeta.value={kind,scopes,until:Number(r.until)||undefined}
    secretTitle.value=r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ المفتاح الآن'
    secret.value=String(r.secret)
@@ -140,11 +175,7 @@ export async function choose(project:string,env:string,target=''){
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
-export const isolate=(value:string)=>'\u2066'+value+'\u2069'
-export function formatBytes(bytes:number){
- const index=bytes>=2**30?3:bytes>=2**20?2:bytes>=1024?1:0
- return isolate(Number((bytes/1024**index).toFixed(2))+' '+['B','KiB','MiB','GiB'][index])
-}
+export {isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText} from './format'
 const actions:Record<string,string>={
  create:'أُنشئت البيئة',application:'سُجّلت بيانات التطبيق',settings:'تغيّرت إعدادات البيئة',
  issue:'صدر مفتاح API',rotate:'استُبدل مفتاح API',revoke:'سُحب مفتاح API',
@@ -172,8 +203,3 @@ export const formatFlagType=(v:string)=>Object.hasOwn(flagTypes,v)?flagTypes[v]:
 
 const envNames:Record<string,string>={prod:'إنتاج',test:'اختبار',dev:'تطوير'}
 export const formatEnv=(v:string)=>Object.hasOwn(envNames,v)?envNames[v]:v
-
-/** "used / limit unit" with the unit kept left-to-right inside the Arabic text. */
-export const formatQty=(used:number|string,limit:number|string,unit='')=>isolate(used+' / '+limit+(unit?' '+unit:''))
-/** "X من Y" sentence form. Both sides are isolated so numbers and units never reorder. */
-export const formatOf=(used:number|string,limit:number|string,unit='')=>isolate(used+(unit?' '+unit:''))+' من '+isolate(limit+(unit?' '+unit:''))

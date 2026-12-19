@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,isolate,titles,request,clock,lastRefresh,tzLabel,formatEnv} from '../api'
+import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,qtyBytes,pctOf,titles,request,clock,lastRefresh,tzLabel,formatEnv} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
@@ -26,10 +26,10 @@ const cards=computed(()=>{
  const errors=sum('ai','failures')+sum('mail','failures')
  const cost=sum('ai','cost'),budget=data.value.apps.reduce((n,a)=>n+a.ai_budget,0)
  return [
-  {name:'API Requests',value:isolate(requests+' / '+max),percent:ratio(requests,max)},
-  {name:'أخطاء AI والبريد',value:errors,percent:ratio(errors,sum('ai')+sum('mail'))},
-  {name:'التخزين المحلي',value:formatBytes(data.value.used)+' / '+formatBytes(quota.value),percent:local.value},
-  {name:'تكلفة AI التقديرية',value:isolate(usd(cost)),percent:ratio(cost,budget)}
+  {name:'طلبات الـ API',value:formatQty(requests,max),percent:pctOf(requests,max)},
+  {name:'أخطاء الذكاء الاصطناعي والبريد',value:String(errors),percent:null as number|null},
+  {name:'التخزين المحلي',value:qtyBytes(data.value.used,quota.value),percent:pctOf(data.value.used,quota.value)},
+  {name:'تكلفة الذكاء الاصطناعي (تقدير)',value:formatQty(usd(cost),budget?usd(budget):0),percent:pctOf(cost,budget)}
  ]
 })
 const attention=computed(()=>{
@@ -66,7 +66,7 @@ const steps=computed(()=>[
  {done:p.value.services.length>0,title:'فعّل الخدمات التي تحتاجها',note:'بيئة '+formatEnv(ctx.env)+' منفصلة عن غيرها.',to:link('settings'),icon:'layers'},
  {done:data.value.apps.length>0,title:'سجّل تطبيقك',note:'يحدد ما يستطيع التطبيق الوصول إليه.',to:link('apps'),icon:'box'},
  ...(service('config')?[{done:data.value.published!=='[]'&&data.value.published!=='',title:'انشر الإعدادات',note:'ما لم تنشره لا يراه التطبيق.',to:link('config'),icon:'code'}]:[]),
- {done:data.value.keys.some(k=>!k.revoked),title:'أصدر مفتاحاً عاماً',note:'يوضع في التطبيق ليتصل بالمنصة.',to:link('keys',{intent:'issue'}),icon:'key'},
+ {done:data.value.keys_active>0,title:'أصدر مفتاحاً عاماً',note:'يوضع في التطبيق ليتصل بالمنصة.',to:link('keys',{intent:'issue'}),icon:'key'},
  {done:!!data.value.backup,title:'أنشئ نسخة احتياطية',note:'قبل أن يدخل مستخدمون حقيقيون.',to:link('activity',{tab:'backups'}),icon:'archive'}
 ])
 const remaining=computed(()=>steps.value.filter(s=>!s.done).length)
@@ -74,8 +74,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 </script>
 <template>
 <section class="hero" :data-state="worst" aria-labelledby="hero-title">
- <p class="hero-hello">مرحباً بك · <bdi>{{p.name}}</bdi></p>
- <h2 id="hero-title" class="hero-title"><Icon :name="worst==='ok'?'check-circle':worst==='warn'?'alert':'danger'" :size="26"/>{{heroText}}</h2>
+  <h2 id="hero-title" class="hero-title"><Icon :name="worst==='ok'?'check-circle':worst==='warn'?'alert':'danger'" :size="26"/>{{heroText}}</h2>
  <small class="hero-time">آخر تحديث <bdi dir="ltr">{{clock(lastRefresh)}}</bdi> ({{tzLabel}})</small>
  <dl class="hero-stats">
   <div><dt>الطلبات اليوم</dt><dd>{{today.requests}}</dd></div>
@@ -105,7 +104,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 <h2 class="section-title">اليوم · UTC</h2>
 <div class="metrics">
  <section v-for="r in cards" :key="r.name" class="ui-card kpi">
-  <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter :label="r.name" :percent="r.percent"/>
+  <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter v-if="r.percent!==null" :label="r.name" :percent="r.percent"/>
  </section>
 </div>
 <section class="ui-card" aria-labelledby="health-title"><h2 id="health-title" class="ui-card-title">صحة الخادم والمزوّدين</h2>

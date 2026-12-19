@@ -52,7 +52,7 @@ function review(){
  <h2>الخدمات</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
  <label>حدّ التخزين المحلي لكل قاعدة (ميبيبايت)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
- <button class="primary" :disabled="busy||!dirty">حفظ التغييرات</button>
+ <button class="primary" :disabled="busy||!dirty">حفظ التغييرات</button> <small v-if="!dirty">لا توجد تغييرات للحفظ.</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">تجاهل التغييرات</button>
 </form>
 <section class="danger-zone">

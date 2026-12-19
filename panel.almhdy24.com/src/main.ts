@@ -1,7 +1,7 @@
 import {createApp,watch} from 'vue'
 import {createRouter,createWebHashHistory} from 'vue-router'
 import Shell from './Shell.vue'
-import {ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
+import {reportFault,ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
  bindRouter,validSlug,lastContext,loading,sessionLost} from './api'
 import './style.css'
 import './ui.css'
@@ -72,5 +72,5 @@ router.afterEach((to,_from,failure)=>{
 })
 watch(session,ok=>{if(!ok)router.replace('/login')})
 const app=createApp(Shell)
-app.config.errorHandler=(err)=>{error.value=err instanceof SyntaxError?'راجع صيغة JSON':(err as Error).message}
+app.config.errorHandler=(err)=>reportFault(err)
 app.use(router).mount('#app')

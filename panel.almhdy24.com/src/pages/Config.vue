@@ -7,9 +7,9 @@ import Button from '../components/ui/Button.vue'
 import Field from '../components/ui/Field.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import {ref,computed} from 'vue'
-import {p,data,date,change,formatFlagType} from '../api'
+import {p,data,date,change,formatFlagType,parseList} from '../api'
 type Entry={key:string;type:string;default:unknown;rules?:unknown[]}
-const entries=computed<Entry[]>(()=>JSON.parse(p.value.draft))
+const entries=computed<Entry[]>(()=>parseList<Entry>(p.value.draft))
 const query=ref(''),action=ref(''),key=ref(''),type=ref('boolean'),value=ref(''),rules=ref(''),enabled=ref(false),reason=ref(''),revision=ref(0),index=ref(-1)
 const filtered=computed(()=>entries.value.filter(e=>e.key.includes(query.value.trim().toLowerCase())))
 function open(mode:string,entry?:Entry,v=0){
@@ -20,7 +20,7 @@ function open(mode:string,entry?:Entry,v=0){
  rules.value=JSON.stringify(entry?.rules||[],null,2)
 }
 const labels:Record<string,string>={gate:'التحديث الإجباري والصيانة',edit:'تعديل القيمة',add:'إضافة قيمة',remove:'حذف القيمة من المسودة؟',publish:'نشر المسودة؟',rollback:'استعادة إصدار سابق ونشره؟'}
-const published=computed<Entry[]>(()=>{try{return JSON.parse(data.value.published)}catch{return[]}})
+const published=computed<Entry[]>(()=>parseList<Entry>(data.value.published))
 const find=(list:Entry[],k:string)=>list.find(e=>e.key===k)?.default
 const gate=computed(()=>({
  maintenance:find(entries.value,'maintenance')===true,live:find(published.value,'maintenance')===true,
@@ -70,7 +70,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 </section>
 <Grid :rows="filtered" :headers="['المفتاح','النوع','القيمة الافتراضية','القواعد']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('remove',row)">حذف</button></Grid>
-<details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(JSON.parse(data.published),null,2)}}</pre></details>
+<details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(published,null,2)}}</pre></details>
 <h2>سجل النشر</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Rollback</button></Grid>
 <Dialog v-if="action" :tone="action==='remove'?'danger':'default'" :confirm="action==='publish'?'انشر الإصدار':action==='rollback'?'ارجع إلى الإصدار '+revision:action==='remove'?'احذف من المسودة':'احفظ المسودة'" :title="labels[action]" :submit="save" @close="action=''">
 <template v-if="['publish','rollback'].includes(action)">

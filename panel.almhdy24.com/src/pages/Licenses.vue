@@ -67,7 +67,7 @@ async function save(password:string){
 <small>حساب · المزايا تتبع الحساب أينما سجّل الدخول.</small>
 <small>حساب وجهاز · يلزم الحساب والجهاز المرتبط به معاً.</small>
 <label>اسم الترخيص<input required name="label" v-model.trim="f.label" maxlength="80"></label>
-<label>الربط<select name="mode" v-model="f.mode"><option v-for="(title,key) in names" :key="key" :value="key" :disabled="key!=='device'&&!service('auth')">{{title}}</option></select></label>
+<small v-if="!service('auth')">الربط بحساب يتطلب تفعيل المصادقة من إعدادات المشروع.</small><label>الربط<select name="mode" v-model="f.mode"><option v-for="(title,key) in names" :key="key" :value="key" :disabled="key!=='device'&&!service('auth')">{{title}}</option></select></label>
 <label v-if="f.mode!=='device'">الحساب<select v-model="f.subject" name="subject"><option value="">أول حساب يستخدم الرمز</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}} {{u.verified?'':' · غير مؤكد'}}</option></select></label>
 <template v-if="f.mode!=='account'"><label>Hardware ID<select v-model="f.hardware" name="hardware"><option value="off">بدون بصمة</option><option value="required">ربط عند التفعيل</option><option value="pinned">بصمة محددة مسبقاً</option></select></label>
 <label v-if="f.hardware==='pinned'">SHA-256 فقط<input name="fingerprint" class="mono" v-model.trim="f.fingerprint" required pattern="[a-f0-9]{64}"></label>

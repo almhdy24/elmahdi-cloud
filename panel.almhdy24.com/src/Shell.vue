@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
+import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,formatEnv,clock,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,formatEnv,clock,fault,reportFault,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -36,7 +36,10 @@ function recoverScope(){
  try{localStorage.removeItem('cloud.last')}catch{}
  return router.replace('/overview')
 }
-watch(()=>route.fullPath,()=>{sheet.value='';pageFailed.value=false})
+watch(()=>route.fullPath,()=>{sheet.value='';pageFailed.value=false;fault.value=null})
+onErrorCaptured(e=>{reportFault(e);return false})
+function retryFault(){fault.value=null;void refresh()}
+function homeFault(){fault.value=null;void router.push(link('overview'))}
 watch([()=>route.fullPath,loading],async()=>{
  if(loading.value)return
  await nextTick()
@@ -112,7 +115,11 @@ function skip(){document.getElementById('page')?.focus()}
     <small v-if="ctx.section!=='usage'"><bdi dir="ltr">{{ctx.project}} / {{ctx.env}}{{targetArea&&ctx.target?' / '+ctx.target:''}}</bdi></small>
     <small v-else>كل المشاريع والبيئات</small></div>
     <p v-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'مشترك ضمن البيئة':'خاص بهذا التطبيق'}}</p>
-    <RouterView :key="[ctx.section,ctx.project,ctx.env,ctx.target].join('/')"/>
+    <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>تعذّر عرض هذه الصفحة</h2>
+     <p>حدث خطأ غير متوقع أثناء عرض الصفحة. بياناتك لم تتغير.</p>
+     <details><summary>تفاصيل تقنية</summary><pre dir="ltr">{{fault.detail}}</pre></details>
+     <div class="fault-actions"><button class="primary" @click="retryFault">إعادة المحاولة</button><button @click="homeFault">العودة إلى النظرة العامة</button></div></section>
+    <RouterView v-else :key="[ctx.section,ctx.project,ctx.env,ctx.target].join('/')"/>
    </template>
   </section>
  </main>
