@@ -21,6 +21,7 @@ function open(mode:string,entry?:Entry,v=0){
 }
 const labels:Record<string,string>={gate:'Maintenance and forced update',edit:'Edit value',add:'Add value',remove:'Remove value from draft?',publish:'Publish draft?',rollback:'Roll back to an earlier revision?'}
 const published=computed<Entry[]>(()=>parseList<Entry>(data.value.published))
+const keyError=computed(()=>key.value&&!/^[a-z][a-z0-9_]{0,63}$/.test(key.value)?'Use lowercase letters, digits and underscores, starting with a letter (max 64). Example: show_banner':'')
 const find=(list:Entry[],k:string)=>list.find(e=>e.key===k)?.default
 const gate=computed(()=>({
  maintenance:find(entries.value,'maintenance')===true,live:find(published.value,'maintenance')===true,
@@ -82,7 +83,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <Field label="Minimum app version" hint="Leave empty for no forced update" :error="versionOk?'':'Use numbers and dots, like 1.2.0'"><input dir="ltr" inputmode="decimal" v-model.trim="gateForm.min" placeholder="1.2.0"></Field>
 <InlineBanner tone="info">Saved to the draft. Publish it to reach apps.</InlineBanner></template>
 <bdi v-else-if="action==='remove'">{{key}}</bdi>
-<template v-else><label>Key<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
+<template v-else><label>Key<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" autocapitalize="none" autocomplete="off" :aria-invalid="!!keyError" aria-describedby="cfg-key-note"><small id="cfg-key-note" :class="{danger:keyError}" role="status">{{keyError||'Lowercase letters, digits and underscores, starting with a letter. Example: show_banner'}}</small></label>
 <label>Type<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
 <label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">Enable this flag</label>
 <label v-else>Default<textarea v-model="value" :class="{mono:type!=='string'}" dir="auto"/></label>

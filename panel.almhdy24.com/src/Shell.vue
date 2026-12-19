@@ -3,7 +3,7 @@ import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug,idProblem} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -172,9 +172,9 @@ function skip(){document.getElementById('page')?.focus()}
  <Dialog v-if="creating==='project'" title="New project" confirm="Create project" :submit="()=>change('create',form)" @close="finish">
  <label>Project name<input dir="auto" v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
  <label>Project ID<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
- <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'Lowercase letters, digits and hyphens. Starts with a letter.':'Start with a lowercase letter. Use 2 to 40 characters: letters, digits and hyphens.'}}</small>
+ <small id="slug-note" :class="{danger:idProblem(form.project)}" role="status">{{idProblem(form.project)||'Lowercase letters, digits and hyphens, 2 to 40 characters. Example: waraqatak'}}</small>
  <label>First environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · experiments</option><option value="dev">dev</option><option value="prod">prod · Production</option><option value="custom">Custom</option></select></label>
- <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
+ <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40" autocapitalize="none" autocomplete="off" :aria-invalid="!!idProblem(form.env)" aria-describedby="env-note"><small id="env-note" :class="{danger:idProblem(form.env,'staging')}" role="status">{{idProblem(form.env,'staging')||'Example: staging'}}</small></label>
  <p v-if="form.env==='prod'" class="warning">This is Production. Changes here reach real app users. You can add a test environment to the same project later.</p>
  <label>Description<textarea dir="auto" v-model="form.description"/></label></Dialog>
  <Dialog v-if="creating==='env'" :title="'Add environment to '+form.project" confirm="Add environment" :submit="()=>change('create',form)" @close="finish"
@@ -182,8 +182,8 @@ function skip(){document.getElementById('page')?.focus()}
  <label>Project<select v-model="form.project" @change="pickProject"><option v-for="id in projectIds" :key="id" :value="id">{{id}}</option></select></label>
  <label>Environment<select v-model="environment" @change="selectEnvironment">
   <option v-for="e in freeEnvs" :key="e" :value="e">{{e}}{{e==='prod'?' · Production':e==='test'?' · experiments':''}}</option><option value="custom">Custom</option></select></label>
- <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
- <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'This environment already exists in the project.':form.env&&!validSlug(form.env)?'The ID is not valid.':'You switch to the new environment after it is created.'}}</small>
+ <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40" autocapitalize="none" autocomplete="off" :aria-invalid="!!idProblem(form.env)" aria-describedby="env-note"><small id="env-note" :class="{danger:idProblem(form.env,'staging')}" role="status">{{idProblem(form.env,'staging')||'Example: staging'}}</small></label>
+ <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'This environment already exists in the project.':form.env&&!validSlug(form.env)?idProblem(form.env,'staging'):'You switch to the new environment after it is created.'}}</small>
  <p v-if="form.env==='prod'" class="warning">Production serves real users. It starts empty: turn on services, publish Remote Config and create keys.</p>
  <label>Description<textarea v-model="form.description"/></label></Dialog>
 <SecretDialog v-if="secret"/>

@@ -32,7 +32,7 @@ async function submit(password:string){
  :description="restoring?'This replaces the data of this environment and ends user sessions. The current data is saved first as prerestore.backup (one slot, overwritten by the next restore).':'The last 3 backups are kept. A fourth deletes the oldest.'"
  :confirm="restoring?'Restore backup':'Create backup'" :password="restoring" :tone="restoring?'danger':'default'"
  :typed="restoring&&isProd?typedFor():undefined" :submit="submit" @close="op='';digest=''">
- <label v-if="restoring">SHA-256<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}"></label>
+ <label v-if="restoring">SHA-256<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}" autocapitalize="none" autocomplete="off" :aria-invalid="!!digest&&!/^[a-f0-9]{64}$/.test(digest)"><small :class="{danger:digest&&!/^[a-f0-9]{64}$/.test(digest)}" role="status">{{digest&&!/^[a-f0-9]{64}$/.test(digest)?'Exactly 64 lowercase hex characters ('+digest.length+' now).':'Copy it from the backup row.'}}</small></label>
 </Dialog>
 </section>
 <section v-else class="surface"><h2>Recent activity</h2><AuditList :rows="data.logs"/></section>
