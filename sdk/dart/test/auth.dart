@@ -82,10 +82,11 @@ Future<void> main() async {
   }
 
   auth.session = CloudSession('u1', 'a$serverGeneration', 'r$serverGeneration', now + 900);
-  await auth.deleteAccount('a-long-enough-pass');
-  check(auth.session == null && log.contains('auth/delete-account'), 'deleteAccount clears the session');
+  auth.session = CloudSession('u1', 'a$serverGeneration', 'r$serverGeneration', now + 900);
   final feed = await notes.changes(cursor: 4);
   check(feed.cursor == 6 && !feed.more && feed.changes[0].document!.revision == 2 && feed.changes[1].deleted && feed.changes[1].document == null, 'changes feed');
+  await auth.deleteAccount('a-long-enough-pass');
+  check(auth.session == null && log.contains('auth/delete-account'), 'deleteAccount clears the session');
   // Retries: a mutation keeps one idempotency key across attempts; reads retry without one; conflicts never retry.
   final keys = <String?>[];
   var failures = 2, attempts = 0;
