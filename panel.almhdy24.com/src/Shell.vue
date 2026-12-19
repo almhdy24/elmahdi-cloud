@@ -54,7 +54,11 @@ onMounted(()=>document.addEventListener('keydown',paletteKey))
 onBeforeUnmount(()=>document.removeEventListener('keydown',paletteKey))
 function paletteKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&session.value){e.preventDefault();paletteOpen.value=true}}
 async function signOut(){await run(async()=>{await request('logout');clear()})}
-function create(){sheet.value='';form.value=fresh();manualId.value=false;environment.value='test';creating.value='project'}
+function create(first=false){
+ sheet.value='';form.value=fresh();manualId.value=false;environment.value='test'
+ if(first===true){form.value={...fresh(),name:'Waraqatak',project:'waraqatak',env:'prod'};manualId.value=true;environment.value='prod'}
+ creating.value='project'
+}
 const projectIds=computed(()=>view.value?[...new Set(data.value.projects.map(x=>x.project))]:[])
 const taken=(project:string)=>(view.value?data.value.projects:[]).filter(x=>x.project===project).map(x=>x.env)
 const freeEnvs=computed(()=>['test','dev','prod'].filter(e=>!taken(form.value.project).includes(e)))
@@ -117,10 +121,20 @@ function skip(){document.getElementById('page')?.focus()}
   <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="Refreshing"></div>
   <section class="workspace" :data-section="ctx.section">
    <p v-if="view&&!p.enabled" class="paused" role="status">This environment is paused. Apps cannot reach any service.</p>
-   <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <ErrorChip/>
+   <div v-if="error&&!dialogCount&&!sessionLost&&route.name!=='welcome'" class="warning" role="alert">{{error}} <ErrorChip/>
     <button @click="retryFault">Retry</button>
-    <template v-if="!view"><button @click="recoverScope">Open the default project</button> <button class="primary" @click="create">Create your first project</button></template>
+    <template v-if="!view"><button @click="recoverScope">Open the default project</button> <button class="primary" @click="create()">Create your first project</button></template>
    </div>
+   <section v-if="!view&&!loading&&route.name==='welcome'" class="ui-card welcome" aria-labelledby="welcome-title">
+    <h2 id="welcome-title" class="ui-card-title">Welcome to Elmahdi Cloud</h2>
+    <p>This install has no projects yet. Three steps get an app with licenses running.</p>
+    <ol class="stepper">
+     <li data-next><span class="step-text"><span>1. Create the project</span><small>A project holds your app. Start with the <code>prod</code> environment for the real app, or add <code>test</code> later.</small></span></li>
+     <li><span class="step-text"><span>2. Turn on services</span><small>In Project settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
+     <li><span class="step-text"><span>3. Register the app, create a key, issue a license</span><small>The Licenses page then shows the setup guide with code for the app.</small></span></li>
+    </ol>
+    <div class="ui-empty-action"><button class="primary" type="button" data-act="welcome-create" @click="create(true)">Create project "waraqatak"</button><button type="button" @click="create()">Choose another name</button></div>
+   </section>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
     <div class="page-head">
@@ -153,7 +167,7 @@ function skip(){document.getElementById('page')?.focus()}
   <p>Every page has a "Learn how it works" section under its title. Errors show a copyable code you can share with a developer.</p>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="Choose environment" @close="sheet=''">
-  <ScopePicker show-target @create="create" @create-env="addEnv"/>
+  <ScopePicker show-target @create="create()" @create-env="addEnv"/>
  </Dialog>
  <Dialog v-if="creating==='project'" title="New project" confirm="Create project" :submit="()=>change('create',form)" @close="finish">
  <label>Project name<input dir="auto" v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
@@ -161,7 +175,7 @@ function skip(){document.getElementById('page')?.focus()}
  <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'Lowercase letters, digits and hyphens. Starts with a letter.':'Start with a lowercase letter. Use 2 to 40 characters: letters, digits and hyphens.'}}</small>
  <label>First environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · experiments</option><option value="dev">dev</option><option value="prod">prod · Production</option><option value="custom">Custom</option></select></label>
  <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
- <p v-if="form.env==='prod'" class="warning">This is Production. Start with test and add prod to the same project later.</p>
+ <p v-if="form.env==='prod'" class="warning">This is Production. Changes here reach real app users. You can add a test environment to the same project later.</p>
  <label>Description<textarea dir="auto" v-model="form.description"/></label></Dialog>
  <Dialog v-if="creating==='env'" :title="'Add environment to '+form.project" confirm="Add environment" :submit="()=>change('create',form)" @close="finish"
   description="Each environment is separate: data, users, keys, licenses and config. Nothing carries over from another.">

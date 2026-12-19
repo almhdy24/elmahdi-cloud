@@ -220,6 +220,17 @@ async function failure(fetcher,{signedIn=false}={}){
  const s2=r.html.replace(/<(bdi|pre|code|textarea|option)\b[^>]*>[\s\S]*?<\/\1>/g,'').replace(/<[^>]+dir="auto"[^>]*>[^<]*/g,'').replace(/<[^>]*>/g,' ')
  if(arabicChars.test(s2))fail('mixed data · shell: Arabic user text outside bdi/dir=auto')
 }
+// First run: an empty install shows the welcome guide with a create action and deep text
+{
+ api.view.value=undefined;api.session.value=true;api.loading.value=false;api.error.value=''
+ Object.assign(api.ctx,{project:'',env:'',target:'',section:'overview'})
+ const router=createRouter({history:createMemoryHistory(),routes:[{path:'/welcome',name:'welcome',component:{template:'<i/>'}},{path:'/login',component:{template:'<i/>'}}]})
+ await router.push('/welcome');await router.isReady()
+ const errors=[];const app=createSSRApp(Shell);app.use(router);app.config.errorHandler=e=>errors.push(e)
+ const html=await renderToString(app)
+ check('welcome shell',{html,errors})
+ for(const needle of ['data-act="welcome-create"','Create project "waraqatak"','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"waraqatak"/,'&quot;waraqatak&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
