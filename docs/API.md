@@ -22,17 +22,43 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `mail` | POST | `mail.send` | server keys only |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
 
-JSON bodies must be `application/json`, at most 96 KiB, depth 32. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` is the per-IP limit stored on disk.
+JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):
+
+| Route | JSON body limit |
+|---|---|
+| `auth/*` | 8 KiB |
+| `licenses/*` | 4 KiB |
+| `events` | 8 KiB |
+| `ai` | 40000 bytes (prompt at most 8000 characters) |
+| `database/*`, `storage`, `objects`, `app-storage`, `mail` | 96 KiB (a document is further limited to 12288 bytes) |
+| `owner/*` | 96 KiB |
+
+Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at most 1 MiB. Resend webhook: 64 KiB. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` comes from the limits stored on disk (`rate-XX` files in the data folder, so they survive restarts and are shared by all PHP workers): per IP per route group, plus 240 requests per minute per signed-in person per app, 1200 per minute per server key or app. `Retry-After` is the seconds left in the window (also `details.retry_after`).
+
+### Idempotency
+
+Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `storage` upload, update and delete, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and all owner actions (each carries the project `version`, so a duplicate is `409 stale`).
 
 ### Accounts
 
 - Passwords: Argon2id when PHP has it, otherwise bcrypt cost 12; rehashed on login when needed. Minimum 10 characters.
 - `refresh` rotates the token. Presenting an already used refresh token after more than 30 seconds revokes all sessions of that account (`refresh_reuse` 401); within 30 seconds it is a plain 401 so a lost reply can be retried by signing in.
-- `delete-account` needs the password. It deletes the account, tokens, documents and local files of that person. Objects in R2 are not removed.
+- `delete-account` needs the password. It deletes the account, tokens, documents and local files of that person. The person's R2 objects are deleted too; any that R2 refuses stay in `remote_cleanup` and are retried lazily (up to once a day each) until R2 accepts, never dropped.
 
 ## Owner routes
 
 `POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy application ai-route connector email-settings` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
+
+| Action | Password | Audit | Notes |
+|---|---|---|---|
+| `login` | yes (and TOTP) | `owner-login`, `owner-login-failed` | no project |
+| `logout`, `logout-all`, `disconnect-session` | no | `owner-*` | session only |
+| `sessions`, `view`, `health`, `disk` | no | no | read only |
+| `create`, `settings`, `draft`, `publish`, `rollback`, `collection`, `document`, `user`, `notify`, `withdraw`, `disk-settings`, `revoke`, `backup` | no | project audit (`audit` table) | reversible or protective; `backup` copies only |
+| `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `restore` | yes | project audit | secrets, money or data replacement |
+| `file` | only for `op=delete` | project audit | deleting is permanent |
+
+All project actions except `create` carry the project `version`; a stale one is `409 stale`.
 
 Backups: the last three are kept (`<id>.backup`, `.2.backup`, `.3.backup`). Creating a fourth drops the oldest and the reply says `dropped:true`. Restore accepts the digest of any kept backup, needs a paused environment and the password, and first saves the live data as `<id>.prerestore.backup` (one slot).
 

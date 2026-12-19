@@ -85,11 +85,18 @@ final class Gateway extends BaseController
         Budget::check($this->projects->root,$group,$this->request->getIPAddress(),$n);
     }
 
-    private function input(): array
+    /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'ai'=>40000];
+    public const BODY_DEFAULT=98304;
+    public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
+
+    private function input(int $max=self::BODY_DEFAULT): array
     {
         Fault::check(strtolower(trim(explode(';',$this->request->getHeaderLine('Content-Type'))[0]))==='application/json','json_required',415);
+        $declared=(int)$this->request->getHeaderLine('Content-Length');
+        Fault::check($declared<=$max,'too_large',413);
         $body = (string)$this->request->getBody();
-        Fault::check(strlen($body)<=98304,'too_large',413);
+        Fault::check(strlen($body)<=$max,'too_large',413);
         $in = json_decode($body,true,32);
         Fault::check(is_array($in) && str_starts_with(ltrim($body),'{'),'invalid_json',400);
         // Retain the distinction between JSON objects and lists in config and documents.
@@ -146,7 +153,8 @@ final class Gateway extends BaseController
             $this->limit('public',120);
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
-                ($upload ? ['op'=>'upload']+$this->request->getPost() : $this->input());
+                ($upload ? ['op'=>'upload']+$this->request->getPost() : $this->input(self::BODY_LIMITS[$service] ?? self::BODY_DEFAULT));
+            if ($upload) Fault::check((int)$this->request->getHeaderLine('Content-Length')<=self::UPLOAD_LIMIT,'too_large',413);
             $read = in_array($in['op'] ?? '',['list','get','link','download'],true);
             $unified=$service==='app-storage';
             if ($unified) {
@@ -271,7 +279,7 @@ final class Gateway extends BaseController
                 Fault::check(($in['op'] ?? '')!=='link' && !in_array($in['public'] ?? false,[true,'1',1],true),'private_download_required',403);
             }
             $out = in_array($in['op'] ?? '',['upload','update','delete'],true)
-                ? $this->once($p['id'].'/'.$slug.'/'.$subject,'files',$in,fn()=>Data::files($db,$subject,$in,$p['quota'],$app))
+                ? $this->once($p['id'].'/'.$slug.'/'.$subject,'files',$in+['file_sha256'=>isset($_FILES['file']['tmp_name']) && is_file($_FILES['file']['tmp_name']) ? hash_file('sha256',$_FILES['file']['tmp_name']) : ''],fn()=>Data::files($db,$subject,$in,$p['quota'],$app))
                 : Data::files($db,$subject,$in,$p['quota'],$app);
             if ($unified) $out['backend']=$backend;
             if (($in['op'] ?? '')==='link') {
