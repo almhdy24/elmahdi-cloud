@@ -55,3 +55,6 @@
 تكتب Backups نسخة واحدة من قاعدة البيانات المحددة وتستبدل سابقتها. احتفظ بالبصمة الظاهرة. أوقف البيئة قبل الاستعادة. تُستعاد البيانات المحلية وتُرفع مراجعات المستندات وتُحذف رموز الجلسات الموجودة في القاعدة المستعادة. عند فصل الحسابات المشتركة عن البيانات الخاصة، لا تستبدل استعادة البيانات الخاصة قاعدة الحسابات المشتركة. تشمل النسخة المحلية البيانات الحساسة ويجب تأمينها. احتفظ بنسخة مشفرة منفصلة من مجلد cloud بالكامل ومن ملفات R2.
 
 من جذر المشروع شغّل اختبارات PHP المستقلة test/database.php وtest/analytics.php وtest/providers.php وtest/race.php. تختبر fixtures المزوّدين دون نقل بيانات خارجية. لا تثبت وصول بريد فعلي أو توافق حساب Google أو OpenAI أو R2. شغّل `sh tools/test-server.sh` على 8789 لبيئة test منفصلة، ثم test/platform.py وtest/storage.py وtest/api.py وtest/licenses.py عبر Python. انتظر انقضاء نافذة حدّ الطلبات بين الاختبارات. تعتمد اختبارات المتصفح على Chromium وPlaywright المحليين في _snapshots، وعلى تقديم dist على 8787. ينفّذ `node test/browser.mjs` الاختبارات على بيانات test بعد تهيئة sandbox/dev ببرنامج platform.py. شغّل `dart analyze` و`dart test/storage.dart` داخل sdk/dart. لا تستخدم بيانات الإنتاج في هذه الاختبارات.
+## Owner backup metadata
+
+A recovery view includes backup.digest, the SHA-256 digest of the current SQLite snapshot for the selected scope. Restore still requires the digest, owner password and paused environment.

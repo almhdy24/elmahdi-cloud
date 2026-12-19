@@ -75,6 +75,7 @@ verify(str_contains($plan['detail'],'doc_'));
 $pr=['project'=>'example','env'=>'dev','target'=>'alpha'];
 $change=fn($a,$in=[])=>$projects->handle($a,$pr+['version'=>$projects->find('example','dev')['version']]+$in);
 $backup=$change('backup');
+verify($projects->handle('view',$pr+['section'=>'recovery'])['backup']['digest']===$backup['digest']);
 $start=microtime(true)+0.55;
 $workers=[];
 for ($i=0;$i<2;$i++) {

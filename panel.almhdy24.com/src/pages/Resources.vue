@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import CopyValue from '../components/CopyValue.vue'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
-import {data,p,date,ctx,change,service,refresh} from '../api'
+import {data,p,date,ctx,change,service,refresh,isProd,typedFor} from '../api'
 const target=computed(()=>data.value.apps.find(a=>a.slug===ctx.target))
 function page(after:string){ctx.after=after;return refresh()}
 const q=ref(''),digest=ref(''),op=ref(''),id=ref(''),item=ref('')
 const labels:Record<string,string>={enable:'تنشيط الحساب',disable:'تعليق الحساب',disconnect:'إنهاء جلسات الحساب',delete:'حذف الملف نهائياً',backup:'إنشاء Backup واستبدال النسخة السابقة',restore:'استبدال البيانات بالنسخة السابقة'}
+const verbs:Record<string,string>={enable:'نشّط الحساب',disable:'علّق الحساب',disconnect:'أنهِ الجلسات',delete:'احذف الملف نهائياً',backup:'أنشئ النسخة',restore:'استعد البيانات'}
 function ask(action:string,key='',name=''){op.value=action;id.value=key;item.value=name}
 async function submit(password:string){
  if(op.value==='backup'||op.value==='restore')return change(op.value,{digest:digest.value,password})
@@ -28,6 +30,7 @@ const size=(bytes:number)=>(bytes/1048576).toFixed(2)+' MiB'
 <template v-else-if="ctx.section==='recovery'">
 <p class="hint">تضم النسخة قاعدة SQLite المحددة وملفاتها المحلية. تبقى إعدادات Project وتراخيصه وملفات R2 خارج النسخة.</p>
 <p v-if="data.backup">آخر نسخة · {{date(data.backup.created)}} · <bdi>{{size(data.backup.bytes)}}</bdi></p><p v-else>لم تُنشأ نسخة بعد.</p>
+<CopyValue v-if="data.backup?.digest" :value="data.backup.digest" label="نسخ البصمة"/>
 <div class="tools"><button @click="ask('backup')" class="primary">إنشاء Backup</button>
 <button v-if="data.backup" :disabled="!!p.enabled" @click="ask('restore')">استعادة</button></div>
 <small v-if="data.backup && p.enabled">أوقف البيئة من <RouterLink to="/settings">الإعدادات</RouterLink> قبل الاستعادة.</small>
@@ -49,6 +52,6 @@ const size=(bytes:number)=>(bytes/1048576).toFixed(2)+' MiB'
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
 <Grid :rows="objects" :headers="['الملف','App','Bytes','الحالة','التاريخ']" :cells="o=>[o.name,o.app,o.bytes,o.state,date(o.created)]"/>
 </template></template>
-<Dialog v-if="op" :title="labels[op]+'؟'" :password="op==='restore'" :submit="submit" @close="op=''">
+<Dialog v-if="op" :confirm="verbs[op]" :tone="['delete','restore'].includes(op)?'danger':'default'" :typed="op==='restore'&&isProd?typedFor():undefined" :description="op==='backup'?'ستحل النسخة الجديدة محل السابقة.':undefined" :title="labels[op]+'؟'" :password="op==='restore'" :submit="submit" @close="op=''">
 <bdi>{{item}}</bdi><template v-if="op==='restore'"><p class="warning">تُستبدل بيانات SQLite وتنتهي الجلسات المخزّنة فيها.</p><label>SHA-256<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}"></label></template></Dialog>
 </template>

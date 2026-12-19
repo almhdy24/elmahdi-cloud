@@ -1,7 +1,7 @@
 import {createApp,watch} from 'vue'
 import {createRouter,createWebHashHistory} from 'vue-router'
 import Shell from './Shell.vue'
-import {ctx,session,refresh,request,resetPage,titles,error} from './api'
+import {ctx,session,refresh,request,resetPage,titles,error,forgetSecret} from './api'
 import './style.css'
 const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue')
 const pages:Record<string,string>={
@@ -14,6 +14,7 @@ const router=createRouter({history:createWebHashHistory(),routes:[
  ...Object.entries(pages).filter(([,page])=>('./pages/'+page+'.vue') in modules).map(([name,page])=>({path:'/'+name,component:modules['./pages/'+page+'.vue'],name})),
  {path:'/:pathMatch(.*)*',redirect:'/overview'}]})
 router.beforeEach(async to=>{
+ forgetSecret()
  if(to.path==='/login')return session.value?'/overview':true
  if(!session.value){
   try{await request('sessions');session.value=true}

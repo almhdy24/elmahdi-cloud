@@ -25,7 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
-| 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | todo | | |
+| 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | this phase | Panel check and build, PHP lint and database recovery fixture passed. |
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | todo | | |
 | 3 | Tokens, shell, scope bar, accessibility | todo | | |
 | 4 | Overview status page + attention rules | todo | | |
@@ -37,11 +37,11 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 
 ### Decisions log (Codex appends one line per non-obvious decision)
 
-- 
+- Phase 1. Imported the handoff archive and initialized main locally because this workspace had no Git repository. Recovery computes the current digest on demand only.
 
 ### Deviations from the spec (Codex appends; say why)
 
-- 
+- Phase 1. Registration can precede verification, so the warning states who can register without promising verification.
 
 ### Manual checks for the owner (browser or real host needed)
 

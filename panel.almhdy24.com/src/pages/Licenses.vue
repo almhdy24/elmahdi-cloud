@@ -12,6 +12,7 @@ const f=ref(fresh(user)),op=ref(user?'issue':''),current=ref<License>(),seat=ref
 const guards=ref(['database','storage'].filter(s=>service('require_'+s)))
 const names:Record<string,string>={account:'حساب',device:'جهاز',combined:'حساب وجهاز'}
 const states:Record<string,string>={active:'نشط',pending:'بانتظار التفعيل',expired:'منتهي',revoked:'ملغى'}
+const verbs:Record<string,string>={issue:'أصدر الترخيص',invite:'أصدر الرمز',extend:'مدّد',release:'حرّر الجهاز',cancel:'أبطل الرمز',revoke:'ألغِ الترخيص نهائياً',policy:'احفظ الشروط'}
 const actions:Record<string,string>={issue:'إصدار ترخيص',policy:'شروط الوصول',invite:'إصدار رمز بديل',cancel:'إبطال الرمز',release:'تحرير جهاز',extend:'تمديد الترخيص',revoke:'إلغاء الترخيص نهائياً'}
 const pending=computed(()=>!!current.value&&current.value.code_until*1000>Date.now())
 const canInvite=computed(()=>{const l=current.value;return l&&!l.revoked&&l.status!=='expired'&&(l.mode==='account'?!l.subject:l.devices.length<l.seats)})
@@ -44,7 +45,7 @@ async function save(password:string){
 <button v-if="pending" @click="op='cancel'">إبطال الرمز</button><button v-if="current.expires" @click="op='extend'">تمديد</button>
 <button class="danger" @click="op='revoke'">إلغاء الترخيص</button></div>
 </Dialog>
-<Dialog v-else-if="op" :title="actions[op]" password :submit="save" @close="op=''">
+<Dialog v-else-if="op" :confirm="verbs[op]" :tone="op==='revoke'?'danger':'default'" :title="actions[op]" password :submit="save" @close="op=''">
 <template v-if="op==='issue'">
 <label>اسم الترخيص<input required name="label" v-model.trim="f.label" maxlength="80"></label>
 <label>الربط<select name="mode" v-model="f.mode"><option v-for="(title,key) in names" :key="key" :value="key" :disabled="key!=='device'&&!service('auth')">{{title}}</option></select></label>

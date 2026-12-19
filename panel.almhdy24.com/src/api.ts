@@ -27,7 +27,7 @@ export interface View {
  notices:{id:number;title:string;body:string;app:string;active:number;expires:number}[]
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
  licenses:License[];more:boolean;events:{label:string;action:string;created:number}[]
- local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number};bytes:number;used:number
+ local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string};bytes:number;used:number
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string
 }
@@ -36,12 +36,16 @@ Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوما
 export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''), secret=ref(''),secretTitle=ref('')
 export const view=shallowRef<View>(), p=computed(()=>view.value!.selected), data=computed(()=>view.value!)
 export const ctx=reactive({project:'',env:'',target:'',section:'overview',collection:'',after:'',search:'',offset:0})
+export const typedFor=()=>ctx.project+'/'+ctx.env
+export const isProd=computed(()=>ctx.env==='prod')
+export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
+export function forgetSecret(){secret.value='';secretTitle.value='';secretMeta.value=undefined}
 export const date=(time:number)=>time?new Date(time*1000).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'—'
 export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
 export function inform(message:string){toast.value=message;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
-export function clear(){session.value=false;epoch++;secret.value='';view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
+export function clear(){session.value=false;epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
  let res:Response
@@ -72,9 +76,15 @@ export async function change(action:string,body:object={}){
  await run(async()=>{
   const r=await request(action,{...ctx,version:p.value.version,...body})
   if(action==='create'){Object.assign(ctx,{project:(body as Project).project,env:(body as Project).env,target:''});resetPage()}
-  if(r.secret||r.digest){
-   secretTitle.value=r.digest?'بصمة الاستعادة':r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ المفتاح الآن'
-   secret.value=String(r.secret||r.digest)
+  if(r.secret){
+   const input=body as {kind?:string;scopes?:string[];key_id?:string}
+   const key=input.key_id?data.value.keys?.find(k=>k.id===input.key_id):undefined
+   const meta=(r.secretMeta??r) as {kind?:string;scopes?:string[]}
+   const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
+   const scopes=meta.scopes||(key?JSON.parse(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
+   secretMeta.value={kind,scopes,until:Number(r.until)||undefined}
+   secretTitle.value=r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ المفتاح الآن'
+   secret.value=String(r.secret)
   }
   await refresh()
   if(!secret.value)inform(action==='draft'?'حُفظت المسودة بانتظار النشر':'تم الحفظ')

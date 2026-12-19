@@ -25,7 +25,7 @@ const rows=computed(()=>data.value.apps.map(a=>{
 <div class="tools"><h2>Delivery Logs</h2><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل Apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></div>
 <p class="hint">آخر 100 رسالة · العناوين المحظورة في البيئة {{data.suppressed}}</p>
 <Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['التوقيت','App','الغرض','Provider','الحالة','المحاولات']" :cells="r=>[date(r.created),r.app,r.purpose,r.provider,r.status,r.attempts]"/>
-<Dialog v-if="f" :title="'Email · '+f.app" password wide :submit="password=>change('email-settings',{...f,password})" @close="f=undefined">
+<Dialog confirm="احفظ إعدادات البريد" v-if="f" :title="'Email · '+f.app" password wide :submit="password=>change('email-settings',{...f,password})" @close="f=undefined">
 <div class="split"><label>Provider<select v-model="f.provider" @change="f.retries=0"><option value="resend">Resend</option><option value="smtp">SMTP</option><option value="off">متوقف</option></select></label>
 <label>From<input type="email" placeholder="Provider default" v-model.trim="f.sender"></label>
 <label>Rate Limit / min<input type="number" min="1" max="30" v-model.number="f.per_minute" required></label>

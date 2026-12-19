@@ -36,7 +36,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests',0,5000
 <p v-if="info.origin">Web Origin · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
 <RouterLink to="/keys">إدارة API Keys</RouterLink></Dialog>
-<Dialog v-if="editing" :title="f.edit?'إدارة App':'تسجيل App'" password wide :submit="save" @close="editing=false">
+<Dialog v-if="editing" :confirm="f.edit?'احفظ التغييرات':'سجّل التطبيق'"  :title="f.edit?'إدارة App':'تسجيل App'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>الاسم<input required maxlength="80" v-model.trim="f.name" name="name"></label>
 <label>App ID<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" placeholder="mobile-prod"></label>
 <label>Platform<select dir="ltr" :disabled="f.edit" v-model="f.platform"><option v-for="x in ['android','ios','web','macos','windows','linux','server','other']" :key="x">{{x}}</option></select></label>

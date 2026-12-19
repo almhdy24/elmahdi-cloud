@@ -96,7 +96,7 @@ final class Projects
         } elseif ($section === 'recovery') {
             $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? ORDER BY id DESC LIMIT 40',[$id]);
             $path = $dataPath.'.backup';
-            $out['backup'] = is_file($path) ? ['created'=>filemtime($path),'bytes'=>filesize($path)] : null;
+            $out['backup'] = is_file($path) ? ['created'=>filemtime($path),'bytes'=>filesize($path),'digest'=>hash_file('sha256',$path)] : null;
         } elseif (in_array($section,['database','auth','storage'],true)) {
             $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
             $out['bytes'] = filesize($store->path);

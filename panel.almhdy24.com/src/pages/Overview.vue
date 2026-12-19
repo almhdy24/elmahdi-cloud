@@ -21,5 +21,5 @@ async function save(){localStorage.setItem(key,pins.value.join(','))}
 <Grid :rows="cards" :headers="['App','Platform','Usage / Quota','AI Requests','AI Cost (est.)','Errors']" :cells="r=>[r.app.name+(r.app.enabled?'':' · متوقف'),r.app.platform,(r.usage?.count||0)+' / '+r.app.daily,r.ai?.count||0,usd(r.ai?.cost||0),r.failures]" empty="لم تسجّل أي App بعد."></Grid>
 <div class="tools"><RouterLink v-if="router.hasRoute('apps')" to="/apps">إدارة Apps ←</RouterLink></div>
 <h2>آخر التغييرات</h2><Grid :rows="data.audit.slice(0,8)" :headers="['العملية','التوقيت']" :cells="a=>[a.action,date(a.created)]"/>
-<Dialog v-if="edit" title="اختصارات هذا الجهاز" :submit="save" @close="edit=false"><div class="split"><label v-for="(name,k) in titles" v-show="k!=='objects'" :key="k" class="check"><input type="checkbox" v-model="pins" :value="k">{{name}}</label></div></Dialog>
+<Dialog confirm="احفظ الاختصارات" v-if="edit" title="اختصارات هذا الجهاز" :submit="save" @close="edit=false"><div class="split"><label v-for="(name,k) in titles" v-show="k!=='objects'" :key="k" class="check"><input type="checkbox" v-model="pins" :value="k">{{name}}</label></div></Dialog>
 </template>

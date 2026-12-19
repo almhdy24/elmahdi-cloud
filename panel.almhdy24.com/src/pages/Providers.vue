@@ -15,7 +15,7 @@ function edit(row:typeof rows[number]){
 <p class="hint">بيانات الاتصال خاصة بهذه البيئة. أدخل المفتاح عند الإعداد أو الاستبدال فقط.</p>
 <Grid :headers="['Provider','الحالة','آخر تعديل']" :rows="rows" :cells="r=>[r.name,r.provider?(r.provider.enabled?'مفعّل':'متوقف'):'غير مُعدّ',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'إدارة':'إعداد'}}</button></Grid>
 <p class="hint">اضبط SMTP في إعدادات Email على خادم API. اختر المزوّد لكل App من <RouterLink to="/email">Email</RouterLink>.</p>
-<Dialog v-if="f.service" :title="labels[f.service]" password :submit="password=>change('connector',{...f,password})" @close="f.service='';f.secret='';f.access=''">
+<Dialog confirm="احفظ المزوّد" v-if="f.service" :title="labels[f.service]" password :submit="password=>change('connector',{...f,password})" @close="f.service='';f.secret='';f.access=''">
 <label class="check"><input type="checkbox" v-model="f.enabled">تفعيل</label>
 <template v-if="f.service==='r2'">
 <label>Account ID<input required dir="ltr" v-model.trim="f.account"></label><label>Bucket<input required dir="ltr" v-model.trim="f.bucket"></label>

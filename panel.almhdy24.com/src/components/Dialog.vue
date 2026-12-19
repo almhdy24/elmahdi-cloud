@@ -1,17 +1,23 @@
 <script setup lang="ts">
-import {onMounted,ref,onBeforeUnmount} from 'vue'
+import {computed,onMounted,ref,onBeforeUnmount} from 'vue'
 import {busy,error} from '../api'
-const props=defineProps<{title:string;submit?:(password:string)=>Promise<unknown>;confirm?:string;password?:boolean;wide?:boolean}>()
+const props=defineProps<{title:string;submit?:(password:string)=>Promise<unknown>;confirm?:string;password?:boolean;wide?:boolean;tone?:"default"|"danger";typed?:string;description?:string}>()
 const emit=defineEmits<{close:[]}>()
 const dialog=ref<HTMLDialogElement>(),passwordText=ref('')
-onMounted(()=>{error.value='';dialog.value?.showModal()})
+const match=ref('')
+const ready=computed(()=>!props.typed||match.value.trim()===props.typed)
+const verb=computed(()=>props.confirm||(props.tone==='danger'?props.title.split(/\s+/)[0]:'حفظ'))
+onMounted(()=>{
+ if(import.meta.env.DEV&&props.tone==='danger'&&!props.confirm)console.warn('Danger dialog needs a confirm label')
+ error.value='';dialog.value?.showModal()})
 onBeforeUnmount(()=>{passwordText.value=''})
 function close(){if(!busy.value){error.value='';emit('close')}}
-async function send(){if(busy.value||!props.submit)return;await props.submit(passwordText.value);emit('close')}
+async function send(){if(busy.value||!ready.value||!props.submit)return;await props.submit(passwordText.value);emit('close')}
 </script>
-<template><dialog ref="dialog" :class="{wide}" :aria-label="title" @cancel.prevent="close">
-<form id="editor" @submit.prevent="send"><h2>{{title}}</h2><slot/>
+<template><dialog ref="dialog" :class="{wide,destructive:tone==='danger'}"  :aria-label="title" @cancel.prevent="close">
+<form id="editor" @submit.prevent="send"><h2>{{title}}</h2><p v-if="description" class="hint">{{description}}</p><slot/>
+<label v-if="typed"><span>اكتب <bdi dir="ltr">{{typed}}</bdi> للتأكيد</span><input dir="ltr" autocomplete="off" required v-model="match"></label>
 <label v-if="password">كلمة مرور المالك<input required type="password" autocomplete="current-password" v-model="passwordText" name="password" dir="ltr"></label>
 <p role="alert" class="error-text">{{error}}</p>
-<div class="actions"><button v-if="submit" id="save" class="primary" :disabled="busy">{{busy?'جارٍ التنفيذ…':confirm||'حفظ'}}</button>
+<div class="actions"><button v-if="submit" id="save" :class="tone==='danger'?'danger-action':'primary'" :disabled="busy||!ready" >{{busy?'جارٍ التنفيذ…':verb}}</button>
 <button type="button" data-act="close" @click="close">{{submit?'إلغاء':'إغلاق'}}</button></div></form></dialog></template>

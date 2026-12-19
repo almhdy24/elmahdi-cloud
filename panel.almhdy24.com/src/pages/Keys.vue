@@ -3,7 +3,7 @@ import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
 import {ref,computed,watch} from 'vue'
-import {change,data,date,scopesFor} from '../api'
+import {change,data,date,scopesFor,isProd,typedFor} from '../api'
 const action=ref(''),kind=ref('public'),app=ref(data.value.apps[0]?.slug||''),id=ref(''),scopes=ref<string[]>([]),filter=ref('')
 const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public'?s!=='mail.send':!['licenses.use','auth.start'].includes(s)))
 watch([app,kind],()=>scopes.value=[])
@@ -14,7 +14,7 @@ function submit(password:string){return change(action.value,{password,key_id:id.
 <div class="tools"><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" to="/apps">سجّل App لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار API Key</button></div>
 <Grid :headers="['Key ID','App','النوع','Scopes','تاريخ الإصدار']" :rows="data.keys.filter(k=>!filter||k.app===filter)" :cells="k=>[k.id,k.app||'Project',k.kind,JSON.parse(k.scopes).join(' · '),date(k.created)]" v-slot="{row}">
 <span v-if="row.revoked">ملغى</span><template v-else><button @click="open('rotate',row.id)">تدوير</button><button class="danger" @click="open('revoke',row.id)">إلغاء</button></template></Grid>
-<Dialog v-if="action" :title="action==='issue'?'إصدار API Key':action==='rotate'?'تدوير المفتاح؟':'إلغاء المفتاح؟'" :password="action!=='revoke'" :submit="submit" @close="action=''">
+<Dialog v-if="action" :tone="action==='issue'?'default':'danger'" :typed="isProd&&action!=='issue'?typedFor():undefined" :confirm="action==='issue'?'أصدر المفتاح':action==='rotate'?'بدّل المفتاح':'اسحب المفتاح'" :title="action==='issue'?'إصدار API Key':action==='rotate'?'تدوير المفتاح؟':'إلغاء المفتاح؟'" :password="action!=='revoke'" :submit="submit" @close="action=''">
 <template v-if="action==='issue'"><label>App<select v-model="app" required><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
 <label>نوع المفتاح<select v-model="kind"><option value="public">Public</option><option value="server">Server</option></select></label>
 <p v-if="kind==='server'" class="warning">احفظه على الخادم فقط. يمنح وصولاً مباشراً للبيانات ضمن صلاحياته.</p>
