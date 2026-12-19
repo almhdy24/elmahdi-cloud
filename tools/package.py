@@ -11,7 +11,7 @@ for app in ('api.almhdy24.com','panel.almhdy24.com'):
     if app.startswith('panel'):
         folder=folder/'dist'
         assert (folder/'index.html').is_file() and (folder/'.htaccess').is_file()
-        assert all(p.name in ('assets','index.html','.htaccess','OFL.txt','robots.txt') for p in folder.iterdir())
+        assert all(p.name in ('assets','index.html','.htaccess','OFL.txt','robots.txt','404.html','404.css') for p in folder.iterdir())
     target=out/(app+'.zip')
     with ZipFile(target,'w') as z:
         for path in sorted(folder.rglob('*')):

@@ -1,12 +1,47 @@
+# Elmahdi Cloud console: static files only. Apache 2.4.
+# The router uses hash history (#/...), so no rewrite rules are needed.
 DirectoryIndex index.html
 Options -Indexes
+ServerSignature Off
+ErrorDocument 404 /404.html
+ErrorDocument 403 /404.html
+
+# Never serve dotfiles or source maps.
+<FilesMatch "^\.|\.map$">
+	Require all denied
+</FilesMatch>
+
+# MIME types
+<IfModule mod_mime.c>
+	AddType font/woff2 .woff2
+	AddType application/manifest+json .webmanifest
+	AddType text/javascript .js .mjs
+	AddType text/css .css
+</IfModule>
+
+# Compression (whichever module is loaded)
+<IfModule mod_brotli.c>
+	AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml text/plain
+</IfModule>
+<IfModule mod_deflate.c>
+	AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml text/plain
+</IfModule>
+
 <IfModule mod_headers.c>
-Header always set X-Content-Type-Options "nosniff"
-Header always set Referrer-Policy "no-referrer"
-Header always set X-Frame-Options "DENY"
-Header always set X-Robots-Tag "noindex, nofollow"
-Header always set Strict-Transport-Security "max-age=31536000"
-Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
-Header always set Cache-Control "no-cache"
-Header always set Content-Security-Policy "default-src 'self'; connect-src https://api.almhdy24.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	# Security headers on every response
+	Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.almhdy24.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	Header always set Strict-Transport-Security "max-age=31536000"
+	Header always set X-Content-Type-Options "nosniff"
+	Header always set X-Frame-Options "DENY"
+	Header always set Referrer-Policy "no-referrer"
+	Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	Header always set X-Robots-Tag "noindex, nofollow"
+
+	# Hashed build files never change: cache for a year. Everything else must be revalidated.
+	<FilesMatch "\.(js|css|woff2)$">
+		Header set Cache-Control "public, max-age=31536000, immutable"
+	</FilesMatch>
+	<FilesMatch "\.(html|txt)$">
+		Header set Cache-Control "no-cache"
+	</FilesMatch>
 </IfModule>

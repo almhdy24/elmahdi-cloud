@@ -1,0 +1,5 @@
+body{font:14px/1.5 system-ui,Roboto,Arial,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#F8F9FA;color:#202124}
+main{padding:24px;max-width:28rem}
+h1{font-size:20px;font-weight:500;margin:0 0 8px}
+p{margin:0;color:#5F6368}
+a{color:#1A73E8}
