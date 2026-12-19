@@ -156,7 +156,7 @@ async function failure(fetcher,{signedIn=false}={}){
  const php=join(here,'../../../api.almhdy24.com/app/Cloud')
  const appOnly=new Set(['idempotency_mismatch','in_progress','invalid_idempotency_key','invalid_password','unauthorized','invalid_code','mail_not_configured','invalid_mail','mail_disabled','recipient_suppressed','request_conflict','invalid_webhook','invalid_event','invalid_events','event_limit','daily_limit','ai_budget','json_required','license_required','private_download_required','registration','registration_closed','server_only','denied','installation_required','invalid_backend','backend_denied','storage_disabled','unsupported_type','upload_failed','unknown_route','prompt','invalid_subject','invalid_invite','claimed','permanent','device','already_bound','hardware_mismatch','stack','quota','all','mail','resend','current','disable','edit','type','whsec_','invalid_prompt','invalid_crash','invalid_platform'])
  const seen=new Map()
- for(const f of walk(php))for(const m of readFileSync(f,'utf8').matchAll(/(?:Fault::check\([^;\n]*?,|new Fault\()\s*'([a-z_]+)'\s*(?:,\s*\d+\s*)?\)/g))seen.set(m[1],f)
+ for(const f of walk(php))for(const m of readFileSync(f,'utf8').matchAll(/(?:Fault::check\([^;\n]*?,|new Fault\()\s*'([a-z0-9_]+)'\s*(?:,\s*\d+\s*)?\)/g))seen.set(m[1],f)
  for(const [c,f] of seen)if(!appOnly.has(c)&&!errors[c]&&!apiSrc.includes("'"+c+"'"))fail('error code without an Arabic message: '+c+' ('+f.split('/').pop()+')')
  cases++
 }

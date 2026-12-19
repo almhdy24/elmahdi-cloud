@@ -48,3 +48,4 @@ Object.assign(errors,{
  too_large:'الطلب أكبر من الحد المسموح.'
 })
 Object.assign(errors,{disabled:'هذه الخدمة غير مفعّلة في هذه البيئة. فعّلها من الإعدادات.',denied:'هذا التطبيق لا يملك الصلاحية المطلوبة.'})
+Object.assign(errors,{sigv4_unavailable:'نسخة curl على الخادم لا تدعم توقيع طلبات R2. حدّثها من إعدادات الاستضافة.'})
