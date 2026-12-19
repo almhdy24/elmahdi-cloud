@@ -28,7 +28,7 @@ const targetArea=computed(()=>['auth','database','licenses','storage','activity'
 const selected=computed(()=>data.value?.apps.find(a=>a.slug===ctx.target))
 const updated=computed(()=>clock(lastRefresh.value))
 const tabs:Record<string,string>={overview:'الرئيسية',config:'الإعدادات',keys:'المفاتيح',activity:'النشاط'}
-const more=computed(()=>menu.value.flatMap(g=>g.items).filter(k=>!Object.hasOwn(tabs,k)))
+const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'عام',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
 const pageFailed=ref(false)
 router.onError(()=>{pageFailed.value=true})
 function retryPage(){window.location.reload()}
@@ -121,7 +121,8 @@ function skip(){document.getElementById('page')?.focus()}
   <button :aria-expanded="sheet==='more'" @click="sheet='more'"><NavIcon name="more"/>المزيد</button>
  </nav>
  <Dialog v-if="sheet==='more'" title="المزيد" @close="sheet=''">
-  <nav aria-label="كل الأقسام"><RouterLink v-for="k in more" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}</RouterLink></nav>
+  <nav aria-label="كل الأقسام" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
+   <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon class="flip" name="forward" :size="18"/></RouterLink></section></nav>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="اختيار النطاق" @close="sheet=''">
   <ScopePicker show-target @create="create" @create-env="addEnv"/>
