@@ -9,7 +9,9 @@ final class CloudError implements Exception {
   final String code;
   /// Safe context from the server, for example the stored `revision` and `current` data of a stale edit.
   final Map<String, dynamic> details;
-  const CloudError(this.status, this.code, [this.details = const {}]);
+  /// From the Retry-After header or `details.retry_after` of a 429 or 503.
+  final Duration? retryAfter;
+  const CloudError(this.status, this.code, [this.details = const {}, this.retryAfter]);
   /// True for outages and limits where the same request may succeed later.
   bool get retryable => status == 429 || status == 503 || status >= 500;
   bool get isConflict => status == 409;

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -22,6 +24,11 @@ final class CloudAuth {
   final Uri _origin;
   CloudSession? session;
   Future<CloudSession>? _refreshing;
+  /// Retries for outages and limits: at most [maxAttempts] tries, waiting about [retryBase] times 2^attempt with
+  /// random jitter, or the server's Retry-After when it is longer. Only keyed mutations and reads are retried.
+  final int maxAttempts;
+  final Duration retryBase;
+  final Random _random;
 
   CloudAuth(
       {required this.project,
@@ -30,23 +37,58 @@ final class CloudAuth {
       required this.publicKey,
       this.device = '',
       this.session,
+      this.maxAttempts = 4,
+      this.retryBase = const Duration(milliseconds: 500),
+      Random? random,
       bool localTest = false,
       http.Client? client})
       : _client = client ?? http.Client(),
+        _random = random ?? Random.secure(),
         _origin = Uri.parse(
             localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com');
 
   Uri _uri(String part) => _origin.resolve(
       '/api/v1/projects/$project/envs/$environment/apps/$app/$part');
 
+  /// A fresh random key. One key is made per mutation and reused by every retry of it.
+  String newIdempotencyKey() => List.generate(
+      16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+
+  Duration _delay(int attempt, CloudError? error) {
+    final backoff = retryBase * (1 << attempt);
+    final jitter = Duration(milliseconds: (backoff.inMilliseconds * _random.nextDouble()).round());
+    final wait = backoff + jitter;
+    final asked = error?.retryAfter;
+    return asked != null && asked > wait ? asked : wait;
+  }
+
   Future<Map<String, dynamic>> post(String part, Map<String, Object?> body,
-      {String? token}) async {
+      {String? token, String? idempotencyKey, bool retry = false}) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _post(part, body, token, idempotencyKey);
+      } on CloudError catch (e) {
+        if (!retry || !e.retryable || attempt + 1 >= maxAttempts) rethrow;
+        await Future<void>.delayed(_delay(attempt, e));
+      } on TimeoutException {
+        if (!retry || attempt + 1 >= maxAttempts) throw CloudError(0, 'timeout');
+        await Future<void>.delayed(_delay(attempt, null));
+      } on http.ClientException {
+        if (!retry || attempt + 1 >= maxAttempts) throw CloudError(0, 'network');
+        await Future<void>.delayed(_delay(attempt, null));
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _post(String part, Map<String, Object?> body,
+      String? token, String? idempotencyKey) async {
     final request = http.Request('POST', _uri(part))
       ..followRedirects = false
       ..headers.addAll({
         'Content-Type': 'application/json',
         'X-Project-Key': publicKey,
         if (token != null) 'Authorization': 'Bearer $token',
+        if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
       })
       ..body = jsonEncode(body);
     final response = await _client
@@ -60,8 +102,11 @@ final class CloudAuth {
       throw CloudError(response.statusCode, 'invalid_response');
     }
     if (response.statusCode != 200 || result['ok'] != true) {
-      throw CloudError(response.statusCode, result['code'] as String? ?? 'invalid_response',
-          (result['details'] as Map?)?.cast<String, dynamic>() ?? const {});
+      final details = (result['details'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+      final seconds = int.tryParse(response.headers['retry-after'] ?? '') ??
+          (details['retry_after'] is int ? details['retry_after'] as int : null);
+      throw CloudError(response.statusCode, result['code'] as String? ?? 'invalid_response', details,
+          seconds == null ? null : Duration(seconds: seconds));
     }
     return result;
   }
@@ -101,12 +146,16 @@ final class CloudAuth {
   }
 
   /// Authenticated call. A 401 triggers one refresh and one retry.
-  Future<Map<String, dynamic>> authed(String part, Map<String, Object?> body) async {
+  /// With [retry] the call is repeated after outages and limits; pass an [idempotencyKey] for any mutation.
+  Future<Map<String, dynamic>> authed(String part, Map<String, Object?> body,
+      {String? idempotencyKey, bool retry = false}) async {
     try {
-      return await post(part, body, token: await accessToken());
+      return await post(part, body,
+          token: await accessToken(), idempotencyKey: idempotencyKey, retry: retry);
     } on CloudError catch (e) {
       if (e.status != 401 || session == null) rethrow;
-      return post(part, body, token: (await refresh()).accessToken);
+      return post(part, body,
+          token: (await refresh()).accessToken, idempotencyKey: idempotencyKey, retry: retry);
     }
   }
 
@@ -166,8 +215,10 @@ final class CloudDocuments {
   final String collection;
   const CloudDocuments(this.auth, this.collection);
 
-  Future<Map<String, dynamic>> _op(Map<String, Object?> body) =>
-      auth.authed('database/$collection', body);
+  /// Mutations carry one generated key for all their retries; reads retry freely.
+  Future<Map<String, dynamic>> _op(Map<String, Object?> body) => auth.authed('database/$collection', body,
+      retry: true,
+      idempotencyKey: const {'create', 'edit', 'delete'}.contains(body['op']) ? auth.newIdempotencyKey() : null);
 
   CloudDocument _doc(Map<String, dynamic> r) =>
       CloudDocument(r['id'] as String, r['revision'] as int, Map<String, dynamic>.from(r['data'] as Map));

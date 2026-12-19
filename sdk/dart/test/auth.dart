@@ -83,5 +83,57 @@ Future<void> main() async {
   auth.session = CloudSession('u1', 'a$serverGeneration', 'r$serverGeneration', now + 900);
   await auth.deleteAccount('a-long-enough-pass');
   check(auth.session == null && log.contains('auth/delete-account'), 'deleteAccount clears the session');
-  print('PASS sdk accounts: login, refresh sharing, proactive refresh, typed errors, sign-out, deletion');
+  // Retries: a mutation keeps one idempotency key across attempts; reads retry without one; conflicts never retry.
+  final keys = <String?>[];
+  var failures = 2, attempts = 0;
+  final flaky = MockClient((request) async {
+    attempts++;
+    keys.add(request.headers['Idempotency-Key']);
+    final body = jsonDecode(request.body) as Map;
+    if (body['op'] == 'edit') return json({'ok': false, 'code': 'stale', 'details': {'revision': 2}}, 409);
+    if (failures > 0) {
+      failures--;
+      return failures == 1
+          ? json({'ok': false, 'code': 'too_many', 'details': {'retry_after': 0}}, 429)
+          : http.Response('', 503);
+    }
+    return json({'ok': true, 'id': 'd9', 'documents': [], 'next': null});
+  });
+  final retrying = CloudAuth(
+      project: 'demo', environment: 'dev', app: 'demo', publicKey: 'ecp_key', client: flaky,
+      retryBase: const Duration(milliseconds: 1),
+      session: CloudSession('u1', 'a1', 'r1', now + 900));
+  check(await CloudDocuments(retrying, 'notes').create({'t': 'x'}) == 'd9' && attempts == 3, 'create retried to success, $attempts');
+  check(keys.toSet().length == 1 && keys.first != null && RegExp(r'^[a-f0-9]{32}$').hasMatch(keys.first!), 'one idempotency key for all attempts');
+  attempts = 0;
+  keys.clear();
+  failures = 1;
+  await CloudDocuments(retrying, 'notes').list();
+  check(attempts == 2 && keys.every((k) => k == null), 'reads retry without a key');
+  attempts = 0;
+  try {
+    await CloudDocuments(retrying, 'notes').edit('d1', 1, {'t': 'y'});
+  } on CloudError catch (e) {
+    check(e.status == 409 && attempts == 1, 'a conflict is not retried');
+  }
+  attempts = 0;
+  failures = 99;
+  try {
+    await CloudDocuments(retrying, 'notes').create({'t': 'x'});
+    check(false, 'should give up');
+  } on CloudError catch (e) {
+    check(e.retryable && attempts == 4, 'gives up after maxAttempts, saw $attempts');
+  }
+  // Without a connection the call ends with a typed error after retrying.
+  final offline = CloudAuth(
+      project: 'demo', environment: 'dev', app: 'demo', publicKey: 'ecp_key',
+      client: MockClient((_) async => throw http.ClientException('down')),
+      retryBase: const Duration(milliseconds: 1), session: CloudSession('u1', 'a1', 'r1', now + 900));
+  try {
+    await CloudDocuments(offline, 'notes').create({'t': 'x'});
+    check(false, 'offline');
+  } on CloudError catch (e) {
+    check(e.code == 'network' && e.status == 0 && e.retryable == false, 'network error is typed');
+  }
+  print('PASS sdk accounts: login, refresh sharing, proactive refresh, typed errors, sign-out, deletion, idempotent retries');
 }
