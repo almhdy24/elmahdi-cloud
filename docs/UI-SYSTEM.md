@@ -1,5 +1,7 @@
 # Console design system
 
+**Visual refresh v2 (warm paper).** Tokens: bg `#F7F4EE`, surface `#FFFFFF`, surface-2 `#FBF9F5`, line `#E8E2D6`, border `#8A8374` (input edges, 3.5:1), text `#1D2A2A`, muted `#5E6B68` (5.1:1 on bg, 5.6:1 on white), brand `#0F5E4D`, action `#0F6B58` (hover `#0B5546`), navy `#14303F`, gold `#D9A441` (small highlights only), warn `#C77700` with ink `#7A4A00`, danger `#C0392B`, info `#2563A8`, success `#1F8A5B` (text uses `--ok-text #14633F`). Radii: cards 20, controls 14, chips full. Elevation `--elev` replaces borders on cards. Numbers use tabular figures. Press feedback, sheet slide-up, toast slide and skeleton shimmer all stop under `prefers-reduced-motion`. Weights: bold only for page titles and key numbers; no Medium font file was added (not installed, to keep the build safe), so weight 500 falls back to regular and hierarchy comes from size and colour. Measured contrast pairs are listed in `UI-HANDOFF.md`.
+
 Tokens live in `panel.almhdy24.com/src/style.css` (`:root`) and `src/ui.css` (spacing, radii, `--target: 44px`, extra ok colours). Primitives live in `src/components/ui/`. Everything is additive: `Dialog`, `Grid`, `Scopes` and the `api.ts` exports keep their contracts.
 
 ## Rules
@@ -27,20 +29,28 @@ Tokens live in `panel.almhdy24.com/src/style.css` (`:root`) and `src/ui.css` (sp
 | `Sheet` | Bottom sheet on phones, centred on desktop, for pickers and lists. Use `Dialog` for anything that submits. Returns focus to the opener. |
 | `Icon` | `name` from the set in the file. |
 
-## Arabic glossary
+## Arabic glossary (owner-approved)
 
-| English | Arabic used in the UI |
+| English | Arabic |
 |---|---|
-| Project / Environment / App | مشروع / بيئة / تطبيق (Project and Environment names stay Latin in menus) |
-| Production / test | الإنتاج / الاختبار |
-| Draft / published | مسودة / منشور |
-| Publish / roll back | انشر / ارجع إلى إصدار |
+| Authentication | المصادقة |
+| Database | قاعدة البيانات |
+| Storage | التخزين |
+| Licenses | التراخيص |
+| Notifications | الإشعارات |
+| Email | البريد |
+| Analytics | التحليلات |
+| AI Gateway | بوابة الذكاء الاصطناعي |
+| Apps / App | التطبيقات / التطبيق |
+| Providers | المزوّدون |
+| Config / Remote Config | الإعدادات عن بُعد |
+| Keys | المفاتيح |
+| Environment | البيئة (إنتاج، اختبار، تطوير) |
+| Platform | المنصة (أندرويد، iOS، ويب) |
+| Package name | اسم الحزمة |
 | Backup / restore | نسخة احتياطية / استعادة |
-| Revoke / rotate (key) | اسحب / بدّل |
-| Disable / enable (account) | علّق / نشّط |
-| End sessions | أنهِ الجلسات |
 | Crash report | تقرير عطل |
-| Forced update | تحديث إجباري |
-| Maintenance mode | وضع الصيانة |
-| Disk budget | ميزانية المساحة |
+| Forced update / maintenance | تحديث إجباري / صيانة |
 | Healthy / needs attention / critical | سليم / يحتاج انتباهك / حرج |
+
+Technical identifiers (App ID, project id, keys, URLs, versions, sizes) stay left-to-right inside `<bdi dir="ltr">`. Quantities go through `formatQty(used, limit, unit)` ("used / limit") or `formatOf` ("X من Y") in `api.ts`, which isolate each number and unit so they never reorder. Dates and times use `date()` and `clock()` (Western digits, Africa/Khartoum); show `tzLabel` where a time is the main fact.

@@ -68,3 +68,26 @@ Built in the console: two dialogs, "مشروع جديد" (name, live-validated s
 8. At 360px width: no sideways scroll on Overview, Keys, Config, Auth; bottom tab bar and the owner menu (closes on outside tap).
 9. Delete a file: dialog shows red verb, consequence text and the password field.
 10. Expire the session in another tab, then submit a dialog: re-login keeps the typed fields.
+
+---
+
+# Visual refresh v2 (warm paper), round 3
+
+| Step | State | Notes |
+|---|---|---|
+| 1 Tokens and primitives | Done | New tokens in `style.css :root` plus a v2 block at the end of `ui.css` (radii 20/14, elevation, press, sheet slide, toast slide). Old v1 values are kept only as a comment, not as live aliases, because every use goes through the variable names which kept their names. |
+| 2 Shell | Done | One pill (project name + coloured environment label) opens the scope sheet; icon-only refresh with `aria-label`, spinning while loading; owner menu is a user icon. PROD band has a warning icon. Env chips: prod amber, test blue, dev neutral. |
+| 3 Overview | Done | Hero (state in words, last refresh in Khartoum time, requests / storage / errors), attention card with count badge and full-width action per row, "ابدأ في N خطوات" stepper with progress bar and whole-row links, KPI cards, compact single-environment banner (text, then button below). |
+| 4 Language pass | Mostly done | Glossary applied by exact-string replacement across all pages, dialogs and tabs (117 of 122 patterns matched at least once). English kept only for identifiers and where the owner needs the term (Webhook, Origin, Bucket, Token, JSON, R2, SMTP). Not done: raw English inside `messages.ts` error texts and the DB schema editor field names. |
+| 5 Direction | Done | `formatQty`, `formatOf`; Usage, Resources and Database quantities use isolated units; dates and times use Western digits, Africa/Khartoum. The reported "1000 MiB من 1.04 MiB" is replaced by the sentence "استُخدم X من ميزانية Y (Z%)" with each value isolated. I could not reproduce the reversal without a browser; the old template printed used then budget, so the likely cause was bidi reordering of the bare "من" between two Latin runs. |
+| 6 Layouts | Mostly done | Attention rows, stepper rows (chevron, tint), grouped More sheet (البناء، التفاعل، الإدارة), Usage hero + labelled bar + legend rows with value and percent, App registration form with group headings, plain-Arabic sharing options. The primary action is already sticky in `Dialog`. |
+| 7 Other pages | Partial | All pages pick up new tokens, radii, elevation, labels and Arabic headers. Layout-level rebuild with `EmptyState`/`Badge` still pending for Database, Notifications, Licenses, Providers, Settings, Activity (see remainder). |
+| 8 Verify | Done by reading | Contrast computed (below), build and zip below. No device test. |
+
+Contrast (computed with the WCAG formula): muted on surface 5.56, on bg 5.06; text on bg 13.5; white on brand 7.7, on action 6.43, on danger 5.44; accent-ink on accent-soft 8.5; warn-ink on warn-soft 6.35; danger-ink on danger-soft 11.75; info 7.93; ok-text on ok-soft 6.31; input border on white 3.5 (raised from 2.1 by changing `--border`).
+
+Decisions: no Tajawal Medium (no install attempted, avoids risking the dev server); weight 500 is regular. Greeting has no personal name because the console does not store one. "Today" figures in the hero use the same usage rows as the KPI cards.
+
+Remainder, in priority order: (1) Database, Notifications, Licenses, Providers, Settings and Activity onto `EmptyState`/`Badge`/`InlineBanner`; (2) Arabic error texts in `messages.ts`; (3) dark theme from the same tokens; (4) device review of the Overview hero at 360px.
+
+Owner checks on the phone: Overview hero colours change with state (create a pause or old backup to see amber/red); stepper rows are tappable across the whole row and the next step is highlighted; the pill in the header opens the scope sheet and shows إنتاج in amber; refresh icon spins; More sheet has three titled groups; Usage page shows the sentence, one bar and a legend row for every segment; digits are Western everywhere; times say Khartoum; input borders are visible; nothing scrolls sideways at 360px; Config, Keys, Apps and Analytics read in Arabic.
