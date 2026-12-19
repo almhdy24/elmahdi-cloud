@@ -19,10 +19,11 @@ $registry->install();
 $vault=new Connectors($db,$token);
 $http=new class extends ProviderHttp {
     public array $calls=[],$objects=[];
+    public bool $fail=false;
     public function send(string $url,string $method,string $body,array $headers=[],?string $aws=null):string {
         if ($aws) {
             if ($method==='PUT') $this->objects[$url]=$body;
-            if ($method==='DELETE') unset($this->objects[$url]);
+            if ($method==='DELETE') { if ($this->fail) throw new Fault('provider_unavailable',502); unset($this->objects[$url]); }
             return $this->objects[$url]??'';
         }
         if (str_ends_with($url,'/emails')) {
@@ -94,6 +95,24 @@ ensure($r2->handle($app,'person',['op'=>'download','id'=>$id])['body']==='Hello 
 denied('quota',fn()=>$r2->put(['storage_mb'=>0]+$app,'person','test.txt','Hello'));
 $r2->handle($app,'person',['op'=>'delete','id'=>$id]);
 ensure(!$http->objects);
+// Account deletion removes the person's R2 objects. A failing R2 keeps the keys queued, never dropped.
+$mine=[$r2->put($app,'leaving','a.txt','aaa')['id'],$r2->put($app,'leaving','b.txt','bbb')['id']];
+$keep=$r2->put($app,'staying','c.txt','ccc')['id'];
+$http->fail=true;
+$r2->purgeSubject($app,'leaving');
+ensure(count($http->objects)===3);
+ensure($db->one("SELECT count(*) n FROM remote_cleanup")['n']===2);
+ensure($db->one("SELECT count(*) n FROM remote_files WHERE state='deleting' AND subject=''")['n']===2);
+$r2->sweep('dev');   // still backing off
+ensure(count($http->objects)===3 && $db->one("SELECT min(tries) n FROM remote_cleanup")['n']>=1);
+$http->fail=false;
+$r2->sweep('dev');
+ensure(count($http->objects)===3);
+$db->query('UPDATE remote_cleanup SET next_at=0');
+$r2->sweep('dev');
+ensure(count($http->objects)===1 && $db->one("SELECT count(*) n FROM remote_cleanup")['n']===0);
+ensure($r2->handle($app,'staying',['op'=>'download','id'=>$keep])['body']==='ccc');
+$r2->handle($app,'staying',['op'=>'delete','id'=>$keep]);
 Ai::save($db,'dev','ios',['provider'=>'gemini','model'=>'mock','alias'=>'test','price_in'=>100,'price_out'=>200,'max_output'=>100,'enabled'=>true]);
 $ai=new Ai($db,$vault,$http);
 $input=['prompt'=>'Hello','route'=>'test'];

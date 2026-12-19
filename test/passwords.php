@@ -34,6 +34,8 @@ $second=Identity::handle($db,'refresh',['refresh'=>$first['refresh']],'');
 verify($second['refresh']!==$first['refresh']);
 rejects('unauthorized',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));   // lost-reply retry
 verify(Identity::subject($db,$second['access'])===$first['id']);
+// The table is created by the first refresh; created here too so a missing reuse check fails on the assertion below, not on SQL.
+$db->query('CREATE TABLE IF NOT EXISTS used_refresh(digest TEXT PRIMARY KEY,subject TEXT NOT NULL,used INTEGER NOT NULL,until_at INTEGER NOT NULL)');
 $db->query('UPDATE used_refresh SET used=used-120');
 rejects('refresh_reuse',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));
 verify($db->one('SELECT count(*) n FROM tokens')['n']===0);

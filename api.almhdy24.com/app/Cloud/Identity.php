@@ -131,9 +131,9 @@ final class Identity
     /**
      * Permanent self-service deletion. The password is re-checked, then the person's documents and local files go
      * first, and the account last, so an interrupted request can simply be repeated.
-     * Objects kept in R2 are not touched here.
+     * `$purge` receives the person's id and removes their R2 objects, queueing any that fail. If it throws the account stays.
      */
-    public static function delete(Store $auth,Store $data,string $token,array $in): array
+    public static function delete(Store $auth,Store $data,string $token,array $in,?callable $purge=null): array
     {
         $id=self::subject($auth,$token);
         $user=$auth->one('SELECT password FROM users WHERE id=?',[$id]);
@@ -142,6 +142,7 @@ final class Identity
             $data->query('DELETE FROM documents WHERE subject=?',[$id]);
             $data->query('DELETE FROM files WHERE subject=?',[$id]);
         });
+        if ($purge) $purge($id);
         $auth->atomic(function () use ($auth,$id) {
             $auth->query('DELETE FROM tokens WHERE subject=?',[$id]);
             $auth->query('DELETE FROM challenges WHERE subject=?',[$id]);

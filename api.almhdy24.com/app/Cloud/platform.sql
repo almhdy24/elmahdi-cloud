@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS remote_files (
  FOREIGN KEY(pid,app) REFERENCES apps(pid,slug)
 );
 CREATE INDEX IF NOT EXISTS remote_inventory ON remote_files(pid,app,subject,id);
+CREATE TABLE IF NOT EXISTS remote_cleanup (id TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS platform_version (id INTEGER PRIMARY KEY CHECK(id=1));
 INSERT OR IGNORE INTO platform_version VALUES (1);
 CREATE TABLE IF NOT EXISTS app_storage (

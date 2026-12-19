@@ -38,9 +38,48 @@ final class Objects
         return ['id'=>$id,'bytes'=>$bytes];
     }
 
+    private function queue(): void
+    {
+        // Forward-only and idempotent: older databases gain the table on first use.
+        $this->db->query('CREATE TABLE IF NOT EXISTS remote_cleanup(id TEXT PRIMARY KEY,tries INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0)');
+    }
+
+    /** Removes the objects of one deleted person. A failed R2 call leaves the key queued for retry, never dropped. */
+    public function purgeSubject(array $app,string $subject): void
+    {
+        Fault::check($subject!=='' && $subject!=='server','invalid_subject');
+        $this->queue();
+        $this->db->atomic(function () use ($app,$subject) {
+            $this->db->query("INSERT OR IGNORE INTO remote_cleanup(id) SELECT id FROM remote_files WHERE pid=? AND app=? AND subject=?",[$app['pid'],$app['slug'],$subject]);
+            $this->db->query("UPDATE remote_files SET state='deleting',subject='' WHERE pid=? AND app=? AND subject=?",[$app['pid'],$app['slug'],$subject]);
+        });
+        $this->sweep($app['pid'],20);
+    }
+
+    /** Lazy retry of queued deletions with exponential backoff, capped at one day. */
+    public function sweep(string $pid,int $limit=3): void
+    {
+        $this->queue();
+        $rows=$this->db->rows('SELECT c.id,c.tries,f.app FROM remote_cleanup c JOIN remote_files f ON f.id=c.id WHERE f.pid=? AND c.next_at<=? ORDER BY c.next_at LIMIT ?',[$pid,time(),$limit]);
+        if (!$rows) return;
+        try { $config=$this->vault->read($pid,'r2'); } catch (Fault) { return; }
+        foreach ($rows as $row) {
+            try {
+                $this->transfer($config,['pid'=>$pid,'slug'=>$row['app']],'DELETE',$row['id']);
+                $this->db->atomic(function () use ($row) {
+                    $this->db->query('DELETE FROM remote_files WHERE id=?',[$row['id']]);
+                    $this->db->query('DELETE FROM remote_cleanup WHERE id=?',[$row['id']]);
+                });
+            } catch (Fault) {
+                $this->db->query('UPDATE remote_cleanup SET tries=tries+1,next_at=? WHERE id=?',[time()+min(86400,60*(2**min(10,$row['tries']))),$row['id']]);
+            }
+        }
+    }
+
     public function handle(array $app,string $subject,array $in): array
     {
         $op=$in['op']??'';
+        $this->sweep($app['pid']);
         if ($op==='upload') {
             $f=$_FILES['file']??null;
             Fault::check($f && $f['error']===UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']),'upload_failed');
