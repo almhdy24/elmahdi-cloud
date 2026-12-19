@@ -15,8 +15,8 @@ async function login(){
 }
 </script>
 <template><div id="login"><div class="login-box"><form id="signin" @submit.prevent="login">
-<div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div><h1>دخول المالك</h1><p>{{local?'نسخة محلية · بيانات مستقلة':'لوحة إدارة خاصة'}}</p>
-<label>كلمة المرور<input name="password" v-model="pass" dir="ltr" type="password" autocomplete="current-password" required></label>
-<label>رمز المصادقة<input name="otp" v-model="otp" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
-<label class="check"><input type="checkbox" v-model="remember"> تذكّر هذا الجهاز لمدة ٣٠ يوماً</label>
-<p role="alert" class="error-text">{{error}} <ErrorChip/></p><button :disabled="busy" class="primary">تسجيل الدخول</button></form></div></div></template>
+<div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div><h1>دخول المالك</h1><p>{{local?'نسخة Local · بيانات مستقلة':'لوحة خاصة'}}</p>
+<label>Password<input name="password" v-model="pass" dir="ltr" type="password" autocomplete="current-password" required></label>
+<label>OTP<input name="otp" v-model="otp" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+<label class="check"><input type="checkbox" v-model="remember"> تذكّر الجهاز 30 يوم</label>
+<p role="alert" class="error-text">{{error}} <ErrorChip/></p><button :disabled="busy" class="primary">دخول</button></form></div></div></template>

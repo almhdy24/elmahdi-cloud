@@ -9,7 +9,7 @@ async function login(){
   await request('login',{password:password.value,otp:otp.value,remember:false})
   sessionLost.value=false
   if(!view.value)await refresh()
-  else inform('عادت الجلسة. أعد إرسال طلبك.')
+  else inform('رجعت الـ session. أعد إرسال الطلب.')
  })
 }
 function cancel(){if(!busy.value)clear()}
@@ -17,12 +17,12 @@ function cancel(){if(!busy.value)clear()}
 <template>
 <dialog ref="modal" @cancel.prevent="cancel" aria-labelledby="resume-title">
  <form @submit.prevent="login">
-  <h2 id="resume-title">انتهت الجلسة</h2>
-  <p>سجّل الدخول لمتابعة العمل. لن يُعاد إرسال طلبك تلقائياً.</p>
-  <label>كلمة المرور<input dir="ltr" type="password" required v-model="password" autocomplete="current-password"></label>
-  <label>رمز المصادقة<input dir="ltr" inputmode="numeric" maxlength="6" required pattern="[0-9]{6}" autocomplete="one-time-code" v-model="otp"></label>
+  <h2 id="resume-title">انتهت الـ session</h2>
+  <p>سجّل الدخول للمتابعة. الطلب ما يُرسل تلقائياً.</p>
+  <label>Password<input dir="ltr" type="password" required v-model="password" autocomplete="current-password"></label>
+  <label>OTP<input dir="ltr" inputmode="numeric" maxlength="6" required pattern="[0-9]{6}" autocomplete="one-time-code" v-model="otp"></label>
   <p class="error-text" role="alert">{{error}} <ErrorChip/></p>
-  <div class="actions"><button class="primary" :disabled="busy">تسجيل الدخول</button>
+  <div class="actions"><button class="primary" :disabled="busy">دخول</button>
   <button type="button" :disabled="busy" @click="cancel">خروج وتجاهل التعديلات</button></div>
  </form>
 </dialog>

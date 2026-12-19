@@ -2,7 +2,7 @@
 import {ref} from 'vue'
 defineProps<{rows:T[];headers:string[];empty?:string;cells:(row:T)=>unknown[]}>()
 // Status words get a dot (shape + word, never colour alone). ID-like columns are monospace with a copy button.
-const tones:Record<string,string>={'نشط':'ok','مؤكد':'ok','جاهز':'ok','مفعّلة':'ok','مفعّل':'ok','سُلّمت':'ok','سليم':'ok','عام':'info','متوقف':'off','معلّق':'warn','غير مؤكد':'warn','قيد المعالجة':'warn','فشل':'bad','ملغى':'off','مسحوب':'off','محذوف':'off'}
+const tones:Record<string,string>={'نشط':'ok','مؤكد':'ok','جاهز':'ok','مفعّلة':'ok','مفعّل':'ok','delivered':'ok','accepted':'info','failed':'bad','bounced':'bad','complained':'bad','limited':'warn','queued':'warn','سليم':'ok','عام':'info','متوقف':'off','معلّق':'warn','غير مؤكد':'warn','قيد المعالجة':'warn','فشل':'bad','ملغى':'off','مسحوب':'off','محذوف':'off'}
 const tone=(cell:unknown)=>typeof cell==='string'?tones[cell]:undefined
 const idLike=(h:string)=>/معرّف|المفتاح|البصمة|الإصدار|^ID$|Key ID/i.test(h)
 const copied=ref(-1)
