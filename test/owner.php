@@ -25,5 +25,16 @@ verify(count($actions())===2);
 $control->query('INSERT INTO audit(pid,action,created) VALUES(NULL,?,?)',['owner-login',time()-100*86400]);
 try { $owner->handle('login',['password'=>'wrong','otp'=>'000000']); } catch (Fault) {}
 verify(!in_array('owner-login',$actions(),true));
+// A weak owner hash is upgraded on successful login and still verifies afterwards.
+$file=$root.'owner.php';
+$weak=['hash'=>password_hash('correct-owner-password',PASSWORD_BCRYPT,['cost'=>4])]+$auth;
+file_put_contents($file,"<?php\nreturn ".var_export($weak,true).";\n");
+$otp=(new PragmaRX\Google2FA\Google2FA())->getCurrentOtp($auth['secret']);
+$upgrading=new Owner($control,$weak,true,$file);
+@$upgrading->handle('login',['password'=>'correct-owner-password','otp'=>$otp]);
+$saved=require $file;
+verify(!App\Cloud\Passwords::needsRehash($saved['hash']) && password_verify('correct-owner-password',$saved['hash']));
+verify($saved['secret']===$auth['secret'] && $saved['sign']===$auth['sign']);
+verify((fileperms($file)&0777)===0600);
 array_map('unlink',glob($root.'*'));rmdir($root);
-echo "PASS owner audit: failed login, logout, no row for 401, 90-day prune\n";
+echo "PASS owner audit, 90-day prune, owner hash upgrade on login\n";

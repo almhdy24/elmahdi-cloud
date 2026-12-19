@@ -106,7 +106,7 @@ final class Gateway extends BaseController
                 $this->limit('credentials',10);
                 Budget::check($this->projects->root,'owner-credentials','all',30);
             }
-            $owner = new Owner($this->projects->db,$this->auth,$this->local);
+            $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             return $owner->handle($action,$in) ?? $this->projects->handle($action,$in);
         },$action==='restore');
     }

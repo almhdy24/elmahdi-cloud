@@ -9,7 +9,7 @@ final class Owner
 {
     private string $cookie;
 
-    public function __construct(private Store $db, private array $auth, private bool $local)
+    public function __construct(private Store $db, private array $auth, private bool $local, private ?string $file = null)
     {
         $this->cookie = $local ? 'ec_preview' : '__Host-ec';
     }
@@ -24,6 +24,22 @@ final class Owner
     {
         $password = $in['password'] ?? null;
         Fault::check(is_string($password) && !str_contains($password, "\0") && strlen($password) <= 72 && password_verify($password, $this->auth['hash']), 'credentials', 403);
+    }
+
+    /** Re-hash the owner password with the current algorithm after a successful login. Best effort. */
+    private function upgradeHash(string $password): void
+    {
+        if ($this->file === null || !Passwords::needsRehash($this->auth['hash'])) return;
+        try {
+            $auth = ['hash'=>Passwords::hash($password)]+$this->auth;
+            $temp = $this->file.'.'.bin2hex(random_bytes(6)).'.tmp';
+            file_put_contents($temp,"<?php\nreturn ".var_export($auth,true).";\n",LOCK_EX);
+            chmod($temp,0600);
+            if (rename($temp,$this->file)) $this->auth = $auth;
+            elseif (is_file($temp)) unlink($temp);
+        } catch (\Throwable) {
+            // Keep the old hash; it still verifies.
+        }
     }
 
     /** Owner-level events carry no project (pid NULL) and appear in every project's Activity. */
@@ -67,6 +83,7 @@ final class Owner
                     [hash('sha256',$token),$now,$now,$expires,$remember ? 604800 : 3600]);
             });
             $this->set($token, $remember ? $expires : 0);
+            $this->upgradeHash((string)$in['password']);
             return ['expires'=>$expires];
         }
         $row = $this->db->one('SELECT * FROM sessions WHERE digest=?', [$digest]);
