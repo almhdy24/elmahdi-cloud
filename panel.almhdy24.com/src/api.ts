@@ -188,7 +188,7 @@ export async function choose(project:string,env:string,target=''){
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
-export {relTime,isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText} from './format'
+export {relTime,isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText,BLOCKED} from './format'
 const actions:Record<string,string>={
  create:'أُنشئت البيئة',application:'سُجّلت بيانات التطبيق',settings:'تغيّرت إعدادات البيئة',
  issue:'صدر مفتاح API',rotate:'استُبدل مفتاح API',revoke:'سُحب مفتاح API',

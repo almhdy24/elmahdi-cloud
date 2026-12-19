@@ -68,7 +68,7 @@ onMounted(()=>reload(false))
  <h2>حسب التطبيق</h2>
  <p class="hint">الحصة تخص الملفات. بيانات الحسابات المشتركة تظهر ضمن المساحة غير المنسوبة.</p>
  <Grid :rows="apps" :headers="['المشروع / البيئة / التطبيق',...fields.map(k=>categories[k]),'الإجمالي','الحصة (محلي / R2)']"
-  :cells="a=>[a.scope,...fields.map(k=>(a.estimate.includes(k)?'~':'')+formatBytes(a.by_category[k])),formatBytes(a.bytes),(a.over?'بلغ الحد · ':'')+'محلي '+qtyBytes(a.by_category.files,a.local_mb*mib)+' · R2 '+qtyBytes(a.cloud,a.storage_mb*mib)]"/>
+  :cells="a=>[a.scope,...fields.map(k=>(a.estimate.includes(k)?'~':'')+formatBytes(a.by_category[k])),formatBytes(a.bytes),(a.over?'بلغ الحد · ':'')+'محلي '+qtyBytes(a.by_category.files,a.local_mb*mib,'blocked')+' · R2 '+qtyBytes(a.cloud,a.storage_mb*mib,'blocked')]"/>
  <p v-for="a in apps.filter(a=>a.over)" :key="a.scope" class="warning"><bdi>{{a.scope}}</bdi> بلغ حدّ الملفات.</p>
  <h2>حسب البيئة</h2>
  <Grid :rows="snapshot.projects" :headers="['المشروع','البيئة','المساحة المنسوبة','غير منسوبة لتطبيق']" :cells="r=>[r.project,r.env,formatBytes(r.bytes),formatBytes(r.unattributed_bytes)]"/>

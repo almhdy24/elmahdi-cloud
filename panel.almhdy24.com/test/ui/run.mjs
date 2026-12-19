@@ -31,9 +31,10 @@ function fail(msg){failures++;console.error('FAIL',msg)}
 async function render(component,name,fixture,query={}){
  return renderObj(component,name,JSON.parse(readFileSync(join(here,'fixtures',fixture),'utf8')),query)
 }
-async function renderObj(component,name,raw,query={}){
+async function renderObj(component,name,raw,query={},target=''){
  const view=api.normalizeView(raw)
  Object.assign(api.ctx,{project:view.selected.project||'demo',env:view.selected.env||'test',target:'',section:name})
+ api.ctx.target=target
  api.view.value=view;api.session.value=true;api.loading.value=false;api.error.value=''
  const router=createRouter({history:createMemoryHistory(),routes:[...Object.keys(pagesMap).map(n=>({path:'/p/:project/:env/'+n,name:n,component:comps[n]})),{path:'/login',component:{template:'<i/>'}},{path:'/:p(.*)*',component:{template:'<i/>'}}]})
  await router.push({name,params:{project:api.ctx.project,env:api.ctx.env},query});await router.isReady()
@@ -117,13 +118,25 @@ for(const [label,raw] of variants){
  try{check('hostile '+label+' · shell',await renderObj(Shell,'overview',raw))}catch(e){fail('hostile '+label+' · shell: '+e.message)}
 }
 console.log(hostile+' hostile renders over '+variants.length+' variants')
+
+// Server quotas treat 0 as "nothing allowed". The console must not print that as "no limit".
+{
+ const zero={...rich,apps:rich.apps.map(a=>({...a,local_mb:0,storage_mb:0,allowed_backends:['r2','local']})),local_usage:{bytes:0,files:0}}
+ const slug=zero.apps[0].slug
+ for(const [name,query] of [['storage',{}],['objects',{}],['usage',{}]]){
+  const r=await renderObj(comps[name],name,zero,query,slug);cases++
+  const text=r.html.replace(/<style[\s\S]*?<\/style>/g,'')
+  if(name!=='usage'&&!text.includes('غير مسموح'))fail('zero quota on '+name+' is not shown as "not allowed"')
+  if(name!=='usage'&&/بدون حد/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
+ }
+}
 // Pure helpers
 const f=await load('/format.ts')
 const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected '+JSON.stringify(b))}
 eq(f.formatQty(20,0),'⁦20⁩ · بدون حد','no limit')
 eq(f.qtyBytes(20971520,0),'⁦20 MiB⁩ · بدون حد','bytes no limit')
 eq(f.qtyBytes(20971520,1073741824),'⁦20 MiB / 1 GiB⁩','bytes with limit')
-eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
+eq(f.qtyBytes(0,0,'blocked'),'⁦0 B⁩ · '+f.BLOCKED,'zero quota blocked');eq(f.formatQty(0,null,'','blocked'),'⁦0⁩ · بدون حد','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
 eq(f.bytesText(NaN),'0 B','nan bytes')
 
 // request(): every failure shape ends as Arabic text, never a raw exception

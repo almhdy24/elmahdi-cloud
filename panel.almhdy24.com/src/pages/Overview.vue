@@ -29,7 +29,7 @@ const cards=computed(()=>{
   {name:'طلبات الـ API',value:formatQty(requests,max),percent:pctOf(requests,max)},
   {name:'أخطاء الذكاء الاصطناعي والبريد',value:String(errors),percent:null as number|null},
   {name:'التخزين المحلي',value:qtyBytes(data.value.used,quota.value),percent:pctOf(data.value.used,quota.value)},
-  {name:'تكلفة الذكاء الاصطناعي (تقدير)',value:formatQty(usd(cost),budget?usd(budget):0),percent:pctOf(cost,budget)}
+  {name:'تكلفة الذكاء الاصطناعي (تقدير)',value:formatQty(usd(cost),budget?usd(budget):0,'',data.value.apps.length?'blocked':'open'),percent:pctOf(cost,budget)}
  ]
 })
 const attention=computed(()=>{

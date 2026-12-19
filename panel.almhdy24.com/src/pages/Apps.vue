@@ -27,7 +27,7 @@ function toggleStorage(backend:string,enable:boolean){
   m.scopes=m.scopes.filter(s=>!s.startsWith(prefix))
  }
 }
-const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذكاء الاصطناعي',0,5000],['ai_budget','ميزانية الذكاء الاصطناعي (µUSD)',0,100000000],['mail_daily','البريد',0,500]] as const
+const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذكاء الاصطناعي (0 = معطّل)',0,5000],['ai_budget','ميزانية الذكاء الاصطناعي (µUSD، 0 = معطّل)',0,100000000],['mail_daily','رسائل البريد (0 = معطّل)',0,500]] as const
 </script>
 <template>
 <div class="tools"><p>لكل تطبيق هوية وصلاحيات مستقلة داخل هذه البيئة.</p><button class="primary" @click="edit()">تسجيل تطبيق</button></div>

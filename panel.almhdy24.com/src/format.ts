@@ -9,14 +9,18 @@ export function bytesText(bytes:number){
  return Number((b/1024**index).toFixed(2))+' '+['B','KiB','MiB','GiB'][index]
 }
 export const formatBytes=(bytes:number)=>isolate(bytesText(bytes))
+/** Server quotas (`local_mb`, `storage_mb`, `ai_daily`, `ai_budget`, `mail_daily`) treat 0 as "nothing allowed", not "no limit". Pass `'blocked'` for those. */
+export const BLOCKED='غير مسموح (الحد صفر)'
 /** "used / limit unit" as one left-to-right unit. A limit of 0 or none reads "بدون حد" and has no ratio. */
-export function formatQty(used:number|string,limit?:number|string|null,unit=''){
+export function formatQty(used:number|string,limit?:number|string|null,unit='',zero:'open'|'blocked'='open'){
  const u=unit?' '+unit:''
+ if(zero==='blocked'&&Number(limit)===0&&limit!==''&&limit!==null)return isolate(used+u)+' · '+BLOCKED
  if(!hasLimit(limit))return isolate(used+u)+' · بدون حد'
  return isolate(used+' / '+limit+u)
 }
 /** Same as formatQty for byte counts. */
-export function qtyBytes(used:number,limit?:number|null){
+export function qtyBytes(used:number,limit?:number|null,zero:'open'|'blocked'='open'){
+ if(zero==='blocked'&&limit===0)return isolate(bytesText(used))+' · '+BLOCKED
  if(!hasLimit(limit))return isolate(bytesText(used))+' · بدون حد'
  return isolate(bytesText(used)+' / '+bytesText(Number(limit)))
 }
