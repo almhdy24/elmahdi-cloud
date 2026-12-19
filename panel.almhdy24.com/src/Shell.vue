@@ -2,11 +2,12 @@
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,formatEnv,clock,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
 import Skeleton from './components/ui/Skeleton.vue'
+import Icon from './components/ui/Icon.vue'
 import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
@@ -25,8 +26,8 @@ function slugName(){
 function selectEnvironment(){form.value.env=environment.value==='custom'?'':environment.value}
 const targetArea=computed(()=>['auth','database','licenses','storage','activity','overview'].includes(ctx.section))
 const selected=computed(()=>data.value?.apps.find(a=>a.slug===ctx.target))
-const updated=computed(()=>lastRefresh.value?new Date(lastRefresh.value).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'}):'')
-const tabs:Record<string,string>={overview:'الرئيسية',config:'Config',keys:'المفاتيح',activity:'النشاط'}
+const updated=computed(()=>clock(lastRefresh.value))
+const tabs:Record<string,string>={overview:'الرئيسية',config:'الإعدادات',keys:'المفاتيح',activity:'النشاط'}
 const more=computed(()=>menu.value.flatMap(g=>g.items).filter(k=>!Object.hasOwn(tabs,k)))
 const pageFailed=ref(false)
 router.onError(()=>{pageFailed.value=true})
@@ -75,34 +76,29 @@ function skip(){document.getElementById('page')?.focus()}
 <RouterView v-if="route.path==='/login'"/>
 <div v-else-if="session" id="shell">
  <a class="skip" href="#page" @click.prevent="skip">تخطَّ إلى المحتوى</a>
- <div v-if="isProd" class="prod-band" role="status"><b>PROD</b> <span>أنت في بيئة الإنتاج. أي تغيير هنا يصل إلى مستخدمي التطبيقات الفعليين.</span></div>
+ <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>أنت في بيئة الإنتاج. أي تغيير هنا يصل إلى مستخدمي التطبيقات الفعليين.</span></div>
  <aside>
   <div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div>
   <ScopePicker v-if="view" @create="create" @create-env="addEnv"/>
   <nav v-if="ctx.project&&ctx.env" aria-label="أقسام المنصة">
    <template v-for="g in menu" :key="g.name">
     <small v-if="g.name">{{g.name}}</small>
-    <RouterLink v-for="k in g.items" :key="k" :data-nav="k" :class="{'router-link-active':k==='storage'&&ctx.section==='objects'}" :to="link(k)"><NavIcon :name="k"/>{{k==='config'?'Remote Config':titles[k]}}</RouterLink>
+    <RouterLink v-for="k in g.items" :key="k" :data-nav="k" :class="{'router-link-active':k==='storage'&&ctx.section==='objects'}" :to="link(k)"><NavIcon :name="k"/>{{titles[k]}}</RouterLink>
    </template>
   </nav>
  </aside>
  <main id="page" tabindex="-1">
   <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="جارٍ التحديث"></div>
   <header>
-   <button v-if="view" class="phone-scope" aria-label="تبديل المشروع والبيئة" @click="sheet='scope'">
-    <bdi>{{p.name}}</bdi><bdi class="env" :data-env="ctx.env">{{ctx.env}}</bdi>
-    <svg width="12" height="8" aria-hidden="true" viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+   <button v-if="view" class="scope-pill" aria-label="تبديل المشروع والبيئة" @click="sheet='scope'">
+    <bdi>{{p.name}}</bdi><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
-   <template v-if="view">
-    <bdi id="crumb" class="desktop-scope">{{p.name}}</bdi><bdi id="env" class="env desktop-scope" :data-env="ctx.env">{{ctx.env}}</bdi>
-    <select class="desktop-scope" v-if="targetArea&&data.apps.length" :disabled="busy" aria-label="نطاق البيانات" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-     <option value="">Project · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}} · {{a.platform}}</option>
-    </select>
-   </template>
+   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="نطاق البيانات" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+    <option value="">المشروع · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
+   </select>
    <div class="session-tools">
-    <small v-if="updated">آخر تحديث {{updated}}</small>
-    <button :disabled="busy||loading||refreshing" @click="refresh">تحديث</button>
-    <details ref="ownerMenu" @keydown.esc="closeMenu"><summary>{{local?'محلي':'المالك'}}</summary><button :disabled="busy" @click="signOut">تسجيل الخروج</button></details>
+    <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="تحديث البيانات" :title="updated?'آخر تحديث '+updated:'تحديث'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="قائمة المالك"><Icon name="user"/></summary><div><small v-if="local">وضع محلي</small><button :disabled="busy" @click="signOut">تسجيل الخروج</button></div></details>
    </div>
   </header>
   <section class="workspace" :data-section="ctx.section">
@@ -125,7 +121,7 @@ function skip(){document.getElementById('page')?.focus()}
   <button :aria-expanded="sheet==='more'" @click="sheet='more'"><NavIcon name="more"/>المزيد</button>
  </nav>
  <Dialog v-if="sheet==='more'" title="المزيد" @close="sheet=''">
-  <nav aria-label="كل الأقسام"><RouterLink v-for="k in more" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{k==='config'?'Remote Config':titles[k]}}</RouterLink></nav>
+  <nav aria-label="كل الأقسام"><RouterLink v-for="k in more" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}</RouterLink></nav>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="اختيار النطاق" @close="sheet=''">
   <ScopePicker show-target @create="create" @create-env="addEnv"/>

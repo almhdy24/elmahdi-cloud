@@ -33,7 +33,7 @@ export interface View {
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
+export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'التطبيقات',config:'الإعدادات عن بُعد',auth:'المصادقة',database:'قاعدة البيانات',storage:'التخزين',objects:'التخزين',licenses:'التراخيص',email:'البريد',notifications:'الإشعارات',analytics:'التحليلات',ai:'بوابة الذكاء الاصطناعي',providers:'المزوّدون',keys:'المفاتيح',security:'الأمان والجلسات',recovery:'النسخ الاحتياطية والسجل',settings:'إعدادات المشروع'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
 export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
@@ -58,7 +58,11 @@ export const typedFor=()=>ctx.project+'/'+ctx.env
 export const isProd=computed(()=>ctx.env==='prod')
 export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
 export function forgetSecret(){secret.value='';secretTitle.value='';secretMeta.value=undefined}
-export const date=(time:number)=>time?new Date(time*1000).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'—'
+const fmtDate=new Intl.DateTimeFormat('ar-u-nu-latn',{dateStyle:'short',timeStyle:'short',timeZone:'Africa/Khartoum',hourCycle:'h23'})
+const fmtClock=new Intl.DateTimeFormat('ar-u-nu-latn',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
+export const date=(time:number)=>time?fmtDate.format(new Date(time*1000)):'—'
+export const clock=(ms:number)=>ms?fmtClock.format(new Date(ms)):''
+export const tzLabel='بتوقيت الخرطوم'
 export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
@@ -165,3 +169,11 @@ const mailStates:Record<string,string>={accepted:'قُبلت للإرسال',del
 export const formatMail=(v:string)=>Object.hasOwn(mailStates,v)?mailStates[v]:v
 const flagTypes:Record<string,string>={boolean:'تشغيل/إيقاف',number:'رقم',string:'نص',json:'JSON'}
 export const formatFlagType=(v:string)=>Object.hasOwn(flagTypes,v)?flagTypes[v]:v
+
+const envNames:Record<string,string>={prod:'إنتاج',test:'اختبار',dev:'تطوير'}
+export const formatEnv=(v:string)=>Object.hasOwn(envNames,v)?envNames[v]:v
+
+/** "used / limit unit" with the unit kept left-to-right inside the Arabic text. */
+export const formatQty=(used:number|string,limit:number|string,unit='')=>isolate(used+' / '+limit+(unit?' '+unit:''))
+/** "X من Y" sentence form. Both sides are isolated so numbers and units never reorder. */
+export const formatOf=(used:number|string,limit:number|string,unit='')=>isolate(used+(unit?' '+unit:''))+' من '+isolate(limit+(unit?' '+unit:''))

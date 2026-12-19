@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {busy,choose,ctx,data,loading} from '../api'
+import {busy,choose,ctx,data,loading,formatEnv} from '../api'
 defineProps<{showTarget?:boolean}>()
 defineEmits<{create:[];createEnv:[]}>()
 const environments=computed(()=>data.value.projects.filter(x=>x.project===ctx.project))
@@ -19,7 +19,7 @@ function selectProject(event:Event){
   <option v-for="id in projects" :key="id" :value="id">{{id}}</option>
  </select></label>
  <div class="segments" role="group" aria-label="Environment">
-  <button v-for="e in environments.filter(x=>['test','prod'].includes(x.env))" :key="e.env" :disabled="busy" :aria-pressed="ctx.env===e.env" :data-env="e.env" class="env" @click="choose(ctx.project,e.env)">{{e.env}}</button>
+  <button v-for="e in environments.filter(x=>['test','prod'].includes(x.env))" :key="e.env" :disabled="busy" :aria-pressed="ctx.env===e.env" :data-env="e.env" class="env" @click="choose(ctx.project,e.env)">{{formatEnv(e.env)}}</button>
   <select v-if="others.length" aria-label="بيئات أخرى" :value="others.some(x=>x.env===ctx.env)?ctx.env:''" :disabled="busy"  @change="choose(ctx.project,($event.target as HTMLSelectElement).value)">
    <option value="" disabled>أخرى</option><option v-for="e in others" :key="e.env" :value="e.env">{{e.env}}</option>
   </select>
