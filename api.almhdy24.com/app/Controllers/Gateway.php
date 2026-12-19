@@ -186,6 +186,7 @@ final class Gateway extends BaseController
                 $in['app']=$slug;
                 $in['platform']=$app['platform'];
                 $data = ['revision'=>$p['revision'],'values'=>Flags::resolve($p['id'],$this->projects->published($p),$in)];
+                if ($service==='config') $data['status']=Flags::gate($data['values'],(string)($in['version'] ?? ''));
                 if ($service==='flags') $data['values']=(object)array_filter((array)$data['values'],'is_bool');
                 $etag = '"'.hash('sha256',json_encode($data)).'"';
                 $this->response->setHeader('ETag',$etag)->setHeader('Cache-Control','private, max-age=60')->setHeader('Vary','Origin, X-Project-Key');

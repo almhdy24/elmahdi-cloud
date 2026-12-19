@@ -44,6 +44,7 @@ key=change('application',password=password,app='tester',platform='android',clien
 headers={'X-Project-Key':key}
 r=requests.get(path+'config?platform=android&version=2.2',headers=headers)
 assert check(r)['values']=={'hello':True,'schema':{}}
+assert r.json()['status']=={'maintenance':False,'maintenance_message':'','update_required':False,'min_version':''},'config carries the update and maintenance status'
 check(requests.get(r.url,headers={**headers,'If-None-Match':r.headers['ETag']}),304)
 check(requests.get(base+'projects/sandbox/envs/dev/apps/ios/config',headers=headers),403)
 kid=owner('view',dict(pr,section='keys'))['keys'][0]['id']

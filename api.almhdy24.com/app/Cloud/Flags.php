@@ -53,6 +53,23 @@ final class Flags
         Fault::check(is_string($v) && (!$v || preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v)), 'invalid_version');
     }
 
+    /**
+     * Forced update and maintenance, read from three reserved config keys so no new storage is needed:
+     * `min_version` (dotted number), `maintenance` (bool) and `maintenance_message` (text). The server does the
+     * comparison, so every app gets the same answer. A client that sends no version is never forced to update.
+     */
+    public static function gate(object $values, string $version): array
+    {
+        $v=(array)$values;
+        $min=is_string($v['min_version'] ?? null) && preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v['min_version']) ? $v['min_version'] : '';
+        return [
+            'maintenance'=>($v['maintenance'] ?? false)===true,
+            'maintenance_message'=>is_string($v['maintenance_message'] ?? null) ? mb_substr($v['maintenance_message'],0,300) : '',
+            'update_required'=>$min!=='' && $version!=='' && version_compare($version,$min,'<'),
+            'min_version'=>$min,
+        ];
+    }
+
     public static function resolve(string $id, string $body, array $context): object
     {
         $platform = $context['platform'] ?? '';
