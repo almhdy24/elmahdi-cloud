@@ -212,6 +212,11 @@ An error must not leak: `curl -s -X POST https://api.almhdy24.com/api/v1/owner/l
    4. Apps > Register app, then API keys > Create key (public key for the app, secret keys for servers only). Copy the key from the dialog: it is shown once.
    5. Move `PRIVATE-credentials.txt` off the build machine into your password manager.
 
+## Troubleshooting
+
+- **Panel returns 500 and the Apache log says `AH00124 ... 10 internal redirects`**: either the files are not readable by the web server (the extractor ignored the zip modes: run the permissions one-liner from step 6 on the panel folder), or the API zip's root `.htaccess` (the fallback) sits in a folder above the panel and rewrites its requests into `public/`. Extract the API zip into its own folder, never into one that also holds other sites, and delete that root `.htaccess` whenever the API document root is already `.../public`.
+- **API `/robots.txt` returns 403**: file permissions, same one-liner on the API folder.
+
 ## Defaults for one owner
 
 Fixed in the code, so no `.env` tuning is needed: 12 environments per installation, 16 apps and 64 keys per environment, 100 collections, 500 notices, backups keep the last 3, local files at most 1 MiB, documents at most 12,288 bytes, owner login 10 attempts per minute per IP plus a global 30, signed-in owner 12 hours (30 days with "remember"), TOTP replay protection, `Retry-After` on 429 and 503. Per-app daily request, AI and mail caps are set in Apps. Time is UTC in storage; the console shows GMT+2 (Africa/Khartoum).
