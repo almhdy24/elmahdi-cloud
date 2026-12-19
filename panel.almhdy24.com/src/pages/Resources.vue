@@ -43,20 +43,20 @@ const size=formatBytes
 </Sheet>
 </template>
 <template v-else>
-<div class="linkbar"><RouterLink :to="link('storage')">Local</RouterLink><RouterLink :to="link('objects')">Cloudflare R2</RouterLink></div>
-<p class="hint">حدّد مساحة التخزين لكل App من <RouterLink :to="link('apps')">Apps ← إدارة</RouterLink>.</p>
+<div class="linkbar"><RouterLink :to="link('storage')">محلي</RouterLink><RouterLink :to="link('objects')">Cloudflare R2</RouterLink></div>
+<p class="hint">حدّد مساحة التخزين لكل تطبيق من <RouterLink :to="link('apps')">التطبيقات ← إدارة</RouterLink>.</p>
 <template v-if="ctx.section==='storage'">
-<p v-if="target">App Usage · <bdi>{{size(data.local_usage.bytes)}} / {{target.local_mb}} MiB</bdi> · {{data.local_usage.files}} ملفات</p><p>Database Usage · <bdi>{{size(data.used)}} / {{p.quota}} MiB</bdi> · <code>/storage</code></p>
+<p v-if="target">استخدام التطبيق · <bdi>{{size(data.local_usage.bytes)}} / {{target.local_mb}} MiB</bdi> · {{data.local_usage.files}} ملفات</p><p>استخدام قاعدة البيانات · <bdi>{{size(data.used)}} / {{p.quota}} MiB</bdi> · <code>/storage</code></p>
 <div class="tools"><input type="search" v-model="q" placeholder="بحث في الصفحة الحالية · حتى 50 ملفاً" aria-label="بحث في الملفات"></div>
 <Grid :rows="data.files.filter(f=>matches(f.name+' '+f.folder))" :headers="['الملف','المجلد','الحجم','الوصول']" :cells="f=>[f.name,f.folder,size(f.bytes),f.public?'عام':'خاص']" v-slot="{row}"><button class="danger" @click="ask('delete',row.id,row.name)">حذف</button></Grid>
 <div class="tools"><button v-if="ctx.after" @click="page('')">البداية</button><button v-if="data.next" @click="page(data.next)">التالي</button></div>
 </template>
 <template v-else>
 <p>الملفات خاصة بكل App · <code>/objects</code> · <RouterLink :to="link('providers')">{{data.providers.some(r=>r.service==='r2'&&r.enabled)?'إدارة R2':'إعداد R2'}}</RouterLink></p>
-<Grid :rows="data.apps.filter(a=>a.allowed_backends.includes('r2')||data.remote.some(r=>r.app===a.slug))" :headers="['App','Usage','Quota']" :cells="a=>[a.name,size(data.remote.find(r=>r.app===a.slug)?.bytes||0),a.storage_mb+' MiB']" empty="لم تمنح أي App صلاحية R2."/>
-<div class="tools"><select v-model="app" aria-label="App"><option value="">كل Apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
+<Grid :rows="data.apps.filter(a=>a.allowed_backends.includes('r2')||data.remote.some(r=>r.app===a.slug))" :headers="['التطبيق','المستخدم','الحد']" :cells="a=>[a.name,size(data.remote.find(r=>r.app===a.slug)?.bytes||0),a.storage_mb+' MiB']" empty="لم تمنح أي App صلاحية R2."/>
+<div class="tools"><select v-model="app" aria-label="App"><option value="">كل التطبيقات</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
-<Grid :rows="objects" :headers="['الملف','App','الحجم','الحالة','التاريخ']" :cells="o=>[o.name,o.app,size(o.bytes),formatState(o.state),date(o.created)]"/>
+<Grid :rows="objects" :headers="['الملف','التطبيق','الحجم','الحالة','التاريخ']" :cells="o=>[o.name,o.app,size(o.bytes),formatState(o.state),date(o.created)]"/>
 </template></template>
 <Dialog v-if="op" :confirm="verbs[op]" :tone="op==='delete'?'danger':'default'" :password="op==='delete'" :description="descriptions[op]" :title="labels[op]+'؟'" :submit="submit" @close="op=''"><bdi>{{item}}</bdi></Dialog>
 </template>

@@ -3,7 +3,7 @@ import {computed,ref,watch} from 'vue'
 import {view,p,change,busy,typedFor,isProd} from '../api'
 import Dialog from '../components/Dialog.vue'
 
-const options:Record<string,string>={auth:'Authentication',config:'Remote Config · Flags',database:'Database',storage:'Storage',licenses:'Licenses'}
+const options:Record<string,string>={auth:'المصادقة',config:'الإعدادات عن بُعد',database:'قاعدة البيانات',storage:'التخزين',licenses:'التراخيص'}
 function read(){
  const v=p.value
  return {name:v.name,description:v.description,enabled:!!v.enabled,registration:v.registration,quota:v.quota,
@@ -47,11 +47,11 @@ function review(){
 </script>
 <template>
 <form id="settings" @submit.prevent="review">
- <label>اسم Project<input v-model.trim="f.name" required maxlength="90"></label>
+ <label>اسم المشروع<input v-model.trim="f.name" required maxlength="90"></label>
  <label>الوصف<textarea v-model="f.description" maxlength="512"/></label>
  <h2>الخدمات</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
- <label>Local Storage · حدّ كل قاعدة (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
+ <label>حدّ التخزين المحلي لكل قاعدة (ميبيبايت)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
  <button class="primary" :disabled="busy||!dirty">حفظ التغييرات</button>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">تجاهل التغييرات</button>
 </form>
@@ -60,13 +60,13 @@ function review(){
  <p v-if="dirty">احفظ تغييرات النموذج أو تجاهلها أولاً.</p>
  <div class="row"><p>{{original.enabled?'التطبيقات لن تستطيع الوصول عند إيقاف البيئة.':'سيعود الوصول إلى الخدمات المفعّلة.'}}</p>
  <button :class="{danger:original.enabled}" :disabled="busy||dirty" @click="mode='enabled'">{{original.enabled?'إيقاف البيئة':'تشغيل البيئة'}}</button></div>
- <div class="row"><p>{{original.registration?'التسجيل مفتوح. إغلاقه لا يؤثر على الحسابات الحالية.':'فتح التسجيل يسمح لأي شخص بإنشاء حساب عند تفعيل Authentication.'}}</p>
+ <div class="row"><p>{{original.registration?'التسجيل مفتوح. إغلاقه لا يؤثر على الحسابات الحالية.':'فتح التسجيل يسمح لأي شخص بإنشاء حساب عند تفعيل المصادقة.'}}</p>
  <button :disabled="busy||dirty" @click="mode='registration'">{{original.registration?'إغلاق التسجيل':'فتح التسجيل'}}</button></div>
 </section>
 <Dialog v-if="mode" title="مراجعة التغييرات" :submit="save" :confirm="verb" :tone="dangerous?'danger':'default'" :typed="isProd&&dangerous?typedFor():undefined" @close="mode=undefined">
  <ul><li v-for="row in changes" :key="row">{{row}}</li></ul>
  <p v-if="pausing" class="warning">التطبيقات لن تستطيع الوصول.</p>
- <p v-if="removed.includes('auth')" class="warning">ستُنهى جلسات المستخدمين عند تعطيل Authentication.</p>
+ <p v-if="removed.includes('auth')" class="warning">ستُنهى جلسات المستخدمين عند تعطيل المصادقة.</p>
  <p v-if="dataOff" class="warning">لن تتمكن التطبيقات من الوصول إلى بيانات الخدمات المعطّلة. ستبقى البيانات محفوظة.</p>
 </Dialog>
 </template>

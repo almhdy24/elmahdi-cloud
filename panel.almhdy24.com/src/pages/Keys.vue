@@ -21,13 +21,13 @@ function submit(password:string){return change(action.value,{password,key_id:id.
 if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 </script>
 <template>
-<div class="tools"><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل App لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار API Key</button></div>
+<div class="tools"><select v-model="filter" aria-label="تصفية حسب التطبيق"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل تطبيقاً لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار مفتاح</button></div>
 <Grid :headers="['المعرّف','التطبيق','النوع','الصلاحيات','تاريخ الإصدار']" :rows="data.keys.filter(k=>!filter||k.app===filter)" :cells="k=>[k.id,k.app||'Project',k.kind==='server'?'خادم (سرّي)':'عام',JSON.parse(k.scopes).join(' · '),date(k.created)]" ><template #default="{row}">
-<Badge v-if="row.revoked" tone="neutral">مسحوب</Badge><template v-else><button @click="open('rotate',row.id)">تدوير</button><button class="danger" @click="open('revoke',row.id)">إلغاء</button></template></template><template #empty><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل App أولاً</RouterLink><button v-else class="primary" @click="open('issue')">إصدار أول مفتاح</button></template></Grid>
+<Badge v-if="row.revoked" tone="neutral">مسحوب</Badge><template v-else><button @click="open('rotate',row.id)">تدوير</button><button class="danger" @click="open('revoke',row.id)">إلغاء</button></template></template><template #empty><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل تطبيقاً أولاً</RouterLink><button v-else class="primary" @click="open('issue')">إصدار أول مفتاح</button></template></Grid>
 <SdkSnippets v-if="data.apps.length"/>
-<Dialog v-if="action" :tone="action==='issue'?'default':'danger'" :typed="isProd&&action!=='issue'?typedFor():undefined" :confirm="action==='issue'?'أصدر المفتاح':action==='rotate'?'بدّل المفتاح':'اسحب المفتاح'" :title="action==='issue'?'إصدار API Key':action==='rotate'?'تدوير المفتاح؟':'إلغاء المفتاح؟'" :password="action!=='revoke'" :submit="submit" @close="action=''">
-<template v-if="action==='issue'"><label>App<select v-model="app" required><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
-<label>نوع المفتاح<select v-model="kind"><option value="public">Public</option><option value="server">Server</option></select></label>
+<Dialog v-if="action" :tone="action==='issue'?'default':'danger'" :typed="isProd&&action!=='issue'?typedFor():undefined" :confirm="action==='issue'?'أصدر المفتاح':action==='rotate'?'بدّل المفتاح':'اسحب المفتاح'" :title="action==='issue'?'إصدار مفتاح':action==='rotate'?'تدوير المفتاح؟':'إلغاء المفتاح؟'" :password="action!=='revoke'" :submit="submit" @close="action=''">
+<template v-if="action==='issue'"><label>التطبيق<select v-model="app" required><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
+<label>نوع المفتاح<select v-model="kind"><option value="public">عام (داخل التطبيق)</option><option value="server">خادم (سرّي)</option></select></label>
 <p v-if="kind==='server'" class="warning">احفظه على الخادم فقط. يمنح وصولاً مباشراً للبيانات ضمن صلاحياته.</p>
 <Scopes :presets="presets" :descriptions="descriptions" :options="available" v-model="scopes"/></template>
 <p v-else>سيتوقف المفتاح <bdi>{{id}}</bdi> فوراً.</p></Dialog>

@@ -104,7 +104,7 @@ function skip(){document.getElementById('page')?.focus()}
   <section class="workspace" :data-section="ctx.section">
    <p v-if="view&&!p.enabled" class="paused" role="status">البيئة متوقفة. التطبيقات لا تستطيع الوصول.</p>
    <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <small dir="ltr">{{errorCode}}</small>
-    <template v-if="!view"><button @click="recoverScope">فتح المشروع الافتراضي</button> <button class="primary" @click="create">إنشاء أول Project</button></template>
+    <template v-if="!view"><button @click="recoverScope">فتح المشروع الافتراضي</button> <button class="primary" @click="create">إنشاء أول مشروع</button></template>
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
@@ -131,14 +131,14 @@ function skip(){document.getElementById('page')?.focus()}
  <label>اسم المشروع<input v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
  <label>معرّف المشروع<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
  <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'حروف إنجليزية صغيرة وأرقام وشرطة، يبدأ بحرف.':'ابدأ بحرف إنجليزي صغير واستخدم 2–40 حرفاً أو رقماً أو شرطة.'}}</small>
- <label>أول Environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · للتجربة</option><option value="dev">dev</option><option value="prod">prod · الإنتاج</option><option value="custom">مخصّصة</option></select></label>
+ <label>أول بيئة<select v-model="environment" @change="selectEnvironment"><option value="test">test · للتجربة</option><option value="dev">dev</option><option value="prod">prod · الإنتاج</option><option value="custom">مخصّصة</option></select></label>
  <label v-if="environment==='custom'">معرّف البيئة<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
  <p v-if="form.env==='prod'" class="warning">هذه بيئة إنتاج. يُفضّل البدء بـ test ثم إضافة prod لاحقاً من نفس المشروع.</p>
  <label>الوصف<textarea v-model="form.description"/></label></Dialog>
- <Dialog v-if="creating==='env'" :title="'إضافة Environment إلى '+form.project" confirm="أضف البيئة" :submit="()=>change('create',form)" @close="finish"
+ <Dialog v-if="creating==='env'" :title="'إضافة بيئة إلى '+form.project" confirm="أضف البيئة" :submit="()=>change('create',form)" @close="finish"
   description="كل بيئة منفصلة تماماً: بياناتها ومستخدموها ومفاتيحها وتراخيصها وإعداداتها. لا ينتقل شيء من البيئات الأخرى.">
  <label>المشروع<select v-model="form.project" @change="pickProject"><option v-for="id in projectIds" :key="id" :value="id">{{id}}</option></select></label>
- <label>Environment<select v-model="environment" @change="selectEnvironment">
+ <label>البيئة<select v-model="environment" @change="selectEnvironment">
   <option v-for="e in freeEnvs" :key="e" :value="e">{{e}}{{e==='prod'?' · الإنتاج':e==='test'?' · للتجربة':''}}</option><option value="custom">مخصّصة</option></select></label>
  <label v-if="environment==='custom'">معرّف البيئة<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
  <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'هذه البيئة موجودة في المشروع.':form.env&&!validSlug(form.env)?'معرّف غير صالح.':'سيتم الانتقال إلى البيئة الجديدة بعد إنشائها.'}}</small>

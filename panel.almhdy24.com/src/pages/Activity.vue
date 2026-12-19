@@ -21,11 +21,11 @@ async function submit(password:string){
 </div>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">
-<p class="hint">تضم النسخة قاعدة SQLite المحددة وملفاتها المحلية. تبقى إعدادات Project وتراخيصه وملفات R2 خارج النسخة.</p>
+<p class="hint">تضم النسخة قاعدة SQLite المحددة وملفاتها المحلية. تبقى إعدادات المشروع وتراخيصه وملفات R2 خارج النسخة.</p>
 <ul v-if="data.backups?.length" class="plain"><li v-for="(b,i) in data.backups" :key="b.digest">{{i?'نسخة أقدم':'آخر نسخة'}} · {{date(b.created)}} · <bdi>{{formatBytes(b.bytes)}}</bdi>
  <CopyValue :value="b.digest" label="نسخ البصمة"/>
  <button :disabled="!!p.enabled" @click="digest=b.digest;op='restore'">استعادة هذه</button></li></ul><p v-else>لم تُنشأ نسخة بعد.</p>
-<div class="tools"><button @click="op='backup'" class="primary">إنشاء Backup</button></div>
+<div class="tools"><button @click="op='backup'" class="primary">إنشاء نسخة احتياطية</button></div>
 <small v-if="data.backups?.length && p.enabled">أوقف البيئة من <RouterLink :to="link('settings')">الإعدادات</RouterLink> قبل الاستعادة.</small>
 
 <Dialog v-if="op" :title="restoring?'استعادة البيانات؟':'إنشاء نسخة احتياطية؟'"

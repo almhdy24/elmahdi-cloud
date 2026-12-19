@@ -40,11 +40,11 @@ async function save(password:string){
 }
 </script>
 <template>
-<div class="empty" v-if="!active">فعّل Licenses من <RouterLink :to="link('settings')">إعدادات Project</RouterLink> ثم أضف <code>licenses.use</code>.</div>
+<div class="empty" v-if="!active">فعّل التراخيص من <RouterLink :to="link('settings')">إعدادات المشروع</RouterLink> ثم أضف <code>licenses.use</code>.</div>
 <template v-else>
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="الاسم أو معرّف الترخيص أو الحساب" aria-label="بحث في التراخيص" maxlength="80">
 <button>بحث</button><button type="button" @click="op='policy'">شروط الوصول</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">إصدار ترخيص</button></form>
-<p class="hint">التراخيص على مستوى Environment. يحدّد اختيار App قائمة الحسابات المتاحة للربط.</p>
+<p class="hint">التراخيص على مستوى البيئة. يحدّد اختيار التطبيق قائمة الحسابات المتاحة للربط.</p>
 <Grid :rows="data.licenses" :headers="['الترخيص','الربط','المزايا','الأجهزة','الحالة','الانتهاء']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'دائم']" v-slot="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">إدارة</button></Grid>
 <div class="tools"><button v-if="ctx.offset" @click="search(ctx.offset-25)">السابق</button><button v-if="data.more" @click="search(ctx.offset+25)">التالي</button></div>
 <h2>آخر العمليات</h2><Grid :rows="data.events" :headers="['الترخيص','العملية','التوقيت']" :cells="r=>[r.label,r.action,date(r.created)]"/>
@@ -79,7 +79,7 @@ async function save(password:string){
 <div class="tools"><label class="check"><input type="radio" :value="true" v-model="f.permanent">دائم</label>
 <label class="check"><input type="radio" :value="false" v-model="f.permanent">مدة محددة</label></div>
 <label v-if="!f.permanent">المدة بالأيام<input name="days" type="number" required min="1" max="3650" v-model.number="f.days"></label></template>
-<template v-else-if="op==='policy'"><p>اشترط ترخيصاً بالميزة المقابلة لكل خدمة. يشمل Storage كلا النوعين.</p><label v-for="key in ['database','storage']" :key="key" class="check"><input type="checkbox" v-model="guards" :value="key">{{key}}</label></template>
+<template v-else-if="op==='policy'"><p>اشترط ترخيصاً بالميزة المقابلة لكل خدمة. يشمل التخزين كلا النوعين.</p><label v-for="key in ['database','storage']" :key="key" class="check"><input type="checkbox" v-model="guards" :value="key">{{key}}</label></template>
 <template v-else><p>{{current?.label}}</p>
 <label v-if="op==='extend'">أيام إضافية<input type="number" v-model.number="days" required min="1" max="3650"></label>
 <p v-else class="warning">{{op==='revoke'?'سيتوقف الوصول لكل الأجهزة المرتبطة.':'سيُبطل أي رمز معلّق لهذا الترخيص.'}}</p></template>

@@ -15,15 +15,15 @@ function edit(row:typeof rows.value[number]){
 </script>
 <template>
 <p class="hint">بيانات الاتصال خاصة بهذه البيئة. أدخل المفتاح عند الإعداد أو الاستبدال فقط.</p>
-<Grid :headers="['Provider','الحالة','آخر تعديل']" :rows="rows" :cells="r=>[r.name,r.provider?(r.provider.enabled?'مفعّل':'متوقف'):'غير مُعدّ',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'إدارة':'إعداد'}}</button></Grid>
-<p class="hint">اضبط SMTP في إعدادات Email على خادم API. اختر المزوّد لكل App من <RouterLink :to="link('email')">Email</RouterLink>.</p>
+<Grid :headers="['المزوّد','الحالة','آخر تعديل']" :rows="rows" :cells="r=>[r.name,r.provider?(r.provider.enabled?'مفعّل':'متوقف'):'غير مُعدّ',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'إدارة':'إعداد'}}</button></Grid>
+<p class="hint">اضبط SMTP في إعدادات البريد على خادم API. اختر المزوّد لكل تطبيق من <RouterLink :to="link('email')">Email</RouterLink>.</p>
 <Dialog confirm="احفظ المزوّد" v-if="f.service" :title="labels[f.service]" password :submit="password=>change('connector',{...f,password})" @close="f.service='';f.secret='';f.access=''">
 <label class="check"><input type="checkbox" v-model="f.enabled">تفعيل</label>
 <template v-if="f.service==='r2'">
 <label>Account ID<input required dir="ltr" v-model.trim="f.account"></label><label>Bucket<input required dir="ltr" v-model.trim="f.bucket"></label>
 <label>Access Key ID<input dir="ltr" type="password" autocomplete="new-password" :required="!!f.secret" v-model.trim="f.access"></label></template>
 <label v-if="f.service==='resend'">From<input required type="email" v-model.trim="f.from"></label>
-<template v-if="f.service==='resend-webhook'"><p>Webhook URL</p><CopyValue label="نسخ Webhook URL" :value="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/webhooks/resend'" /></template>
+<template v-if="f.service==='resend-webhook'"><p>Webhook URL</p><CopyValue label="نسخ رابط Webhook" :value="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/webhooks/resend'" /></template>
 <label>{{f.service==='r2'?'Secret Access Key':f.service==='resend-webhook'?'Signing Secret':'API Key'}}<input type="password" dir="ltr" v-model.trim="f.secret" autocomplete="new-password" :required="!!f.access||!data.providers.some(r=>r.service===f.service)"></label>
 </Dialog>
 </template>

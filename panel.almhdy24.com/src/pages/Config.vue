@@ -68,7 +68,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <p class="hint">الصيانة تعرض رسالتك داخل التطبيق. الحد الأدنى يطلب من أصحاب الإصدارات الأقدم أن يحدّثوا التطبيق. يعمل ذلك بقراءة التطبيق حقل status من استجابة الإعدادات.</p>
 <Button @click="openGate">تعديل الصيانة والتحديث الإجباري</Button>
 </section>
-<Grid :rows="filtered" :headers="['Key','Type','Default','القواعد']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
+<Grid :rows="filtered" :headers="['المفتاح','النوع','القيمة الافتراضية','القواعد']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('remove',row)">حذف</button></Grid>
 <details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(JSON.parse(data.published),null,2)}}</pre></details>
 <h2>سجل النشر</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Rollback</button></Grid>
@@ -82,10 +82,10 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <Field label="أقل إصدار مسموح" hint="اتركه فارغاً لعدم إجبار أحد على التحديث" :error="versionOk?'':'استخدم أرقاماً ونقاطاً مثل 1.2.0'"><input dir="ltr" inputmode="decimal" v-model.trim="gateForm.min" placeholder="1.2.0"></Field>
 <InlineBanner tone="info">يُحفظ هذا في المسودة. انشر الإعدادات لتصل إلى المستخدمين.</InlineBanner></template>
 <bdi v-else-if="action==='remove'">{{key}}</bdi>
-<template v-else><label>Key<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
-<label>Type<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
-<label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">تفعيل Feature Flag</label>
-<label v-else>Default<textarea v-model="value" :class="{mono:type!=='string'}" dir="auto"/></label>
-<label>Targeting · JSON<textarea class="mono" rows="5" v-model="rules" required/></label>
+<template v-else><label>المفتاح<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
+<label>النوع<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
+<label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">تفعيل هذه الميزة</label>
+<label v-else>القيمة الافتراضية<textarea v-model="value" :class="{mono:type!=='string'}" dir="auto"/></label>
+<label>الاستهداف (JSON)<textarea class="mono" rows="5" v-model="rules" required/></label>
 <small>تُطبّق أول قاعدة مطابقة. مثال لقيمة boolean</small><pre>[{"app":"mobile","platform":"android","min":"1.0","percent":25,"value":true}]</pre></template></Dialog>
 </template>
