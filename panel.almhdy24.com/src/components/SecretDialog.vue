@@ -9,7 +9,7 @@ function close(){if(ack.value)forgetSecret()}
 <template>
 <dialog ref="dialog" :aria-label="secretTitle" @cancel.prevent="close">
  <h2>{{secretTitle}}</h2>
- <bdi class="env" :data-env="ctx.env">{{ctx.env}}</bdi> <bdi>{{secretMeta?.kind}}</bdi>
+ <bdi class="env" :data-env="ctx.env">{{ctx.env}}</bdi> <bdi v-if="secretMeta?.kind">{{secretMeta.kind==='server'?'مفتاح خادم (سرّي)':secretMeta.kind==='public'?'مفتاح عام للتطبيق':secretMeta.kind}}</bdi>
  <pre v-if="secretMeta?.scopes?.length">{{secretMeta.scopes.join(' · ')}}</pre>
  <CopyValue :value="secret" :message="secretMeta?.until?'رمز التفعيل: '+secret+'\nصالح حتى '+date(secretMeta.until):undefined"  :label="secretMeta?.until?'نسخ الرمز':'نسخ المفتاح'"/>
  <p v-if="secretMeta?.kind==='public'">يمكن تضمين هذا المفتاح في التطبيق. لا تضع مفاتيح الخادم <bdi dir="ltr">(ecs_)</bdi> داخل أي تطبيق أبداً.</p>

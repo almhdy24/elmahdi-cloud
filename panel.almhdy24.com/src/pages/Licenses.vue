@@ -58,7 +58,7 @@ async function save(password:string){
 <button v-if="pending" @click="op='cancel'">إبطال الرمز</button><button v-if="current.expires" @click="op='extend'">تمديد</button>
 <button class="danger" @click="op='revoke'">إلغاء الترخيص</button></div>
 </Dialog>
-<Dialog v-else-if="op" :confirm="verbs[op]" :tone="op==='revoke'?'danger':'default'" :title="actions[op]" password :submit="save" @close="op=''">
+<Dialog v-else-if="op" :confirm="verbs[op]" :tone="op==='revoke'?'danger':'default'" :title="actions[op]" :description="op==='revoke'?'يتوقف الترخيص على كل الأجهزة ولا يمكن التراجع عن الإلغاء.':undefined" password :submit="save" @close="op=''">
 <template v-if="op==='issue'">
 <div class="tools">
 <button type="button" @click="f.mode='device';f.seats=1;f.hardware='off'">ترخيص جهاز واحد</button>

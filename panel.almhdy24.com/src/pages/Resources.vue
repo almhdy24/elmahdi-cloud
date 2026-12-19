@@ -8,6 +8,7 @@ const target=computed(()=>data.value.apps.find(a=>a.slug===ctx.target))
 function page(after:string){ctx.after=after;return refresh()}
 const q=ref(''),op=ref(''),id=ref(''),item=ref('')
 const labels:Record<string,string>={enable:'تنشيط الحساب',disable:'تعليق الحساب',disconnect:'إنهاء جلسات الحساب',delete:'حذف الملف نهائياً'}
+const descriptions:Record<string,string>={enable:'يستطيع صاحب الحساب تسجيل الدخول من جديد.',disable:'لن يستطيع صاحب الحساب تسجيل الدخول. لإخراجه من أجهزته الآن استخدم أيضاً «إنهاء الجلسات».',disconnect:'يُطلب منه تسجيل الدخول من جديد على كل أجهزته.',delete:'يُحذف الملف من التخزين ولا يمكن استرجاعه. ستُطلب كلمة مرور المالك.'}
 const verbs:Record<string,string>={enable:'نشّط الحساب',disable:'علّق الحساب',disconnect:'أنهِ الجلسات',delete:'احذف الملف نهائياً'}
 function ask(action:string,key='',name=''){op.value=action;id.value=key;item.value=name}
 async function submit(password:string){
@@ -42,5 +43,5 @@ const size=formatBytes
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
 <Grid :rows="objects" :headers="['الملف','App','الحجم','الحالة','التاريخ']" :cells="o=>[o.name,o.app,size(o.bytes),formatState(o.state),date(o.created)]"/>
 </template></template>
-<Dialog v-if="op" :confirm="verbs[op]" :tone="op==='delete'?'danger':'default'" :password="op==='delete'" :title="labels[op]+'؟'" :submit="submit" @close="op=''"><bdi>{{item}}</bdi></Dialog>
+<Dialog v-if="op" :confirm="verbs[op]" :tone="op==='delete'?'danger':'default'" :password="op==='delete'" :description="descriptions[op]" :title="labels[op]+'؟'" :submit="submit" @close="op=''"><bdi>{{item}}</bdi></Dialog>
 </template>

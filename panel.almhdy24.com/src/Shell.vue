@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import {ref,watch,computed,nextTick} from 'vue'
+import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
  local,link,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
+import Skeleton from './components/ui/Skeleton.vue'
 import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
@@ -43,6 +44,11 @@ watch([()=>route.fullPath,loading],async()=>{
 watch(session,()=>{creating.value=false;sheet.value=''})
 async function signOut(){await run(async()=>{await request('logout');clear()})}
 function create(){sheet.value='';form.value=fresh();manualId.value=false;environment.value='test';creating.value=true}
+const ownerMenu=ref<HTMLDetailsElement>()
+function closeMenu(){if(ownerMenu.value)ownerMenu.value.open=false}
+function outside(e:Event){if(ownerMenu.value?.open&&!ownerMenu.value.contains(e.target as Node))closeMenu()}
+onMounted(()=>document.addEventListener('click',outside))
+onBeforeUnmount(()=>document.removeEventListener('click',outside))
 function skip(){document.getElementById('page')?.focus()}
 </script>
 <template>
@@ -79,7 +85,7 @@ function skip(){document.getElementById('page')?.focus()}
    <div class="session-tools">
     <small v-if="updated">آخر تحديث {{updated}}</small>
     <button :disabled="busy||loading||refreshing" @click="refresh">تحديث</button>
-    <details><summary>{{local?'محلي':'المالك'}}</summary><button :disabled="busy" @click="signOut">تسجيل الخروج</button></details>
+    <details ref="ownerMenu" @keydown.esc="closeMenu"><summary>{{local?'محلي':'المالك'}}</summary><button :disabled="busy" @click="signOut">تسجيل الخروج</button></details>
    </div>
   </header>
   <section class="workspace" :data-section="ctx.section">
@@ -87,7 +93,7 @@ function skip(){document.getElementById('page')?.focus()}
    <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <small dir="ltr">{{errorCode}}</small>
     <button v-if="!view" @click="recoverScope">فتح المشروع الافتراضي</button>
    </div>
-   <p v-if="loading" role="status">جارٍ التحميل…</p>
+   <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
     <div class="page-heading"><h1 tabindex="-1">{{titles[ctx.section]}}</h1>
     <small v-if="ctx.section!=='usage'"><bdi dir="ltr">{{ctx.project}} / {{ctx.env}}{{targetArea&&ctx.target?' / '+ctx.target:''}}</bdi></small>

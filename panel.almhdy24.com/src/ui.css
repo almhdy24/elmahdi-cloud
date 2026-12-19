@@ -35,3 +35,4 @@ dialog.ui-sheet{padding:var(--space-4)}.ui-sheet-head{display:flex;align-items:c
 .ui-sheet-head h2{margin:0;border:0;padding:0 0 var(--space-3)}
 .ui-sheet nav a{display:flex;align-items:center;gap:10px;min-block-size:var(--target);padding-inline:var(--space-3);border-radius:var(--radius);color:var(--text);font-weight:400}
 @media(prefers-reduced-motion:reduce){.ui-spin,.ui-skeleton i{animation:none}.ui-skeleton i{background:var(--line)}}
+.page-skeleton{min-block-size:60vh}
