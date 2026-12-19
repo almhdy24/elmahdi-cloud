@@ -18,7 +18,7 @@ final class Gateway extends BaseController
 
     public function missing()
     {
-        return $this->response->setStatusCode(404)->setJSON(['code'=>'not_found']);
+        return $this->response->setStatusCode(404)->setJSON(['ok'=>false,'code'=>'not_found','message_key'=>'not_found']);
     }
 
     private function run(callable $work, bool $exclusive = false)
@@ -49,7 +49,8 @@ final class Gateway extends BaseController
             }
             if ($e->getCode()===429) $this->response->setHeader('Retry-After','60');
             if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
-            return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage()]);
+            return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
+                +($e->details?['details'=>$e->details]:[]));
         } finally {
             if (isset($lock) && is_resource($lock)) fclose($lock);
         }

@@ -60,7 +60,8 @@ final class CloudAuth {
       throw CloudError(response.statusCode, 'invalid_response');
     }
     if (response.statusCode != 200 || result['ok'] != true) {
-      throw CloudError(response.statusCode, result['code'] as String? ?? 'invalid_response');
+      throw CloudError(response.statusCode, result['code'] as String? ?? 'invalid_response',
+          (result['details'] as Map?)?.cast<String, dynamic>() ?? const {});
     }
     return result;
   }

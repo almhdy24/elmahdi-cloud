@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 final class CloudError implements Exception {
   final int status;
   final String code;
-  const CloudError(this.status, this.code);
+  /// Safe context from the server, for example the stored `revision` and `current` data of a stale edit.
+  final Map<String, dynamic> details;
+  const CloudError(this.status, this.code, [this.details = const {}]);
   /// True for outages and limits where the same request may succeed later.
   bool get retryable => status == 429 || status == 503 || status >= 500;
   bool get isConflict => status == 409;

@@ -32,7 +32,7 @@ Future<void> main() async {
       case 'database/notes':
         if (request.headers['Authorization'] != 'Bearer a$serverGeneration') return json({'ok': false, 'code': 'unauthorized'}, 401);
         if (body['op'] == 'create') return json({'ok': true, 'id': 'd1', 'revision': 1});
-        if (body['op'] == 'edit') return json({'ok': false, 'code': 'stale'}, 409);
+        if (body['op'] == 'edit') return json({'ok': false, 'code': 'stale', 'message_key': 'stale', 'details': {'revision': 4, 'current': {'t': 'z'}}}, 409);
         return json({'ok': true, 'documents': [{'id': 'd1', 'revision': 1, 'data': {'t': 'x'}}], 'next': null});
       case 'auth/delete-account':
         return json({'ok': true});
@@ -68,7 +68,7 @@ Future<void> main() async {
     await notes.edit('d1', 1, {'t': 'y'});
     check(false, 'edit should conflict');
   } on CloudError catch (e) {
-    check(e.isConflict && e.code == 'stale' && !e.retryable, 'conflict error');
+    check(e.isConflict && e.code == 'stale' && !e.retryable && e.details['revision'] == 4, 'conflict error carries the stored revision');
   }
 
   // A refresh token that the server no longer accepts ends the session.

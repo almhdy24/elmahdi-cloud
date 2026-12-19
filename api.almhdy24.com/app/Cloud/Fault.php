@@ -5,6 +5,12 @@ namespace App\Cloud;
 
 final class Fault extends \RuntimeException
 {
+    /** @param array<string,mixed> $details Safe, client-visible context such as the current revision. */
+    public function __construct(string $code, int $status = 422, public readonly array $details = [])
+    {
+        parent::__construct($code, $status);
+    }
+
     public static function check(mixed $ok, string $code = 'invalid_input', int $status = 422): void
     {
         if (!$ok) {

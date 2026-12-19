@@ -173,7 +173,11 @@ final class SqliteDatabase implements DatabaseAdapter
             Fault::check($revision>0,'stale',409);
             $sql=$op==='edit'?'UPDATE documents SET data=?,updated=?,revision=revision+1':'DELETE FROM documents';
             $args=$op==='edit'?[$body,time()]:[];
-            Fault::check($this->db->query("$sql WHERE $where AND revision=?",[...$args,...$params,$revision])->rowCount(),'stale',409);
+            if (!$this->db->query("$sql WHERE $where AND revision=?",[...$args,...$params,$revision])->rowCount()) {
+                // Tell the client what is stored now so it can merge instead of guessing.
+                $now=$this->db->one("SELECT revision,data FROM documents WHERE $where",$params);
+                throw new Fault('stale',409,$now?['revision'=>$now['revision'],'current'=>json_decode($now['data'])]:[]);
+            }
             return ['id'=>$id,'revision'=>$op==='edit'?$revision+1:null,'schema_version'=>$row['version']];
         };
         return $read?$work():$this->write($work);
