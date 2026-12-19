@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
+import Sheet from '../components/ui/Sheet.vue'
 import {computed,ref,watch} from 'vue'
 import {data,date,ctx,usd,request,run,busy,choose,type Metrics,type View} from '../api'
+const crash=ref<NonNullable<typeof data.value.crashes>[number]>()
 const report=ref(data.value.report)
 const from=ref(report.value.from),to=ref(report.value.to),app=ref(''),search=ref('')
 watch(()=>data.value?.report,value=>{
@@ -56,7 +58,14 @@ function range(length:number){
 <Grid :rows="report.events.filter(e=>e.name.includes(search.toLowerCase()))" :headers="['Event','العدد','آخر ظهور']" :cells="r=>[r.name,r.total,r.latest]" empty="لا أحداث مطابقة. لإرسال الأحداث فعّل events.write." v-slot="{row}">
 <button @click="apply(report.offset,row.name)">يومياً</button></Grid>
 <h2>أعطال التطبيق</h2>
-<Grid :rows="data.crashes||[]" :headers="['App','الرسالة','الإصدار','المرات','آخر ظهور']" :cells="r=>[r.app,r.message,r.version,r.total,date(r.last)]" empty="لا أعطال مسجلة. لإرسال الأعطال فعّل crash.write."/>
+<p class="hint">الأعطال المتطابقة تُدمج في صف واحد مع عدّاد. الأحدث أولاً.</p>
+<Grid :rows="data.crashes||[]" :headers="['التطبيق','الرسالة','الإصدار','المرات','آخر ظهور']" :cells="r=>[r.app,r.message,r.version||'—',r.total,date(r.last)]" empty="لا أعطال مسجلة. لإرسال الأعطال أصدر مفتاحاً بصلاحية crash.write ثم استخدم reportCrash في التطبيق." v-slot="{row}"><button @click="crash=row">التفاصيل</button></Grid>
+<Sheet v-if="crash" :title="crash.message" @close="crash=undefined">
+ <dl class="facts"><dt>التطبيق</dt><dd>{{crash.app}}</dd><dt>الإصدار</dt><dd><bdi dir="ltr">{{crash.version||'—'}}</bdi></dd><dt>المنصة</dt><dd>{{crash.platform||'—'}}</dd>
+ <dt>عدد المرات</dt><dd>{{crash.total}}</dd><dt>أول ظهور</dt><dd>{{date(crash.first)}}</dd><dt>آخر ظهور</dt><dd>{{date(crash.last)}}</dd></dl>
+ <h3>Stack</h3><pre v-if="crash.stack">{{crash.stack}}</pre><p v-else>لم يرسل التطبيق stack.</p>
+ <small>تجمع المنصة الرسالة وأعلى أربعة أسطر من stack فقط. لا ترسل بيانات شخصية.</small>
+</Sheet>
 <Dialog v-if="report.event" :title="'Event · '+report.event" @close="report.event=''">
 <Grid :rows="report.daily" :headers="['اليوم','App','العدد']" :cells="r=>[r.day,r.app,r.count]"/></Dialog>
 <div class="tools"><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">السابق</button><button v-if="report.more" @click="apply(report.offset+50)">التالي</button></div>

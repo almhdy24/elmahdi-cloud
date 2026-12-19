@@ -2,14 +2,17 @@
 import {computed,ref,onMounted} from 'vue'
 import {data,p,ctx,link,service,usd,formatBytes,isolate,titles,request} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
+import Badge from '../components/ui/Badge.vue'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
-const disk=ref<Partial<Snapshot>>(),health=ref<string[]>([])
+const disk=ref<Partial<Snapshot>>(),health=ref<string[]>([]),host=ref<{php?:{version:string;memory_limit:string;max_execution_time:number};integrity?:string;argon2id?:boolean}>()
 onMounted(async()=>{
  try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}
- try{health.value=(await request<{problems:string[]}>('health')).problems}catch{/* Optional host check. */}
+ try{const r=await request<{problems:string[]}&NonNullable<typeof host.value>>('health');health.value=r.problems;host.value=r}catch{/* Optional host check. */}
 })
 const healthText:Record<string,string>={display_errors_on:'عرض أخطاء PHP مفعّل على الخادم. عطّله من إعدادات PHP.',integrity_failed:'فحص سلامة قاعدة التحكم فشل. أنشئ نسخة احتياطية واستعدها عند الحاجة.',root_not_writable:'مجلد البيانات غير قابل للكتابة.',disk_low:'المساحة الحرة على القرص أقل من 50 ميغابايت.'}
+const providerRows=computed(()=>data.value.providers.map(r=>({name:r.service,on:!!r.enabled})))
+const firstRun=computed(()=>!data.value.apps.length)
 const ratio=(n:number,d:number)=>d?n*100/d:0
 const quota=computed(()=>p.value.quota*1048576)
 const local=computed(()=>ratio(data.value.used,quota.value))
@@ -56,6 +59,10 @@ const services=computed(()=>[
  <RouterLink v-else :to="link('apps')">تسجيل أول App</RouterLink>
  <RouterLink v-if="data.apps.some(a=>a.enabled&&a.scopes.includes('notices.read'))" :to="link('notifications',{intent:'notify'})">نشر رسالة</RouterLink>
 </div>
+<section v-if="firstRun" class="ui-card first-run" aria-labelledby="first-title"><h2 id="first-title" class="ui-card-title">ابدأ من هنا</h2>
+ <ol class="steps"><li><b>سجّل تطبيقك</b><small>يحدد ما يستطيع التطبيق الوصول إليه.</small><RouterLink :to="link('apps')">تسجيل App</RouterLink></li>
+ <li><b>أصدر مفتاحاً عاماً</b><small>يوضع في التطبيق ليتصل بالمنصة.</small><RouterLink :to="link('keys')">إصدار مفتاح</RouterLink></li>
+ <li><b>أنشئ نسخة احتياطية</b><small>قبل أن يدخل مستخدمون حقيقيون.</small><RouterLink :to="link('activity',{tab:'backups'})">النسخ الاحتياطية</RouterLink></li></ol></section>
 <section class="surface" v-if="attention.length"><h2>يحتاج انتباهك</h2>
  <ul class="rows attention"><li v-for="r in attention" :key="r.title">
   <strong :class="r.level==='حرج'?'danger':r.level==='تنبيه'?'warn-text':'info-text'">{{r.level}}</strong>
@@ -69,6 +76,12 @@ const services=computed(()=>[
   <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter :label="r.name" :percent="r.percent"/>
  </section>
 </div>
+<section class="ui-card" aria-labelledby="health-title"><h2 id="health-title" class="ui-card-title">صحة الخادم والمزوّدين</h2>
+ <ul class="rows"><li><span>الخادم</span><Badge v-if="!host" tone="neutral">لم يُفحص</Badge><Badge v-else-if="!health.length" tone="ok">سليم</Badge><Badge v-else tone="danger">{{health.length}} مشكلة</Badge></li>
+ <li v-if="host?.php"><span>PHP</span><bdi dir="ltr">{{host.php.version}} · {{host.php.memory_limit}} · {{host.php.max_execution_time}}s</bdi></li>
+ <li v-if="host?.integrity"><span>سلامة قاعدة التحكم</span><Badge :tone="host.integrity==='ok'?'ok':'danger'">{{host.integrity==='ok'?'سليمة':'فشل الفحص'}}</Badge></li>
+ <li v-for="r in providerRows" :key="r.name"><span>{{r.name}}</span><Badge :tone="r.on?'ok':'neutral'">{{r.on?'مفعّل':'غير مفعّل'}}</Badge></li></ul>
+ <small>الفحص يقرأ إعدادات الخادم فقط ولا يتصل بالمزوّدين. لاختبار مزوّد افتح <RouterLink :to="link('providers')">Providers</RouterLink>.</small></section>
 <div class="panes">
  <section class="surface"><h2>آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('activity')">كل السجل</RouterLink></section>
  <section class="surface"><h2>الخدمات</h2><ul class="rows">

@@ -40,3 +40,4 @@ dialog.ui-sheet{padding:var(--space-4)}.ui-sheet-head{display:flex;align-items:c
 .actions-stack{display:grid;gap:var(--space-2)}.actions-stack .ui-btn{border:1px solid var(--border);color:var(--accent-ink);background:var(--surface)}
 a.ui-btn{text-decoration:none}
 .codeblock{display:grid;gap:var(--space-2);justify-items:start}.codeblock pre{inline-size:100%;overflow:auto;white-space:pre}.snippet h3{margin:var(--space-4) 0 4px;font-size:16px}
+.steps{display:grid;gap:var(--space-3);padding-inline-start:1.4em;margin:0}.steps li{display:grid;gap:2px}.first-run{margin-block:var(--space-3)}

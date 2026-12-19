@@ -91,7 +91,7 @@ function skip(){document.getElementById('page')?.focus()}
   <section class="workspace" :data-section="ctx.section">
    <p v-if="view&&!p.enabled" class="paused" role="status">البيئة متوقفة. التطبيقات لا تستطيع الوصول.</p>
    <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <small dir="ltr">{{errorCode}}</small>
-    <button v-if="!view" @click="recoverScope">فتح المشروع الافتراضي</button>
+    <template v-if="!view"><button @click="recoverScope">فتح المشروع الافتراضي</button> <button class="primary" @click="create">إنشاء أول Project</button></template>
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
