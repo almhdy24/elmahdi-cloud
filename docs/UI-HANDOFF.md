@@ -15,6 +15,12 @@ Scope: `panel.almhdy24.com/src`, `docs/UI-*.md`, panel release zip. No PHP, SDK 
 | 7 CSS polish | Partial | dvh sheets, skip link, focus return, reduced motion, overflow safety net, swap fonts were checked or added. Not verified on a device. |
 | 8 Build and release | Done | see "Verification". |
 
+## Finding: adding an environment to an existing project
+
+The API already supports it. `Projects.php:159` (`create`) checks only that the pair (project, env) is new (`duplicate` 409) and that fewer than 12 environment rows exist in total (`project_limit`), then inserts a row with its own id and its own SQLite file (`Store::init`). It takes `project`, `env`, `name`, optional `description`, needs no password, writes an audit row `create`. So "add prod to project A" is `create` with A's id, `prod` and A's name. Confirmed by reading the code, not by a test (existing tests only create first environments). The old console dialog allowed it only by retyping the same Project ID and did not say so. Note: the 12-row limit counts environments of all projects together.
+
+Built in the console: two dialogs, "مشروع جديد" (name, live-validated slug, first environment, default test) and "إضافة Environment" (existing project, free environments only plus custom, note that data, users, keys and licences are separate). Entry points: the project card and the phone scope sheet (`ScopePicker`), and an Overview banner when a project has one environment. After creation the router switches to the new environment (PROD band appears for prod), and Overview shows first-run steps (services, app, publish config, key, backup). Also fixed: `change()` read the selected project's version and failed when no project existed, so "إنشاء أول Project" could not work.
+
 ## Decisions (minor, made without asking)
 
 - No separate scope bar. The header (desktop) and the phone scope button already show project, environment and, on the six data sections, the app select. A bar on every page would repeat it and the app scope only matters on those sections.

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,service,usd,formatBytes,isolate,titles,request} from '../api'
+import {data,p,ctx,link,creating,service,usd,formatBytes,isolate,titles,request} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
+import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
@@ -13,6 +14,7 @@ onMounted(async()=>{
 const healthText:Record<string,string>={display_errors_on:'عرض أخطاء PHP مفعّل على الخادم. عطّله من إعدادات PHP.',integrity_failed:'فحص سلامة قاعدة التحكم فشل. أنشئ نسخة احتياطية واستعدها عند الحاجة.',root_not_writable:'مجلد البيانات غير قابل للكتابة.',disk_low:'المساحة الحرة على القرص أقل من 50 ميغابايت.'}
 const providerRows=computed(()=>data.value.providers.map(r=>({name:r.service,on:!!r.enabled})))
 const firstRun=computed(()=>!data.value.apps.length)
+const singleEnv=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length===1)
 const ratio=(n:number,d:number)=>d?n*100/d:0
 const quota=computed(()=>p.value.quota*1048576)
 const local=computed(()=>ratio(data.value.used,quota.value))
@@ -59,8 +61,12 @@ const services=computed(()=>[
  <RouterLink v-else :to="link('apps')">تسجيل أول App</RouterLink>
  <RouterLink v-if="data.apps.some(a=>a.enabled&&a.scopes.includes('notices.read'))" :to="link('notifications',{intent:'notify'})">نشر رسالة</RouterLink>
 </div>
+<InlineBanner v-if="singleEnv" tone="info">هذا المشروع فيه بيئة واحدة فقط (<bdi dir="ltr">{{ctx.env}}</bdi>). أضف بيئة {{ctx.env==='prod'?'test للتجربة':'prod للإنتاج'}} بحيث تبقى بياناتها ومفاتيحها منفصلة.
+ <template #action><button type="button" @click="creating='env'">إضافة Environment</button></template></InlineBanner>
 <section v-if="firstRun" class="ui-card first-run" aria-labelledby="first-title"><h2 id="first-title" class="ui-card-title">ابدأ من هنا</h2>
- <ol class="steps"><li><b>سجّل تطبيقك</b><small>يحدد ما يستطيع التطبيق الوصول إليه.</small><RouterLink :to="link('apps')">تسجيل App</RouterLink></li>
+ <ol class="steps"><li><b>فعّل الخدمات التي تحتاجها</b><small>بيئة <bdi dir="ltr">{{ctx.env}}</bdi> جديدة ومنفصلة عن غيرها.</small><RouterLink :to="link('settings')">الإعدادات</RouterLink></li>
+ <li><b>سجّل تطبيقك</b><small>يحدد ما يستطيع التطبيق الوصول إليه.</small><RouterLink :to="link('apps')">تسجيل App</RouterLink></li>
+ <li><b>انشر الإعدادات</b><small>ما لم تنشره لا يراه التطبيق.</small><RouterLink :to="link('config')">Remote Config</RouterLink></li>
  <li><b>أصدر مفتاحاً عاماً</b><small>يوضع في التطبيق ليتصل بالمنصة.</small><RouterLink :to="link('keys')">إصدار مفتاح</RouterLink></li>
  <li><b>أنشئ نسخة احتياطية</b><small>قبل أن يدخل مستخدمون حقيقيون.</small><RouterLink :to="link('activity',{tab:'backups'})">النسخ الاحتياطية</RouterLink></li></ol></section>
 <section class="surface" v-if="attention.length"><h2>يحتاج انتباهك</h2>

@@ -35,7 +35,7 @@ export interface View {
 }
 export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
-export const sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
+export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
 export function bindRouter(instance:Router){router=instance}
 export const validSlug=(v:unknown):v is string=>typeof v==='string'&&/^[a-z][a-z0-9-]{1,39}$/.test(v)
@@ -106,7 +106,7 @@ const done:Record<string,string>={
 }
 export async function change(action:string,body:object={}){
  await run(async()=>{
-  const r=await request(action,{...ctx,version:p.value.version,...body})
+  const r=await request(action,{...ctx,version:view.value?.selected.version,...body})
   if(action==='create'){
    const {project,env}=body as Project
    await router.push({name:'overview',params:{project,env}})

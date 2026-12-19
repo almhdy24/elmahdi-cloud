@@ -2,7 +2,7 @@
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -10,7 +10,7 @@ import Skeleton from './components/ui/Skeleton.vue'
 import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
-const router=useRouter(),route=useRoute(),sheet=ref(''),creating=ref(false)
+const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
  ['', 'overview'],['البناء','config','auth','database','storage','licenses'],
  ['التفاعل','notifications','email','analytics','ai'],
@@ -41,9 +41,26 @@ watch([()=>route.fullPath,loading],async()=>{
  await nextTick()
  document.querySelector<HTMLElement>('#page h1')?.focus()
 })
-watch(session,()=>{creating.value=false;sheet.value=''})
+watch(session,()=>{creating.value='';sheet.value=''})
 async function signOut(){await run(async()=>{await request('logout');clear()})}
-function create(){sheet.value='';form.value=fresh();manualId.value=false;environment.value='test';creating.value=true}
+function create(){sheet.value='';form.value=fresh();manualId.value=false;environment.value='test';creating.value='project'}
+const projectIds=computed(()=>view.value?[...new Set(data.value.projects.map(x=>x.project))]:[])
+const taken=(project:string)=>(view.value?data.value.projects:[]).filter(x=>x.project===project).map(x=>x.env)
+const freeEnvs=computed(()=>['test','dev','prod'].filter(e=>!taken(form.value.project).includes(e)))
+function addEnv(){
+ sheet.value='';manualId.value=true
+ const project=ctx.project||projectIds.value[0]||''
+ form.value={...fresh(),project,name:data.value.projects.find(x=>x.project===project)?.name||project}
+ pickProject();creating.value='env'
+}
+function pickProject(){
+ const found=data.value.projects.find(x=>x.project===form.value.project)
+ form.value.name=found?.name||form.value.project
+ environment.value=freeEnvs.value[0]||'custom';selectEnvironment()
+}
+const envTaken=computed(()=>taken(form.value.project).includes(form.value.env))
+const envOk=computed(()=>validSlug(form.value.env)&&!envTaken.value)
+function finish(){creating.value=''}
 const ownerMenu=ref<HTMLDetailsElement>()
 function closeMenu(){if(ownerMenu.value)ownerMenu.value.open=false}
 function outside(e:Event){if(ownerMenu.value?.open&&!ownerMenu.value.contains(e.target as Node))closeMenu()}
@@ -61,7 +78,7 @@ function skip(){document.getElementById('page')?.focus()}
  <div v-if="isProd" class="prod-band" role="status"><b>PROD</b> <span>أنت في بيئة الإنتاج. أي تغيير هنا يصل إلى مستخدمي التطبيقات الفعليين.</span></div>
  <aside>
   <div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div>
-  <ScopePicker v-if="view" @create="create"/>
+  <ScopePicker v-if="view" @create="create" @create-env="addEnv"/>
   <nav v-if="ctx.project&&ctx.env" aria-label="أقسام المنصة">
    <template v-for="g in menu" :key="g.name">
     <small v-if="g.name">{{g.name}}</small>
@@ -111,17 +128,24 @@ function skip(){document.getElementById('page')?.focus()}
   <nav aria-label="كل الأقسام"><RouterLink v-for="k in more" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{k==='config'?'Remote Config':titles[k]}}</RouterLink></nav>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="اختيار النطاق" @close="sheet=''">
-  <ScopePicker show-target @create="create"/>
+  <ScopePicker show-target @create="create" @create-env="addEnv"/>
  </Dialog>
- <Dialog v-if="creating" title="إضافة Project أو Environment" confirm="أنشئ" :submit="()=>change('create',form)" @close="creating=false">
- <label>اسم Project<input v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
- <label>Project ID<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!validSlug(form.project)" aria-describedby="slug-note"></label>
- <small id="slug-note" :class="{danger:form.name&&!validSlug(form.project)}">{{validSlug(form.project)?'استخدم المعرّف نفسه لإضافة بيئة منفصلة.':'ابدأ بحرف إنجليزي صغير واستخدم 2–40 حرفاً أو رقماً أو شرطة.'}}</small>
- <label>Environment<select v-model="environment" @change="selectEnvironment">
-  <option value="test">test</option><option value="dev">dev</option><option value="prod">prod</option><option value="custom">مخصّصة</option>
- </select></label>
+ <Dialog v-if="creating==='project'" title="مشروع جديد" confirm="أنشئ المشروع" :submit="()=>change('create',form)" @close="finish">
+ <label>اسم المشروع<input v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
+ <label>معرّف المشروع<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
+ <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'حروف إنجليزية صغيرة وأرقام وشرطة، يبدأ بحرف.':'ابدأ بحرف إنجليزي صغير واستخدم 2–40 حرفاً أو رقماً أو شرطة.'}}</small>
+ <label>أول Environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · للتجربة</option><option value="dev">dev</option><option value="prod">prod · الإنتاج</option><option value="custom">مخصّصة</option></select></label>
  <label v-if="environment==='custom'">معرّف البيئة<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
- <p v-if="form.env==='prod'" class="warning">سيتم إنشاء بيئة إنتاج.</p>
+ <p v-if="form.env==='prod'" class="warning">هذه بيئة إنتاج. يُفضّل البدء بـ test ثم إضافة prod لاحقاً من نفس المشروع.</p>
+ <label>الوصف<textarea v-model="form.description"/></label></Dialog>
+ <Dialog v-if="creating==='env'" :title="'إضافة Environment إلى '+form.project" confirm="أضف البيئة" :submit="()=>change('create',form)" @close="finish"
+  description="كل بيئة منفصلة تماماً: بياناتها ومستخدموها ومفاتيحها وتراخيصها وإعداداتها. لا ينتقل شيء من البيئات الأخرى.">
+ <label>المشروع<select v-model="form.project" @change="pickProject"><option v-for="id in projectIds" :key="id" :value="id">{{id}}</option></select></label>
+ <label>Environment<select v-model="environment" @change="selectEnvironment">
+  <option v-for="e in freeEnvs" :key="e" :value="e">{{e}}{{e==='prod'?' · الإنتاج':e==='test'?' · للتجربة':''}}</option><option value="custom">مخصّصة</option></select></label>
+ <label v-if="environment==='custom'">معرّف البيئة<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
+ <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'هذه البيئة موجودة في المشروع.':form.env&&!validSlug(form.env)?'معرّف غير صالح.':'سيتم الانتقال إلى البيئة الجديدة بعد إنشائها.'}}</small>
+ <p v-if="form.env==='prod'" class="warning">بيئة الإنتاج تخدم مستخدمي التطبيقات الفعليين. ستبدأ فارغة، فعّل الخدمات وانشر الإعدادات وأصدر مفاتيحها بنفسك.</p>
  <label>الوصف<textarea v-model="form.description"/></label></Dialog>
 <SecretDialog v-if="secret"/>
  <Relogin v-if="sessionLost"/>

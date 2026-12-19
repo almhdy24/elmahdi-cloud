@@ -2,7 +2,7 @@
 import {computed} from 'vue'
 import {busy,choose,ctx,data,loading} from '../api'
 defineProps<{showTarget?:boolean}>()
-defineEmits<{create:[]}>()
+defineEmits<{create:[];createEnv:[]}>()
 const environments=computed(()=>data.value.projects.filter(x=>x.project===ctx.project))
 const projects=computed(()=>[...new Set(data.value.projects.map(x=>x.project))])
 const others=computed(()=>environments.value.filter(x=>!['test','prod'].includes(x.env)))
@@ -27,6 +27,7 @@ function selectProject(event:Event){
  <label v-if="showTarget&&data.apps.length">نطاق البيانات<select :value="ctx.target" :disabled="busy" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
   <option value="">Project · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}} · {{a.platform}}</option>
  </select></label>
- <button class="new-project" @click="$emit('create')">إنشاء Project أو Environment</button>
+ <button class="new-project" @click="$emit('createEnv')">إضافة Environment لهذا المشروع</button>
+ <button class="new-project" @click="$emit('create')">مشروع جديد</button>
 </div>
 </template>
