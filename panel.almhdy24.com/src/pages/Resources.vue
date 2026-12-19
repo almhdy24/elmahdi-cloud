@@ -33,7 +33,7 @@ const size=formatBytes
  <button v-if="ctx.search" type="button" @click="q='';ctx.search='';refresh()">مسح البحث</button></p>
 <Sheet v-if="detail" :title="detail.email" @close="detail=undefined">
  <dl class="facts"><dt>الاسم</dt><dd>{{detail.name||'—'}}</dd><dt>الحالة</dt><dd><Badge :tone="detail.active?'ok':'warn'">{{detail.active?'نشط':'معلّق'}}</Badge></dd>
- <dt>البريد</dt><dd><Badge :tone="detail.verified?'ok':'neutral'">{{detail.verified?'مؤكد':'غير مؤكد'}}</Badge></dd><dt>تاريخ الإنشاء</dt><dd>{{date(detail.created)}}</dd><dt>الـ ID</dt><dd><code>{{detail.id}}</code></dd></dl>
+ <dt>Email</dt><dd><Badge :tone="detail.verified?'ok':'neutral'">{{detail.verified?'مؤكد':'غير مؤكد'}}</Badge></dd><dt>تاريخ الإنشاء</dt><dd>{{date(detail.created)}}</dd><dt>الـ ID</dt><dd><code>{{detail.id}}</code></dd></dl>
  <div class="actions-stack">
   <Button @click="ask(detail.active?'disable':'enable',detail.id,detail.email);detail=undefined">{{detail.active?'علّق الحساب':'فعّل الحساب'}}</Button>
   <Button @click="ask('disconnect',detail.id,detail.email);detail=undefined">أنهِ كل الـ sessions</Button>

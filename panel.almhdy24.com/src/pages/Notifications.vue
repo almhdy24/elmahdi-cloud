@@ -10,7 +10,7 @@ if(useRoute().query.intent==='notify'&&data.value.apps.some(a=>a.scopes.includes
 </script>
 <template>
 <div class="tools"><p>الـ In-app messages تُقرأ من <code>/notices</code>.</p>
-<button v-if="data.apps.some(a=>a.scopes.includes('notices.read'))" class="primary" @click="open=true">انشر رسالة</button><RouterLink v-else :to="link('apps')">فعّل الـ scope ⁦notices.read⁩</RouterLink></div>
+<button v-if="data.apps.some(a=>a.scopes.includes('notices.read'))" class="primary" @click="open=true">انشر رسالة</button><RouterLink v-else :to="link('apps')">فعّل الـ scope <code dir="ltr">notices.read</code></RouterLink></div>
 <Grid :rows="data.notices" :headers="['App','العنوان','النص','الانتهاء','الحالة']" :cells="n=>[n.app,n.title,n.body,date(n.expires),!n.active?'مسحوبة':n.expires*1000>Date.now()?'نشطة':'منتهية']" v-slot="{row}">
 <button v-if="row.active&&row.expires*1000>Date.now()" @click="id=row.id">سحب</button></Grid>
 <Dialog confirm="انشر" v-if="open" title="انشر رسالة" :submit="()=>change('notify',form)" @close="open=false">

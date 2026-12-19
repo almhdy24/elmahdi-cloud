@@ -65,7 +65,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
  <li><span>أقل إصدار مسموح</span><Badge :tone="gate.liveMin?'warn':'neutral'"><bdi dir="ltr">{{gate.liveMin||'بلا حد'}}</bdi></Badge></li>
 </ul>
 <InlineBanner v-if="gate.maintenance!==gate.live||gate.min!==gate.liveMin" tone="warn">في الـ Draft تغييرات لم تُنشر. الـ Apps ما تشوفها قبل Publish.</InlineBanner>
-<p class="hint">الصيانة تعرض رسالتك داخل الـ App. الحد الأدنى يجبر الإصدارات الأقدم على التحديث. الـ App يقرأ الحقل ⁦status⁩ من رد ⁦/config⁩.</p>
+<p class="hint">الصيانة تعرض رسالتك داخل الـ App. الحد الأدنى يجبر الإصدارات الأقدم على التحديث. الـ App يقرأ الحقل <code dir="ltr">status</code> من رد <code dir="ltr">/config</code>.</p>
 <Button @click="openGate">عدّل الصيانة والـ forced update</Button>
 </section>
 <Grid :rows="filtered" :headers="['Key','النوع','Default','Rules']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
@@ -82,7 +82,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <Field label="أقل إصدار مسموح" hint="اتركه فاضياً بدون forced update" :error="versionOk?'':'أرقام ونقاط مثل 1.2.0'"><input dir="ltr" inputmode="decimal" v-model.trim="gateForm.min" placeholder="1.2.0"></Field>
 <InlineBanner tone="info">يُحفظ في الـ Draft. اعمل Publish ليصل للـ Apps.</InlineBanner></template>
 <bdi v-else-if="action==='remove'">{{key}}</bdi>
-<template v-else><label>المفتاح<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
+<template v-else><label>Key<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
 <label>النوع<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
 <label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">فعّل هذا الـ flag</label>
 <label v-else>Default<textarea v-model="value" :class="{mono:type!=='string'}" dir="auto"/></label>

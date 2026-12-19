@@ -76,7 +76,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 <section class="status-strip" :data-state="worst" aria-label="حالة الـ Environment">
  <span class="dot" aria-hidden="true"></span><b class="state-word">{{heroText}}</b>
  <span class="strip-time">آخر تحديث <bdi dir="ltr">{{clock(lastRefresh)}}</bdi> ({{tzLabel}})</span>
- <dl class="strip-stats"><div><dt>الطلبات</dt><dd>{{today.requests}}</dd></div><div><dt>التخزين</dt><dd><bdi dir="ltr">{{formatBytes(data.used)}}</bdi></dd></div><div><dt>الأخطاء</dt><dd>{{today.errors}}</dd></div></dl>
+ <dl class="strip-stats"><div><dt>الطلبات</dt><dd>{{today.requests}}</dd></div><div><dt>Storage</dt><dd><bdi dir="ltr">{{formatBytes(data.used)}}</bdi></dd></div><div><dt>الأخطاء</dt><dd>{{today.errors}}</dd></div></dl>
 </section>
 <InlineBanner v-if="singleEnv" tone="info"><p>هذا الـ Project فيه Environment واحد فقط (<bdi dir="ltr">{{ctx.env}}</bdi>). أضف Environment {{ctx.env==='prod'?'Test':'Production'}} وتبقى data وKeys منفصلة.</p>
  <template #action><button type="button" class="block-btn" @click="creating='env'">أضف Environment</button></template></InlineBanner>

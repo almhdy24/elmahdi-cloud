@@ -63,6 +63,6 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات AI (0 
 <Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" :descriptions="scopeInfo" v-model="f.scopes"/>
 <h3 class="form-group">الحدود اليومية</h3><p>العدّ يومي بـ UTC. مليون µUSD = 1 دولار.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>
-<small>{{f.edit?'أصدر Key جديد للـ Scopes المضافة.':'يظهر الـ Public Key مرة واحدة بعد الحفظ.'}} الـ scope ⁦mail.send⁩ يحتاج Server Key.</small>
+<small>{{f.edit?'أصدر Key جديد للـ Scopes المضافة.':'يظهر الـ Public Key مرة واحدة بعد الحفظ.'}} الـ scope <code dir="ltr">mail.send</code> يحتاج Server Key.</small>
 </Dialog>
 </template>

@@ -16,7 +16,7 @@ function edit(row:typeof rows.value[number]){
 <template>
 <p class="hint">الـ credentials خاصة بهذا الـ Environment. أدخل الـ secret عند الإعداد أو الاستبدال فقط.</p>
 <Grid :headers="['Provider','الحالة','آخر تعديل']" :rows="rows" :cells="r=>[r.name,r.provider?(r.provider.enabled?'مفعّل':'متوقف'):'غير مُعدّ',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'إدارة':'إعداد'}}</button></Grid>
-<p class="hint">SMTP يُضبط في ⁦.env⁩ على الخادم. اختر الـ Provider لكل App من <RouterLink :to="link('email')">Email</RouterLink>.</p>
+<p class="hint">SMTP يُضبط في <code dir="ltr">.env</code> على الخادم. اختر الـ Provider لكل App من <RouterLink :to="link('email')">Email</RouterLink>.</p>
 <Dialog confirm="احفظ الـ Provider" v-if="f.service" :title="labels[f.service]" password :submit="password=>change('connector',{...f,password})" @close="f.service='';f.secret='';f.access=''">
 <label class="check"><input type="checkbox" v-model="f.enabled">تفعيل</label>
 <template v-if="f.service==='r2'">

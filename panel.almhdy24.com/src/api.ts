@@ -165,7 +165,7 @@ export async function change(action:string,body:object={}){
    const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
    const scopes=meta.scopes||(key?parseList(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
    secretMeta.value={kind,scopes,until:Number(r.until)||undefined}
-   secretTitle.value=r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ المفتاح الآن'
+   secretTitle.value=r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ الـ Key الآن'
    secret.value=String(r.secret)
   }
   await refresh()

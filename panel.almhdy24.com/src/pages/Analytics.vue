@@ -45,7 +45,7 @@ function range(length:number){
 <label>من<input type="date" name="from" v-model="from" :min="report.minimum" :max="report.today" required></label>
 <label>إلى<input type="date" name="to" v-model="to" :min="from" :max="report.today" required></label>
 <label>App<select v-model="app" name="app"><option value="">الكل</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}} · {{a.slug}}</option></select></label>
-<button class="primary" :disabled="busy">تطبيق</button>
+<button class="primary" :disabled="busy">App</button>
 <div class="presets"><button type="button" v-for="n in [1,7,30]" :key="n" :disabled="busy" @click="range(n)">{{n===1?'اليوم':n===7?'7 أيام':'30 يوماً'}}</button></div></form>
 <p><bdi>{{report.from}} → {{report.to}} UTC</bdi> · <bdi>{{ctx.env}}</bdi> · <bdi>{{current}}</bdi></p>
 <h2>الاستخدام لكل App</h2>

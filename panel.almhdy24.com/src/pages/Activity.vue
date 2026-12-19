@@ -16,8 +16,8 @@ async function submit(password:string){
 <template>
 <div class="linkbar">
  <RouterLink :aria-current="!route.query.tab?'page':undefined" :to="link('activity')">السجل</RouterLink>
- <RouterLink :aria-current="route.query.tab==='sessions'?'page':undefined" :to="link('activity',{tab:'sessions'})">الجلسات</RouterLink>
- <RouterLink :aria-current="route.query.tab==='backups'?'page':undefined" :to="link('activity',{tab:'backups'})">النسخ</RouterLink>
+ <RouterLink :aria-current="route.query.tab==='sessions'?'page':undefined" :to="link('activity',{tab:'sessions'})">Sessions</RouterLink>
+ <RouterLink :aria-current="route.query.tab==='backups'?'page':undefined" :to="link('activity',{tab:'backups'})">Backups</RouterLink>
 </div>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">

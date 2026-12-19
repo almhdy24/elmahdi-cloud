@@ -27,7 +27,7 @@ const rows=computed(()=>data.value.apps.map(a=>{
 <p class="hint">آخر 100 رسالة · العناوين المحظورة في الـ Environment {{data.suppressed}}</p>
 <Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['التوقيت','App','النوع','Provider','الحالة','المحاولات']" :cells="r=>[date(r.created),r.app,formatPurpose(r.purpose),r.provider,formatMail(r.status),r.attempts]"/>
 <Dialog confirm="احفظ إعدادات Email" v-if="f" :title="'Email · '+f.app" password wide :submit="password=>change('email-settings',{...f,password})" @close="f=undefined">
-<div class="split"><label>المزوّد<select v-model="f.provider" @change="f.retries=0"><option value="resend">Resend</option><option value="smtp">SMTP</option><option value="off">متوقف</option></select></label>
+<div class="split"><label>Provider<select v-model="f.provider" @change="f.retries=0"><option value="resend">Resend</option><option value="smtp">SMTP</option><option value="off">متوقف</option></select></label>
 <label>عنوان الـ Sender<input type="email" placeholder="افتراضي الـ Provider" v-model.trim="f.sender"></label>
 <label>Rate limit في الدقيقة<input type="number" min="1" max="30" v-model.number="f.per_minute" required></label>
 <label v-if="f.provider==='resend'">Retries<select v-model.number="f.retries"><option :value="0">بدون retry</option><option :value="1">مرة عند خطأ مؤقت</option></select></label></div>

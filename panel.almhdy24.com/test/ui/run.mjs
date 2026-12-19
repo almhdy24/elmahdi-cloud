@@ -44,12 +44,15 @@ async function renderObj(component,name,raw,query={},target=''){
  const html=await renderToString(app)
  return {html,errors}
 }
+// Developer-Arabic rules: service terms stay English, no backticks reach the screen
+const oldTerms=/التطبيقات|التطبيق|المفاتيح|المفتاح|البيئة|المشروع|المصادقة|قاعدة البيانات|الذكاء الاصطناعي|المزوّد|نسخة احتياطية|النسخ الاحتياطية|الإشعارات|التراخيص|الإعدادات عن بُعد/
 const latin=new Map()
 function check(label,{html,errors}){
  if(process.env.LATIN){for(const m of html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>/g,'').matchAll(/>([^<>]*[A-Za-z]{3,}[^<>]*)</g)){const k=m[1].trim().slice(0,70);if(!latin.has(k))latin.set(k,label)}}
  cases++
  if(errors.length)return fail(label+' threw: '+errors[0]?.message)
  const text=html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g,'').replace(/<!--[\s\S]*?-->/g,'')
+ {const t=text.replace(/<[^>]*>/g,' ');const m=oldTerms.exec(t)||/`/.exec(t);if(m&&!label.startsWith('hostile'))return fail(label+' uses a term that must stay English (or a stray backtick): "'+m[0]+'" near: '+t.slice(Math.max(0,m.index-50),m.index+40).replace(/\s+/g,' '))}
  for(const re of bad){const m=re.exec(text);if(m)return fail(label+' contains "'+m[0]+'" near: '+text.slice(Math.max(0,m.index-60),m.index+40).replace(/\s+/g,' '))}
  if(rawEnglishError.test(text))fail(label+' shows a raw English error')
 }
