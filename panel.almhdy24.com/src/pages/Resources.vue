@@ -2,10 +2,14 @@
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
+import Sheet from '../components/ui/Sheet.vue'
+import Badge from '../components/ui/Badge.vue'
+import Button from '../components/ui/Button.vue'
 import {ref,computed} from 'vue'
 import {data,p,date,ctx,change,service,refresh,formatBytes,formatState} from '../api'
 const target=computed(()=>data.value.apps.find(a=>a.slug===ctx.target))
 function page(after:string){ctx.after=after;return refresh()}
+const detail=ref<(typeof data.value.users)[number]>()
 const q=ref(''),op=ref(''),id=ref(''),item=ref('')
 const labels:Record<string,string>={enable:'تنشيط الحساب',disable:'تعليق الحساب',disconnect:'إنهاء جلسات الحساب',delete:'حذف الملف نهائياً'}
 const descriptions:Record<string,string>={enable:'يستطيع صاحب الحساب تسجيل الدخول من جديد.',disable:'لن يستطيع صاحب الحساب تسجيل الدخول. لإخراجه من أجهزته الآن استخدم أيضاً «إنهاء الجلسات».',disconnect:'يُطلب منه تسجيل الدخول من جديد على كل أجهزته.',delete:'يُحذف الملف من التخزين ولا يمكن استرجاعه. ستُطلب كلمة مرور المالك.'}
@@ -23,9 +27,20 @@ const size=formatBytes
 <template v-if="ctx.section==='auth'">
 <div class="tools"><input type="search" v-model="q" placeholder="بحث في الحسابات" aria-label="بحث في الحسابات" @keydown.enter="ctx.search=q.trim();refresh()"><button v-if="q.trim()!==ctx.search" @click="ctx.search=q.trim();refresh()">بحث في كل الحسابات</button><RouterLink :to="link('settings')">{{p.registration?'التسجيل مفتوح':'التسجيل مغلق'}} · تعديل</RouterLink></div>
 <Grid :rows="data.users.filter(u=>matches([u.email,u.name,u.id].join(' ')))" :headers="['البريد','الاسم','التحقق','تاريخ الإنشاء','الحالة']" :cells="u=>[u.email,u.name,u.verified?'مؤكد':'غير مؤكد',date(u.created),u.active?'نشط':'معلّق']" v-slot="{row:u}">
-<button @click="ask(u.active?'disable':'enable',u.id,u.email)">{{u.active?'تعليق':'تنشيط'}}</button>
-<button @click="ask('disconnect',u.id,u.email)">إنهاء الجلسات</button>
-<RouterLink v-if="u.active&&service('auth')&&service('licenses')" :to="link('licenses',{user:u.id})">منح ترخيص</RouterLink></Grid>
+<button @click="detail=u">عرض</button>
+<button @click="ask(u.active?'disable':'enable',u.id,u.email)">{{u.active?'تعليق':'تنشيط'}}</button></Grid>
+<p class="hint" role="status">{{ctx.search?'نتائج البحث عن «'+ctx.search+'» في كل الحسابات':'آخر '+data.users.length+' حساباً. اكتب بريداً أو اسماً واضغط «بحث في كل الحسابات» للوصول إلى أي حساب.'}}
+ <button v-if="ctx.search" type="button" @click="q='';ctx.search='';refresh()">مسح البحث</button></p>
+<Sheet v-if="detail" :title="detail.email" @close="detail=undefined">
+ <dl class="facts"><dt>الاسم</dt><dd>{{detail.name||'—'}}</dd><dt>الحالة</dt><dd><Badge :tone="detail.active?'ok':'warn'">{{detail.active?'نشط':'معلّق'}}</Badge></dd>
+ <dt>البريد</dt><dd><Badge :tone="detail.verified?'ok':'neutral'">{{detail.verified?'مؤكد':'غير مؤكد'}}</Badge></dd><dt>أُنشئ</dt><dd>{{date(detail.created)}}</dd><dt>المعرّف</dt><dd><code>{{detail.id}}</code></dd></dl>
+ <div class="actions-stack">
+  <Button @click="ask(detail.active?'disable':'enable',detail.id,detail.email);detail=undefined">{{detail.active?'علّق الحساب':'نشّط الحساب'}}</Button>
+  <Button @click="ask('disconnect',detail.id,detail.email);detail=undefined">أنهِ كل جلساته</Button>
+  <RouterLink v-if="detail.active&&service('auth')&&service('licenses')" class="ui-btn" :to="link('licenses',{user:detail.id})">منح ترخيص</RouterLink>
+ </div>
+ <p class="hint">لا يوجد حذف لحساب من وحدة التحكم. يحذف صاحب الحساب حسابه من التطبيق بكلمة مروره.</p>
+</Sheet>
 </template>
 <template v-else>
 <div class="linkbar"><RouterLink :to="link('storage')">Local</RouterLink><RouterLink :to="link('objects')">Cloudflare R2</RouterLink></div>
