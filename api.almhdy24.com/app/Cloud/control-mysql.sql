@@ -1,0 +1,175 @@
+-- Elmahdi Cloud: console (control) database for MySQL 8.0.13+ / MariaDB 10.4+.
+-- Safe to import more than once: it only creates what is missing and never drops or empties anything.
+-- Import in phpMyAdmin (Plesk > Databases > phpMyAdmin > Import) into the empty database named in .env.
+-- Per-environment data (documents, users, files) stays in SQLite files under writable/cloud/. This file holds only console state.
+SET NAMES utf8mb4;
+
+CREATE TABLE IF NOT EXISTS projects (
+ id VARCHAR(64) NOT NULL, project VARCHAR(40) NOT NULL, env VARCHAR(40) NOT NULL, name VARCHAR(255) NOT NULL,
+ description VARCHAR(1024) NOT NULL DEFAULT '', enabled BIGINT NOT NULL DEFAULT 1,
+ services VARCHAR(512) NOT NULL DEFAULT '["config"]', quota BIGINT NOT NULL DEFAULT 5,
+ version BIGINT NOT NULL DEFAULT 1, revision BIGINT NOT NULL DEFAULT 0,
+ draft MEDIUMTEXT NOT NULL DEFAULT ('[]'),
+ PRIMARY KEY (id), UNIQUE KEY project_env (project, env)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS `keys` (
+ id VARCHAR(64) NOT NULL, pid VARCHAR(64) NOT NULL, digest VARCHAR(64) NOT NULL,
+ scopes VARCHAR(2048) NOT NULL, kind VARCHAR(16) NOT NULL, created BIGINT NOT NULL, revoked BIGINT NULL,
+ PRIMARY KEY (id), UNIQUE KEY key_digest (digest), KEY project_keys (pid, created),
+ FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS releases (
+ pid VARCHAR(64) NOT NULL, revision BIGINT NOT NULL, body MEDIUMTEXT NOT NULL, reason VARCHAR(255) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (pid, revision), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS sessions (
+ digest VARCHAR(64) NOT NULL, created BIGINT NULL, seen BIGINT NULL, expires BIGINT NULL, idle BIGINT NULL, PRIMARY KEY (digest)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS owner (
+ id BIGINT NOT NULL, step BIGINT NULL DEFAULT -1, PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+INSERT IGNORE INTO owner (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS audit (
+ id BIGINT NOT NULL AUTO_INCREMENT, pid VARCHAR(64) NULL, action VARCHAR(64) NULL, created BIGINT NULL,
+ PRIMARY KEY (id), KEY project_events (pid, id), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS apps (
+ pid VARCHAR(64) NOT NULL, slug VARCHAR(40) NOT NULL, name VARCHAR(255) NOT NULL, platform VARCHAR(16) NOT NULL,
+ client VARCHAR(190) NOT NULL, origin VARCHAR(255) NOT NULL, enabled BIGINT NOT NULL, scopes VARCHAR(2048) NOT NULL,
+ daily BIGINT NOT NULL, storage_mb BIGINT NOT NULL, ai_daily BIGINT NOT NULL, ai_budget BIGINT NOT NULL, mail_daily BIGINT NOT NULL,
+ share_auth BIGINT NOT NULL, share_data BIGINT NOT NULL,
+ PRIMARY KEY (pid, slug), UNIQUE KEY app_identity (pid, platform, client), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_keys (
+ kid VARCHAR(64) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL,
+ PRIMARY KEY (kid), FOREIGN KEY (kid) REFERENCES `keys` (id), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS connectors (
+ pid VARCHAR(64) NOT NULL, service VARCHAR(32) NOT NULL, settings TEXT NOT NULL, ciphertext TEXT NOT NULL, enabled BIGINT NOT NULL, updated BIGINT NOT NULL,
+ PRIMARY KEY (pid, service), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ai_routes (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, alias VARCHAR(64) NOT NULL, provider VARCHAR(32) NOT NULL, model VARCHAR(128) NOT NULL,
+ price_in BIGINT NOT NULL, price_out BIGINT NOT NULL, max_output BIGINT NOT NULL, enabled BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, alias), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS usage_daily (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day VARCHAR(10) NOT NULL, metric VARCHAR(80) NOT NULL,
+ count BIGINT NOT NULL DEFAULT 0, units_in BIGINT NOT NULL DEFAULT 0, units_out BIGINT NOT NULL DEFAULT 0, cost BIGINT NOT NULL DEFAULT 0, failures BIGINT NOT NULL DEFAULT 0,
+ PRIMARY KEY (pid, app, day, metric), KEY usage_age (day), KEY usage_range (pid, day, app)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS notices (
+ id BIGINT NOT NULL AUTO_INCREMENT, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, title VARCHAR(255) NOT NULL, body TEXT NOT NULL,
+ created BIGINT NOT NULL, expires BIGINT NOT NULL, active BIGINT NOT NULL,
+ PRIMARY KEY (id), KEY notice_feed (pid, app, id), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS remote_files (
+ id VARCHAR(64) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, subject VARCHAR(64) NOT NULL, name VARCHAR(255) NOT NULL,
+ mime VARCHAR(128) NOT NULL, bytes BIGINT NOT NULL, checksum VARCHAR(128) NOT NULL, state VARCHAR(16) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (id), KEY remote_inventory (pid, app, subject, id), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS remote_cleanup (
+ id VARCHAR(64) NOT NULL, tries BIGINT NOT NULL DEFAULT 0, next_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS platform_version (
+ id BIGINT NOT NULL, PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+INSERT IGNORE INTO platform_version (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS app_storage (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, allowed_backends VARCHAR(255) NOT NULL,
+ default_storage VARCHAR(8) NULL, local_mb BIGINT NOT NULL,
+ PRIMARY KEY (pid, app), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug),
+ CHECK (default_storage IN ('local','r2')), CHECK (local_mb BETWEEN 0 AND 20)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS email_settings (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, provider VARCHAR(8) NOT NULL, sender VARCHAR(255) NOT NULL,
+ per_minute BIGINT NOT NULL, retries BIGINT NOT NULL, templates TEXT NOT NULL,
+ PRIMARY KEY (pid, app), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug), CHECK (provider IN ('resend','smtp','off'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS email_log (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, request VARCHAR(64) NOT NULL, recipient VARCHAR(320) NOT NULL,
+ purpose VARCHAR(32) NOT NULL, provider VARCHAR(16) NOT NULL, message VARCHAR(190) NULL, status VARCHAR(32) NOT NULL,
+ attempts BIGINT NOT NULL DEFAULT 0, created BIGINT NOT NULL, updated BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, request), UNIQUE KEY provider_message (pid, provider, message),
+ KEY mail_rate (pid, app, created), KEY mail_recent (pid, created), KEY mail_age (created),
+ FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS email_suppression (
+ pid VARCHAR(64) NOT NULL, recipient VARCHAR(320) NOT NULL, reason VARCHAR(32) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (pid, recipient), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS email_events (
+ pid VARCHAR(64) NOT NULL, event VARCHAR(190) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (pid, event), KEY mail_event_age (created), FOREIGN KEY (pid) REFERENCES projects (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS licenses (
+ id VARCHAR(64) NOT NULL, pid VARCHAR(64) NOT NULL, label VARCHAR(255) NOT NULL, mode VARCHAR(16) NOT NULL,
+ subject VARCHAR(64) NULL, features VARCHAR(2048) NOT NULL, seats BIGINT NOT NULL, hardware VARCHAR(16) NOT NULL, pin VARCHAR(190) NULL,
+ created BIGINT NOT NULL, expires BIGINT NULL, revoked BIGINT NULL, code_hash VARCHAR(64) NULL, code_until BIGINT NULL,
+ PRIMARY KEY (id), UNIQUE KEY license_code (code_hash), KEY license_project (pid, created), KEY license_owner (pid, subject),
+ FOREIGN KEY (pid) REFERENCES projects (id),
+ CHECK (mode IN ('account','device','combined')), CHECK (seats BETWEEN 0 AND 25), CHECK (hardware IN ('off','required','pinned')),
+ CHECK ((mode='account' AND seats=0 AND hardware='off') OR (mode<>'account' AND seats>0)),
+ CHECK (mode<>'device' OR subject IS NULL),
+ CHECK (hardware<>'pinned' OR (pin IS NOT NULL AND seats=1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS installations (
+ id VARCHAR(64) NOT NULL, license VARCHAR(64) NOT NULL, credential VARCHAR(64) NOT NULL, fingerprint VARCHAR(64) NULL,
+ name VARCHAR(255) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (id), UNIQUE KEY license_credential (license, credential), UNIQUE KEY one_hardware_seat (license, fingerprint),
+ KEY installation_access (credential), FOREIGN KEY (license) REFERENCES licenses (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS license_events (
+ id BIGINT NOT NULL AUTO_INCREMENT, license VARCHAR(64) NOT NULL, action VARCHAR(32) NOT NULL, seat VARCHAR(64) NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (id), KEY license_timeline (license, id), FOREIGN KEY (license) REFERENCES licenses (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS disk_settings (
+ id BIGINT NOT NULL, budget_mb BIGINT NOT NULL, external_mb BIGINT NOT NULL, warn_pct BIGINT NOT NULL, crit_pct BIGINT NOT NULL, version BIGINT NOT NULL,
+ PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS disk_history (
+ day VARCHAR(10) NOT NULL, bytes BIGINT NOT NULL, PRIMARY KEY (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS disk_cache (
+ id BIGINT NOT NULL, measured_at BIGINT NOT NULL, snapshot MEDIUMTEXT NOT NULL, PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS crashes (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, fingerprint VARCHAR(190) NOT NULL, message TEXT NOT NULL, stack MEDIUMTEXT NOT NULL,
+ version VARCHAR(64) NOT NULL, platform VARCHAR(32) NOT NULL, total BIGINT NOT NULL, `first` BIGINT NOT NULL, `last` BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, fingerprint)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS crash_days (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day VARCHAR(10) NOT NULL, total BIGINT NOT NULL, PRIMARY KEY (pid, app, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS idempotency (
+ scope VARCHAR(190) NOT NULL, `key` VARCHAR(64) NOT NULL, hash VARCHAR(64) NOT NULL, state VARCHAR(16) NOT NULL, response MEDIUMTEXT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (scope, `key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -9,16 +9,16 @@ final class Health
     private const REQUIRED=['sqlite3','pdo_sqlite','fileinfo','curl','mbstring','openssl'];
 
     /** @return array{problems:list<string>,php:array<string,mixed>,extensions:array<string,bool>,argon2id:bool,integrity:string} */
-    public static function check(Store $control,string $root): array
+    public static function check(Db $control,string $root): array
     {
         $extensions=[];
-        foreach (self::REQUIRED as $name) $extensions[$name]=extension_loaded($name);
+        foreach (array_merge(self::REQUIRED,Control::configured()?['pdo_mysql']:[]) as $name) $extensions[$name]=extension_loaded($name);
         $display=strtolower((string)ini_get('display_errors'));
         $php=['version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'memory_limit'=>(string)ini_get('memory_limit'),
             'max_execution_time'=>(int)ini_get('max_execution_time'),'display_errors'=>!in_array($display,['','0','off','false','no','stderr'],true)];
         $integrity='ok';
         try {
-            $integrity=(string)$control->one('PRAGMA quick_check')['quick_check'];
+            $integrity=$control->check();
         } catch (\Throwable) {
             $integrity='failed';
         }

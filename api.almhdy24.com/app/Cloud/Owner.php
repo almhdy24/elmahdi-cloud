@@ -9,7 +9,7 @@ final class Owner
 {
     private string $cookie;
 
-    public function __construct(private Store $db, private array $auth, private bool $local, private ?string $file = null)
+    public function __construct(private Db $db, private array $auth, private bool $local, private ?string $file = null)
     {
         $this->cookie = $local ? 'ec_preview' : '__Host-ec';
     }

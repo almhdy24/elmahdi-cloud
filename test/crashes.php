@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Fault,Crashes};
+use App\Cloud\{Control,Store,Fault,Crashes};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
@@ -10,7 +10,7 @@ function rejects(string $code,callable $test):void {
     throw new RuntimeException('expected '.$code);
 }
 $dir=sys_get_temp_dir().'/cr'.bin2hex(random_bytes(4));mkdir($dir,0700);
-$db=Store::init($dir.'/c.sqlite','control');
+$db=Control::init($dir.'/c.sqlite');
 $app=['pid'=>'p1','slug'=>'demo','platform'=>'android'];
 $c=new Crashes($db);
 $in=['message'=>'Null check failed','stack'=>"a.dart:10\nb.dart:20\nc.dart:30\nd.dart:40\nnoise 1",'version'=>'1.2.0'];

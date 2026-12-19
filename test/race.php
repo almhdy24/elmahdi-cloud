@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Fault,Licensing,Store};
+use App\Cloud\{Control,Fault,Licensing,Store};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 umask(0077);
 if (PHP_SAPI!=='cli') exit;
@@ -22,7 +22,7 @@ if (($argv[1] ?? '')==='worker') {
 $dir=__DIR__.'/race-'.bin2hex(random_bytes(8));
 mkdir($dir,0700);
 try {
-    $db=Store::init($dir.'/control.sqlite','control');
+    $db=Control::init($dir.'/control.sqlite');
     $app=Store::init($dir.'/users.sqlite','project');
     $db->atomic(fn()=>Licensing::install($db));
     $db->query("INSERT INTO projects(id,project,env,name) VALUES('a','demo','dev','Demo'),('b','demo','prod','Demo')");

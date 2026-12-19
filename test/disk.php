@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{DiskMeasurement,DiskUsage,Fault,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Control,DiskMeasurement,DiskUsage,Fault,Owner,Projects,StoragePolicy,Store};
 if (PHP_SAPI!=='cli') exit;
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 umask(0077);
@@ -17,7 +17,7 @@ function diskFault(string $code,int $status,callable $work): void {
 $root=sys_get_temp_dir().'/disk-'.bin2hex(random_bytes(8)).'/';
 mkdir($root,0700);
 try {
-    $db=Store::init($root.'control.sqlite','control');
+    $db=Control::init($root.'control.sqlite');
     $projects=new Projects($db,$root);
     $scope=['project'=>'example','env'=>'test'];
     $projects->handle('create',$scope+['type'=>'other','name'=>'Example']);
@@ -46,7 +46,7 @@ try {
     checkDisk(!$scan['partial'],'complete '.implode(',',$scan['errors']));
     checkDisk($scan['local_bytes']===$expected && array_sum(array_column($scan['categories'],'bytes'))===$expected,'byte conservation');
     $categories=array_column($scan['categories'],'bytes','key');
-    checkDisk($categories['files']===9 && $categories['backups']===7 && $categories['analytics']>0 && $categories['mail']>0,'categories');
+    checkDisk($categories['files']===9 && $categories['backups']===7 && (getenv('database.default.hostname')!==false || ($categories['analytics']>0 && $categories['mail']>0)),'categories');
     $project=$scan['projects'][0];
     checkDisk($project['bytes']===array_sum($project['by_category']) &&
         $project['bytes']===$project['unattributed_bytes']+array_sum(array_column($project['apps'],'bytes')),'project total');

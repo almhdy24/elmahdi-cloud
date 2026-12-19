@@ -7,7 +7,7 @@ final class Projects
 {
     public const SCOPES = ['config.read','auth.start','documents.read','documents.write','files.read','files.write','licenses.use'];
 
-    public function __construct(public Store $db, public string $root,private string $secret = '') {}
+    public function __construct(public Db $db, public string $root,private string $secret = '') {}
 
     public function platform(): Platform
     {
@@ -160,7 +160,7 @@ final class Projects
                 Fault::check(!$this->db->one('SELECT id FROM projects WHERE project=? AND env=?',[$project,$env]),'duplicate',409);
                 Fault::check($this->db->one('SELECT count(*) n FROM projects')['n'] < 12,'project_limit');
                 $id = bin2hex(random_bytes(16));
-                $columns=$this->db->one("SELECT 1 FROM pragma_table_info('projects') WHERE name='type'");
+                $columns=$this->db->hasColumn('projects','type');
                 $args=[$id,$project,$env,...$this->details($in)];
                 if ($columns) $this->db->query("INSERT INTO projects(id,project,env,name,description,type) VALUES(?,?,?,?,?,'other')",$args);
                 else $this->db->query('INSERT INTO projects(id,project,env,name,description) VALUES(?,?,?,?,?)',$args);

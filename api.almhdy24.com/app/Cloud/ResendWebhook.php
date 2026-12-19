@@ -5,7 +5,7 @@ namespace App\Cloud;
 
 final class ResendWebhook
 {
-    public function __construct(private Store $db,private Connectors $vault) {}
+    public function __construct(private Db $db,private Connectors $vault) {}
 
     public function receive(string $pid,string $body,string $event,string $timestamp,string $signatures): array
     {

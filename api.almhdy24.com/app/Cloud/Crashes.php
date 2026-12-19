@@ -12,7 +12,7 @@ final class Crashes
     private const DAILY=200;     // reports per app per day
     private const KEEP=100;      // distinct crashes kept per app
 
-    public function __construct(private Store $db) {}
+    public function __construct(private Db $db) {}
 
     private function table(): void
     {
@@ -54,9 +54,9 @@ final class Crashes
     }
 
     /** Newest crashes first, for the console. */
-    public static function list(Store $db,string $pid): array
+    public static function list(Db $db,string $pid): array
     {
-        if (!$db->one("SELECT 1 FROM sqlite_master WHERE name='crashes'")) return [];
+        if (!$db->has('table','crashes')) return [];
         return $db->rows('SELECT app,fingerprint,message,stack,version,platform,total,first,last FROM crashes WHERE pid=? ORDER BY last DESC LIMIT 50',[$pid]);
     }
 }

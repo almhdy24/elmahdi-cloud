@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Projects,Fault,SqliteDatabase};
+use App\Cloud\{Control,Store,Projects,Fault,SqliteDatabase};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
@@ -19,7 +19,7 @@ if (isset($argv[1])) {
 $root=sys_get_temp_dir().'/db-'.bin2hex(random_bytes(8)).'/';
 mkdir($root,0700);
 try {
-$control=Store::init($root.'control','control');
+$control=Control::init($root.'control');
 $projects=new Projects($control,$root);
 foreach ([['example','dev'],['example','prod'],['another','dev']] as [$project,$env]) {
     $projects->handle('create',compact('project','env')+['type'=>'other','name'=>'Example']);

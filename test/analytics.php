@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Projects,Fault};
+use App\Cloud\{Control,Store,Projects,Fault};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
@@ -8,7 +8,7 @@ function verify(bool $v):void { if (!$v) throw new RuntimeException('assertion f
 $root=sys_get_temp_dir().'/report-'.bin2hex(random_bytes(8)).'/';
 mkdir($root,0700);
 try {
-    $db=Store::init($root.'control','control');
+    $db=Control::init($root.'control');
     $p=new Projects($db,$root);
     foreach ([['example','dev'],['example','prod'],['separate','prod']] as [$project,$env]) {
         $p->handle('create',compact('project','env')+['name'=>'Example']);

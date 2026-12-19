@@ -12,10 +12,10 @@ final class TransactionalMail
         'message'=>['subject'=>'{{subject}}','text'=>'{{text}}']
     ];
 
-    public function __construct(private Store $db,private Connectors $vault,private ProviderHttp $http,
+    public function __construct(private Db $db,private Connectors $vault,private ProviderHttp $http,
         private string $root,private ?EmailAdapter $smtp=null) {}
 
-    public static function save(Store $db,string $pid,string $app,array $in): void
+    public static function save(Db $db,string $pid,string $app,array $in): void
     {
         $provider=$in['provider']??'';
         Fault::check(in_array($provider,['smtp','resend','off'],true),'invalid_provider');
@@ -39,7 +39,7 @@ final class TransactionalMail
              Platform::number($in,'retries',0,$provider==='resend'?1:0),json_encode($clean)]);
     }
 
-    public static function view(Store $db,string $pid): array
+    public static function view(Db $db,string $pid): array
     {
         $rows=$db->rows('SELECT app,provider,sender,per_minute,retries,templates FROM email_settings WHERE pid=?',[$pid]);
         foreach ($rows as &$r) $r['templates']=json_decode($r['templates'],true);

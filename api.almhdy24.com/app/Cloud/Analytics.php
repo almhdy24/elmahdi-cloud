@@ -6,7 +6,7 @@ namespace App\Cloud;
 /** Bounded owner report. The usage list retains its existing response format. */
 final class Analytics
 {
-    public static function report(Store $db,array $project,array $in): array
+    public static function report(Db $db,array $project,array $in): array
     {
         $today=gmdate('Y-m-d');
         $minimum=gmdate('Y-m-d',time()-29*86400);

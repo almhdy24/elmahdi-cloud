@@ -5,7 +5,7 @@ namespace App\Cloud;
 
 use PDO;
 
-final class Store
+final class Store implements Db
 {
     private PDO $db;
     public function __construct(public readonly string $path, bool $create = false)
@@ -54,6 +54,21 @@ final class Store
             $this->db->exec('ROLLBACK');
             throw $e;
         }
+    }
+
+    public function has(string $kind, string $name): bool
+    {
+        return (bool)$this->one('SELECT 1 FROM sqlite_master WHERE type=? AND name=?', [$kind === 'index' ? 'index' : 'table', $name]);
+    }
+
+    public function hasColumn(string $table, string $column): bool
+    {
+        return (bool)$this->one("SELECT 1 FROM pragma_table_info(?) WHERE name=?", [$table, $column]);
+    }
+
+    public function check(): string
+    {
+        return (string)$this->one('PRAGMA quick_check')['quick_check'];
     }
 
     public function snapshot(string $to): void

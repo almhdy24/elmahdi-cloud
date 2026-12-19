@@ -7,7 +7,7 @@ namespace App\Cloud;
 final class Meter
 {
     private string $day;
-    public function __construct(private Store $db,private array $app)
+    public function __construct(private Db $db,private array $app)
     {
         $this->day=gmdate('Y-m-d');
     }

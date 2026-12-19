@@ -11,7 +11,7 @@ final class DiskMeasurement
     private float $start;
     private bool $expired=false;
 
-    public function __construct(private Store $db,private string $root,private ?string $logs=null,
+    public function __construct(private Db $db,private string $root,private ?string $logs=null,
         private ?\Closure $clock=null) {}
 
     private function now(): float {return $this->clock?($this->clock)():hrtime(true)/1e9;}

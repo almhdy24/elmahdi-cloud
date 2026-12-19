@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Fault,Platform,Connectors,ProviderHttp,TransactionalMail,EmailAdapter,ResendWebhook,Objects,Ai,Identity};
+use App\Cloud\{Control,Store,Fault,Platform,Connectors,ProviderHttp,TransactionalMail,EmailAdapter,ResendWebhook,Objects,Ai,Identity};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
@@ -12,7 +12,7 @@ function denied(string $code,callable $test):void {
 $dir=sys_get_temp_dir().'/ec-'.bin2hex(random_bytes(8));
 mkdir($dir,0700);
 try {
-$db=Store::init($dir.'/control','control');
+$db=Control::init($dir.'/control');
 $token=bin2hex(random_bytes(32));
 $registry=new Platform($db,$token);
 $registry->install();

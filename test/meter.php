@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Fault,Meter,Projects};
+use App\Cloud\{Control,Store,Fault,Meter,Projects};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
 function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
 function denied(callable $f,string $code):bool { try { $f(); return false; } catch (Fault $e) { return $e->getMessage()===$code; } }
 $root=sys_get_temp_dir().'/mtr'.bin2hex(random_bytes(4)).'/';mkdir($root,0700);
-$control=Store::init($root.'control','control');
+$control=Control::init($root.'control');
 $projects=new Projects($control,$root,str_repeat('s',64));
 $projects->handle('create',['project'=>'mt','env'=>'prod','name'=>'Meter']);
 $version=fn()=>$projects->find('mt','prod')['version'];

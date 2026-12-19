@@ -9,7 +9,7 @@ final class Connectors
     public const AI=['openai','gemini'];
     private string $key;
 
-    public function __construct(private Store $db,string $root)
+    public function __construct(private Db $db,string $root)
     {
         Fault::check(strlen($root)>=32,'missing_secret',503);
         $this->key=hash_hkdf('sha256',$root,32,'elmahdi-provider-credentials-v1');

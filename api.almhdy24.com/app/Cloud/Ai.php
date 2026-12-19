@@ -5,9 +5,9 @@ namespace App\Cloud;
 
 final class Ai
 {
-    public function __construct(private Store $db,private Connectors $vault,private ProviderHttp $http) {}
+    public function __construct(private Db $db,private Connectors $vault,private ProviderHttp $http) {}
 
-    public static function save(Store $db,string $pid,string $app,array $in): void
+    public static function save(Db $db,string $pid,string $app,array $in): void
     {
         $alias=Fault::slug($in['alias']??'');
         $provider=$in['provider']??'';

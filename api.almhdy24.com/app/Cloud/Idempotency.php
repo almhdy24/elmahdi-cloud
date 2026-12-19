@@ -21,7 +21,7 @@ final class Idempotency
     }
 
     /** @return array{0:array,1:bool} the result and whether it was replayed */
-    public static function run(Store $db,string $scope,string $key,string $route,array $in,callable $work): array
+    public static function run(Db $db,string $scope,string $key,string $route,array $in,callable $work): array
     {
         Fault::check(preg_match('/^[A-Za-z0-9_-]{8,64}$/D',$key)===1,'invalid_idempotency_key');
         // Forward-only and idempotent: older databases gain the table on first use.

@@ -26,7 +26,8 @@ for z in (API_ZIP, PANEL_ZIP):
     r = run(['unzip', '-tq', str(z)]); check(r.returncode == 0 and 'No errors' in r.stdout, f'unzip -t {z.name}: {r.stdout.strip()}')
     with zipfile.ZipFile(z) as zf: check(zf.testzip() is None, f'zipfile testzip {z.name}')
 sums = {l.split()[1]: l.split()[0] for l in (OUT / 'SHA256SUMS').read_text().splitlines() if l.strip()}
-for z in (API_ZIP, PANEL_ZIP):
+SQL = OUT / 'control-mysql.sql'
+for z in (API_ZIP, PANEL_ZIP, SQL):
     check(sums.get(z.name) == hashlib.sha256(z.read_bytes()).hexdigest(), f'SHA256SUMS matches {z.name}')
 r = run(['sha256sum', '-c', 'SHA256SUMS'], cwd=OUT); check(r.returncode == 0, 'sha256sum -c SHA256SUMS')
 cm = OUT / 'PRIVATE-credentials.txt'
@@ -41,14 +42,13 @@ check(top == {'app', 'system', 'vendor', 'writable', 'public', '.env', '.htacces
 FORBIDDEN = re.compile(r'(^|/)(tests?|\.git|node_modules|private|demo|sdk|docs?|tools|scripts|fixtures?)(/|$)|\.(md|map|log|backup|bak|sql\.gz|zip|lock)$|^(composer\.(json|lock)|spark|preflight\.php)$|(^|/)phpunit.*')
 for n in names:
     if FORBIDDEN.search(n): bad(f'forbidden entry: {n}')
-sqlite = [n for n in names if re.search(r'\.sqlite', n)]
-check(sqlite == ['writable/cloud/control.sqlite'], f'only the empty control database is a sqlite file: {sqlite}')
+check(not [n for n in names if re.search(r'\.sqlite|\.db$', n)], 'no database file in the zip (the console database is MySQL)')
 wr = [n for n in names if n.startswith('writable/') and not n.endswith('/')]
-allowed_w = re.compile(r'^writable/((cache|logs|session|uploads|debugbar|cloud)/index\.html|index\.html|\.htaccess|cloud/owner\.php|cloud/control\.sqlite)$')
+allowed_w = re.compile(r'^writable/((cache|logs|session|uploads|debugbar|cloud)/index\.html|index\.html|\.htaccess|cloud/owner\.php)$')
 for n in wr:
     if not allowed_w.match(n): bad(f'unexpected writable file: {n}')
 check(not any(n.startswith('writable/logs/') and not n.endswith(('index.html', '/')) for n in names), 'no logs shipped')
-for need in ('app/Config/Paths.php', 'app/Cloud/Gateway.php' if False else 'app/Controllers/Gateway.php', 'app/Cloud/control.sql', 'system/Boot.php', 'vendor/autoload.php',
+for need in ('app/Config/Paths.php', 'app/Cloud/Gateway.php' if False else 'app/Controllers/Gateway.php', 'app/Cloud/control.sql', 'app/Cloud/control-mysql.sql', 'system/Boot.php', 'vendor/autoload.php',
              'vendor/pragmarx/google2fa/src/Google2FA.php', 'public/index.php', 'public/.htaccess', 'public/robots.txt', 'public/.user.ini', '.env', '.htaccess', 'writable/.htaccess', 'writable/index.html'):
     check(need in names, f'contains {need}')
 check(not any(n.startswith('vendor/codeigniter4') for n in names), 'framework package not duplicated under vendor/')
@@ -71,6 +71,11 @@ check(kv.get('app.baseURL') == "'https://api.almhdy24.com/'", 'app.baseURL https
 check(kv.get('app.appTimezone') == "'UTC'", 'timezone UTC')
 check(kv.get('cookie.secure') == 'true' and kv.get('cookie.httponly') == 'true' and kv.get('cookie.samesite') == "'Strict'", 'cookies Secure, HttpOnly, SameSite=Strict')
 check(re.fullmatch(r'hex2bin:[0-9a-f]{64}', kv.get('encryption.key', '')) is not None, 'encryption.key is 256 random bits')
+for k in ('database.default.hostname', 'database.default.port', 'database.default.database', 'database.default.username', 'database.default.password'):
+    check(kv.get(k, '') != '', f'.env has {k}')
+check(len(kv.get('database.default.password', '')) >= 32, 'database password is long and random')
+check(zf.read('app/Cloud/control-mysql.sql') == SQL.read_bytes(), 'control-mysql.sql in the zip equals the standalone import file')
+check(not re.search(r'DROP\s+(TABLE|DATABASE)|TRUNCATE|DELETE\s+FROM', SQL.read_text(), re.I), 'import file never drops, truncates or deletes')
 check(not re.search(r'CHANGE_ME|REPLACE_ME|TODO', env) and all(v != '' for v in kv.values()), 'no placeholder or empty value in .env')
 check(re.search(r'displa[y]_errors|debug *= *true', env, re.I) is None, '.env enables no error display or debug')
 
@@ -154,8 +159,26 @@ tmp = Path(tempfile.mkdtemp(prefix='ec-smoke-'))
 proc = None
 try:
     run(['unzip', '-q', str(API_ZIP), '-d', str(tmp)])
+    # a throwaway MariaDB with exactly the database, user and password from the shipped .env, loaded from the shipped import file
+    mdir = Path(tempfile.mkdtemp(prefix='ec-maria-')); sockp = mdir / 'm.sock'
+    r = run(['mariadb-install-db', f'--datadir={mdir}/data', '--auth-root-authentication-method=normal', '--skip-test-db'])
+    check(r.returncode == 0, 'temporary MariaDB initialised')
+    mproc = subprocess.Popen(['mariadbd', '--no-defaults', f'--datadir={mdir}/data', f'--socket={sockp}', '--skip-networking', f'--pid-file={mdir}/m.pid',
+                              '--innodb-buffer-pool-size=16M', '--key-buffer-size=1M', '--max-connections=20', f'--log-error={mdir}/err.log'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(120):
+        if sockp.exists(): break
+        time.sleep(0.5)
+    mysql = lambda sql, db=None, stdin=None: run(['mariadb', '--no-defaults', '-S', str(sockp), '-uroot'] + ([db] if db else []) + ([] if stdin else ['-e', sql]), input=stdin)
+    dbn, dbu, dbp = kv['database.default.database'], kv['database.default.username'], kv['database.default.password']
+    r = mysql(f"CREATE DATABASE `{dbn}` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin; CREATE USER '{dbu}'@'localhost' IDENTIFIED BY '{dbp}'; GRANT ALL ON `{dbn}`.* TO '{dbu}'@'localhost';")
+    check(r.returncode == 0, f'database {dbn} and user {dbu} created like the guide says: {r.stderr.strip()[:100]}')
+    for n in (1, 2):
+        r = mysql('', dbn, SQL.read_text()); check(r.returncode == 0, f'control-mysql.sql import #{n} succeeds{" (second run proves it is re-runnable)" if n == 2 else ""}: {r.stderr.strip()[:120]}')
+    tables = mysql('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()', dbn).stdout.split()
+    check(tables and int(tables[-1]) >= 29, f'{tables[-1] if tables else 0} tables created')
     envf = tmp / '.env'
     s = envf.read_text()
+    s = re.sub(r'database\.default\.hostname = .*', f'database.default.hostname = localhost\ndatabase.default.socket = {sockp}', s)
     s = s.replace("app.baseURL = 'https://api.almhdy24.com/'", "app.baseURL = 'http://127.0.0.1:PORT/'").replace('app.forceGlobalSecureRequests = true', 'app.forceGlobalSecureRequests = false')
     sock = socket.socket(); sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]; sock.close()
     envf.write_text(s.replace('PORT', str(port)))      # the only edits: plain http and localhost, on the temporary copy
@@ -203,6 +226,21 @@ try:
     vj = json.loads(body) if body.startswith('{') else {}
     check(code == 200 and vj.get('selected', {}).get('project') == 'smoke', 'owner view action returns the new project')
     ver = vj.get('selected', {}).get('version')
+    def ver():
+        _c, _h, _b = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test', 'section': 'overview'}, cookie=cookie); return json.loads(_b)['selected']['version']
+    base_in = {'project': 'smoke', 'env': 'test', 'password': build['password']}
+    code, _, body = curl('/api/v1/owner/application', {**base_in, 'version': ver(), 'app': 'demo', 'edit': False, 'name': 'Demo', 'platform': 'server', 'client': 'demo', 'origin': '', 'enabled': True,
+                         'scopes': ['config.read'], 'daily': 100, 'storage_mb': 0, 'ai_daily': 0, 'ai_budget': 0, 'mail_daily': 0, 'share_auth': False, 'share_data': False}, cookie=cookie)
+    check(code == 200 and '"ok":true' in body, f'application registered (MySQL: apps, app_storage) ({code} {body[:100]})')
+    code, _, body = curl('/api/v1/owner/issue', {**base_in, 'version': ver(), 'kind': 'server', 'app': 'demo', 'scopes': ['config.read']}, cookie=cookie)
+    kj = json.loads(body) if body.startswith('{') else {}
+    check(code == 200 and str(kj.get('secret', '')).startswith('ecs_'), f'server key issued ({code})')
+    code, head, body = curl('/api/v1/projects/smoke/envs/test/apps/demo/config', origin=None, method='GET', headers=['X-Project-Key: ' + str(kj.get('secret', ''))])
+    check(code == 200 and '"ok":true' in body, f'app request with the new key reads Remote Config (key lookup and usage meter in MySQL) ({code} {body[:80]})')
+    code, _, body = curl('/api/v1/owner/backup', {'project': 'smoke', 'env': 'test', 'version': ver()}, cookie=cookie)
+    check(code == 200 and '"ok":true' in body, f'backup of the SQLite environment file works ({code} {body[:80]})')
+    code, _, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test', 'section': 'apps'}, cookie=cookie)
+    check(code == 200 and 'demo' in body, 'apps view lists the app')
     code, _, body = curl('/api/v1/owner/settings', {'project': 'smoke', 'env': 'test', 'version': ver, 'name': 'Smoke test', 'description': '', 'enabled': False, 'services': [], 'quota': 5}, cookie=cookie)
     check(code == 200, f'throwaway project is paused through the API (no delete action exists) ({code} {body[:120]})')
     code, head, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test'})
@@ -238,7 +276,10 @@ try:
     insane = [(str(p.relative_to(tmp)), oct(stat.S_IMODE(p.stat().st_mode))) for p in (tmp / 'writable').rglob('*') if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o007]
     check(not insane, f'no file under writable/ is world-accessible after use {insane[:3]}')
     sql = [p.name for p in (tmp / 'writable' / 'cloud').glob('*.sqlite')]
-    check(len(sql) == 2, f'writable/cloud now holds the control database plus the project database ({sql})')
+    check(len(sql) == 1, f'writable/cloud holds only the per-environment SQLite file, no control database ({sql})')
+    cnt = lambda q: mysql(q, dbn).stdout.split()[-1]
+    check(cnt('SELECT COUNT(*) FROM projects') == '1' and int(cnt('SELECT COUNT(*) FROM audit')) >= 2 and int(cnt('SELECT COUNT(*) FROM sessions')) >= 1, 'the console state (project, audit, session) is in MySQL')
+    check(cnt("SELECT step > 0 FROM owner") == '1', 'TOTP replay step stored in MySQL')
     check(not any('Traceback' in p.read_text(errors='ignore') for p in (tmp / 'writable' / 'logs').glob('*') if p.is_file()), 'no PHP traceback in the logs')
 
     # ---------------- second, independent pass: urllib instead of curl, fresh TOTP (next step) ----------------
@@ -257,6 +298,12 @@ try:
     st, hd, bd = get('/api/v1/owner/health', {}, {'Origin': ORIGIN, 'Cookie': cookie}); check(st == 200 and json.loads(bd).get('ok') is True, 'urllib: health with the session cookie')
     check('X-Powered-By' not in hd and hd.get('Cache-Control', '').startswith('no-store') and hd.get('X-Content-Type-Options') == 'nosniff', 'urllib: reply headers (no X-Powered-By, no-store, nosniff)')
 finally:
+    try:
+        mproc.send_signal(signal.SIGTERM); mproc.wait(15)
+    except Exception:
+        try: mproc.kill()
+        except Exception: pass
+    shutil.rmtree(locals().get('mdir', tmp), ignore_errors=True)
     if proc and proc.poll() is None:
         proc.send_signal(signal.SIGTERM)
         try: proc.wait(5)

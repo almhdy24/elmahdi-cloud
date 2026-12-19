@@ -9,11 +9,11 @@ final class Platform
     public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','ai.use','mail.send','flags.read'];
     public const PLATFORMS=['android','ios','web','macos','windows','linux','server','other'];
 
-    public function __construct(private Store $db,private string $secret) {}
+    public function __construct(private Db $db,private string $secret) {}
 
     public function installed(): bool
     {
-        return (bool)$this->db->one("SELECT name FROM sqlite_master WHERE type='index' AND name='usage_range'");
+        return $this->db->has('index','usage_range');
     }
 
     public function install(): void

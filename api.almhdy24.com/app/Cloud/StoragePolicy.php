@@ -27,7 +27,7 @@ final class StoragePolicy
         return $row;
     }
 
-    public static function save(Store $db,string $pid,string $slug,array $in): void
+    public static function save(Db $db,string $pid,string $slug,array $in): void
     {
         $old=$db->one('SELECT * FROM app_storage WHERE pid=? AND app=?',[$pid,$slug]);
         if ($old && !array_key_exists('allowed_backends',$in) && !array_key_exists('default_storage',$in) && !array_key_exists('local_mb',$in)) return;

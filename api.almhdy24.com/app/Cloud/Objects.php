@@ -6,7 +6,7 @@ namespace App\Cloud;
 /** Private R2 storage. Metadata and quotas are outside restorable app snapshots. */
 final class Objects
 {
-    public function __construct(private Store $db, private Connectors $vault, private ProviderHttp $http) {}
+    public function __construct(private Db $db, private Connectors $vault, private ProviderHttp $http) {}
 
     private function transfer(array $config,array $app,string $method,string $id,string $body=''): string
     {

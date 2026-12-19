@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Fault,Owner,Projects};
+use App\Cloud\{Control,Store,Fault,Owner,Projects};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
 function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
 $root=sys_get_temp_dir().'/own'.bin2hex(random_bytes(4)).'/';mkdir($root,0700);
-$control=Store::init($root.'control','control');
+$control=Control::init($root.'control');
 $auth=['hash'=>\App\Cloud\Passwords::hash('correct-owner-password'),'secret'=>'JBSWY3DPEHPK3PXP','sign'=>bin2hex(random_bytes(32))];
 $owner=new Owner($control,$auth,true);
 $actions=fn()=>array_column($control->rows('SELECT action FROM audit WHERE pid IS NULL ORDER BY id'),'action');
@@ -50,7 +50,7 @@ verify($saved['secret']===$auth['secret'] && $saved['sign']===$auth['sign']);
 verify((fileperms($file)&0777)===0600);
 // The host health check works before the first project exists (first-run console).
 $empty=sys_get_temp_dir().'/own'.bin2hex(random_bytes(4)).'/';mkdir($empty,0700);
-$fresh=Store::init($empty.'control','control');
+$fresh=Control::init($empty.'control');
 $health=(new Projects($fresh,$empty,''))->handle('health',[]);
 verify(is_array($health['problems']) && isset($health['php']['version']) && $health['integrity']==='ok','health on an empty control database');
 array_map('unlink',glob($empty.'*'));rmdir($empty);

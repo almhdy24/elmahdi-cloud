@@ -6,10 +6,11 @@ namespace App\Cloud;
 /** License state is excluded from project restores, including spent invitations. */
 final class Licensing
 {
-    public function __construct(private Store $db, private array $project, private string $secret) {}
+    public function __construct(private Db $db, private array $project, private string $secret) {}
 
-    public static function install(Store $db): void
+    public static function install(Db $db): void
     {
+        if ($db->has('table','licenses')) return;   // MySQL imports the schema up front
         // Only on explicit owner opt-in, inside the project settings transaction.
         foreach (explode(';',file_get_contents(__DIR__.'/licensing.sql')) as $sql) {
             if (trim($sql)!=='') $db->query($sql);

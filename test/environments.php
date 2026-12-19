@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{Store,Fault,Projects};
+use App\Cloud\{Control,Store,Fault,Projects};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
 function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
 function refused(callable $f,string $code):bool { try { $f(); return false; } catch (Fault $e) { return $e->getMessage()===$code; } }
 $root=sys_get_temp_dir().'/env'.bin2hex(random_bytes(4)).'/';mkdir($root,0700);
-$control=Store::init($root.'control','control');
+$control=Control::init($root.'control');
 $projects=new Projects($control,$root,str_repeat('k',64));
 // The first environment, then a second one added to the same project (what the console's "add environment" does).
 $projects->handle('create',['project'=>'shop','env'=>'prod','name'=>'Shop']);

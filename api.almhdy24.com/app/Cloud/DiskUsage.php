@@ -9,12 +9,12 @@ final class DiskUsage
     private const DEFAULTS=['budget_mb'=>null,'external_mb'=>0,'warn_pct'=>80,'crit_pct'=>95,'version'=>0];
     private const MIB=1048576;
 
-    public function __construct(private Store $db,private string $root,private ?string $logs=null,
+    public function __construct(private Db $db,private string $root,private ?string $logs=null,
         private ?\Closure $clock=null) {}
 
     private function install(): void
     {
-        if ($this->db->one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='disk_cache'")) return;
+        if ($this->db->has('table','disk_cache')) return;
         $this->db->atomic(function () {
             $this->db->query('CREATE TABLE IF NOT EXISTS disk_settings(id INTEGER PRIMARY KEY CHECK(id=1),
                 budget_mb INTEGER NOT NULL,external_mb INTEGER NOT NULL,warn_pct INTEGER NOT NULL,
