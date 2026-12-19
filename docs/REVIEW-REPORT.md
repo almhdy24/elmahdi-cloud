@@ -92,3 +92,16 @@ All actions: POST only, `X-Cloud-Console: 1` required, IP limit 120/min. Any req
 
 ### Not done yet in pass 2
 Runtime route table, TypeScript-versus-PHP type comparison, API header check with `curl -I` (the local PHP server ignores `.htaccess`, so the new rules are unproven until the host), deep read of Licensing, Objects, Ai, Email and the Dart SDK, `composer audit` (owner command: `cd api.almhdy24.com && composer audit`; panel: `cd panel.almhdy24.com && npm audit --omit=dev`). See `docs/HANDOFF.md` for the ordered remainder.
+
+
+### Pass 2 additions (later in the same branch)
+- F4 (fixed): owner password hash is upgraded on login; test fails when reverted.
+- F5 (fixed, P1): backups kept three with a restore-by-digest choice; the single backup file is no longer overwritten silently.
+- F6 (fixed, P1): deleting a stored file needs the owner password server-side; console dialog sends it.
+- F7 (fixed, P1): refresh-token reuse was not detected (a spent token just returned 401). Now reuse after 30 s revokes the account's sessions. Evidence: `test/passwords.php`.
+- F8 (fixed, P1): no self-service account deletion for app users. Added `auth/delete-account` that removes documents and local files first. R2 objects are not removed (documented).
+- F9 (fixed): password reset and verification had no test; now covered (single use, expiry, wrong purpose, sessions end after reset).
+- F10 (fixed): stale document edits gave no hint of the stored revision; the envelope now carries `details`.
+- F11 (found by second check): the Dart SDK zip omitted the new accounts file. Fixed in `tools/package.py`.
+- Reads this pass: Gateway app routes, `Data::files`, `Ai`, `Meter`, `Identity`, `SqliteDatabase::documents`, `Budget`. Findings kept open (P2/P1, in GAP-ANALYSIS): 1 MiB file limit, equality-only queries, no idempotency keys, AI caps per app only, login throttling per IP only.
+- Still not read: `Licensing`, `Objects`, `TransactionalMail`, `ResendWebhook` bodies. Runtime route table is in `docs/API.md` (scopes, limits) without per-route body caps beyond the global 96 KiB JSON and 1 MiB file.

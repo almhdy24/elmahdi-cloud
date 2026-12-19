@@ -100,23 +100,37 @@ You are the verifier. Read CLAUDE.md, AGENTS.md, docs/HANDOFF.md and docs/REVIEW
 
 ## API hardening branch (`api-hardening`), status
 
-Spec: `docs/API-HARDENING.md`. Decisions: did not run `npm ci` because it would remove `node_modules` while the owner's Vite dev server on 8787 is running; ran `vue-tsc` and `vite` through `node` instead (`npm run` cannot find `vue-tsc` in this shell).
+Spec: `docs/API-HARDENING.md`. Gap table: `docs/GAP-ANALYSIS.md`. Reference: `docs/API.md`. Decisions: no `npm ci` (the owner's Vite dev server runs on 8787); `vue-tsc` and `vite` are called through `node`. Refresh reuse has a 30 s grace so a lost reply can be retried by signing in. Backups keep three, the oldest drops on a fourth and the reply says so. Health is a plain owner action `health`, not a separate route.
 
-| Step | Status | Commit |
-|---|---|---|
-| Console P2s from pass 1 (messages, noindex, robots, `.user.ini`, HSTS) | done | 8d444ab, b18a926 |
-| Restore safety copy + test | done | 876355c |
-| Password hashing, rehash, decoy + test | done | a5c3eb0 |
-| Pass 2 owner action table | done (REVIEW-REPORT) | 168be0e |
-| Owner security events in audit and Activity (S1) | done | see git log |
+| Step | Status |
+|---|---|
+| Console P2s (messages, noindex, robots, `.user.ini`, HSTS) | done |
+| Restore safety copy; last 3 backups; restore by any kept digest | done |
+| Argon2id/bcrypt-12, rehash on login (users and owner), decoy check | done |
+| Owner audit events (login, failed login, logout) in Activity | done |
+| Password required to delete files (console sends it) | done |
+| Refresh reuse detection, account deletion, reset/verify tests | done |
+| Error envelope `message_key` and `details`; stale edits return the stored revision | done |
+| Dart SDK accounts and documents clients | done |
+| Owner `health` action feeding Overview attention | done |
+| Gap analysis and API.md | done |
+| Release zips rebuilt, checksums verified, API version 2, SDK 2.1.0 | done (second check found and fixed the SDK zip missing the new file) |
 
-Remaining, in priority order:
-1. Runtime route table, types-versus-JSON check, deep reads (Licensing, Objects, Ai, Email, SDK).
-2. (done) Owner audit rows for login, failed login and logout, shown in Activity.
-3. Uniform error envelope with `message_key`; request id header and structured redacted request log.
-4. Idempotency keys, refresh-token rotation with reuse detection, password reset and account deletion checks.
-5. Lazy maintenance, health route, backup encryption option.
-6. `docs/GAP-ANALYSIS.md`, then P0 and P1 capabilities (change feed, push, crash reports, user admin search).
-7. Rebuild release zips and `SHA256SUMS`, bump the API version constant once, update README/API.md/VERIFICATION.md.
+Tests passing: `test/database.php`, `disk.php`, `passwords.php`, `owner.php`, `analytics.php`, `providers.php`, `sdk/dart/test/auth.dart`; `vue-tsc` and `vite build` pass. Not re-run this session (need a running server): `test/*.py`, `race.php`.
 
-Owner manual checks added: on the host, confirm `.user.ini` is denied (`curl -I https://api.../.user.ini` gives 403) and that `X-Robots-Tag` and `Strict-Transport-Security` headers appear; confirm `php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'` on the host.
+Remaining, in priority order (all in `docs/GAP-ANALYSIS.md`):
+1. Idempotency keys on create routes (documents, files, license redeem) with `409 idempotency_mismatch`.
+2. Runtime route table with per-route body size; types-versus-JSON comparison for `api.ts`; deep reads of Licensing, Objects and Email (only Ai, Data, Identity and the gateway were read this session).
+3. Per-account login throttling; per-user AI caps; user search over all users in the console.
+4. Change feed with tombstones; export of a user's data; raise or chunk the 1 MiB file limit.
+5. FCM push, crash reports, payments hook, web SDK, quickstart snippets in the Keys page, config/events/notices clients in the SDK.
+6. Request log with request id; lazy maintenance; backup encryption; provider health.
+7. Owner password re-entry for `backup` is not required (low risk, noted).
+
+### Manual checks for the owner (added)
+
+- [ ] On the host: `curl -I https://api.almhdy24.com/.user.ini` gives 403; headers show `X-Robots-Tag` and `Strict-Transport-Security`; `php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`.
+- [ ] Overview shows the health row only when something is wrong (for example display_errors on).
+- [ ] Create a backup four times: Activity lists three; restore an older one; confirm `<id>.prerestore.backup` appears on disk.
+- [ ] Deleting a file asks for the owner password.
+- [ ] After a failed owner login, Activity shows the failed attempt.
