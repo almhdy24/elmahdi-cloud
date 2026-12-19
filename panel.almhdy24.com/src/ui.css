@@ -39,3 +39,4 @@ dialog.ui-sheet{padding:var(--space-4)}.ui-sheet-head{display:flex;align-items:c
 .facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 var(--space-4)}.facts dt{color:var(--muted)}.facts dd{margin:0;min-inline-size:0;overflow-wrap:anywhere}
 .actions-stack{display:grid;gap:var(--space-2)}.actions-stack .ui-btn{border:1px solid var(--border);color:var(--accent-ink);background:var(--surface)}
 a.ui-btn{text-decoration:none}
+.codeblock{display:grid;gap:var(--space-2);justify-items:start}.codeblock pre{inline-size:100%;overflow:auto;white-space:pre}.snippet h3{margin:var(--space-4) 0 4px;font-size:16px}
