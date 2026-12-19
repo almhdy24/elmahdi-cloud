@@ -1,4 +1,5 @@
 import {ref, shallowRef, computed, reactive} from 'vue'
+import type {Router} from 'vue-router'
 import {errors} from './messages'
 export const local=location.hostname==='127.0.0.1'
 export const api=(local?'http://127.0.0.1:8788':'https://api.almhdy24.com')+'/api/v1/'
@@ -33,6 +34,20 @@ export interface View {
 }
 export const titles:Record<string,string>={overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
+export const sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
+let router:Router
+export function bindRouter(instance:Router){router=instance}
+export const validSlug=(v:unknown):v is string=>typeof v==='string'&&/^[a-z][a-z0-9-]{1,39}$/.test(v)
+export function link(section:string,extraQuery:Record<string,string>={}){
+ return {name:section,params:{project:ctx.project,env:ctx.env},query:{...(ctx.target?{app:ctx.target}:{}),...extraQuery}}
+}
+export function lastContext(){
+ try{
+  const value=JSON.parse(localStorage.getItem('cloud.last')||'null')
+  if(validSlug(value?.project)&&validSlug(value?.env))return {project:value.project,env:value.env}
+ }catch{}
+ return null
+}
 export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''), secret=ref(''),secretTitle=ref('')
 export const view=shallowRef<View>(), p=computed(()=>view.value!.selected), data=computed(()=>view.value!)
 export const ctx=reactive({project:'',env:'',target:'',section:'overview',collection:'',after:'',search:'',offset:0})
@@ -45,37 +60,48 @@ export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
 export function inform(message:string){toast.value=message;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
-export function clear(){session.value=false;epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
+export function clear(){session.value=false;sessionLost.value=false;refreshing.value=false;error.value='';errorCode.value='';epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
  catch{throw Error('تعذّر الاتصال بالخادم. تحقّق من الشبكة.')}
  const result=await res.json().catch(()=>({code:'HTTP '+res.status}))
- if(res.status===401)clear()
- if(!result.ok)throw Error(errors[result.code]||result.code||'تعذر تنفيذ الطلب')
+ if(res.status===401&&session.value)sessionLost.value=true
+ if(!result.ok){
+  errorCode.value=errors[result.code]?'':String(result.code||'')
+  throw Error(errors[result.code]||'تعذر تنفيذ الطلب')
+ }
  return result
 }
 export async function refresh(){
  const id=++epoch
- loading.value=true;error.value=''
+ loading.value=!view.value
+ refreshing.value=!!view.value
+ error.value='';errorCode.value=''
  try{
   const result=await request<View>('view',{...ctx,report:ctx.section==='analytics'?{}:undefined,project:ctx.project||undefined,env:ctx.env||undefined})
   if(id!==epoch)return
   ctx.project=result.selected.project;ctx.env=result.selected.env;view.value=result
- }catch(e){if(id===epoch){view.value=undefined;error.value=(e as Error).message}}
- finally{if(id===epoch)loading.value=false}
+  lastRefresh.value=Date.now()
+  try{localStorage.setItem('cloud.last',JSON.stringify({project:ctx.project,env:ctx.env}))}catch{}
+ }catch(e){if(id===epoch){error.value=(e as Error).message}}
+ finally{if(id===epoch){loading.value=false;refreshing.value=false}}
 }
 export async function run(work:()=>Promise<unknown>){
  if(busy.value)return
- busy.value=true;error.value=''
+ busy.value=true;error.value='';errorCode.value=''
  try{return await work()}catch(e){error.value=e instanceof SyntaxError?'راجع صيغة JSON':(e as Error).message;throw e}
  finally{busy.value=false}
 }
 export async function change(action:string,body:object={}){
  await run(async()=>{
   const r=await request(action,{...ctx,version:p.value.version,...body})
-  if(action==='create'){Object.assign(ctx,{project:(body as Project).project,env:(body as Project).env,target:''});resetPage()}
+  if(action==='create'){
+   const {project,env}=body as Project
+   await router.push({name:'overview',params:{project,env}})
+   return
+  }
   if(r.secret){
    const input=body as {kind?:string;scopes?:string[];key_id?:string}
    const key=input.key_id?data.value.keys?.find(k=>k.id===input.key_id):undefined
@@ -92,7 +118,11 @@ export async function change(action:string,body:object={}){
 }
 export async function choose(project:string,env:string,target=''){
  if(busy.value)return
- Object.assign(ctx,{project,env,target});resetPage();await refresh()
+ const query:Record<string,string>={}
+ if(target)query.app=target
+ const tab=router.currentRoute.value.query.tab
+ if(typeof tab==='string')query.tab=tab
+ await router.push({name:ctx.section,params:{project,env},query})
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 

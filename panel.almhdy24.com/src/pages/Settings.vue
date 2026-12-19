@@ -34,7 +34,7 @@ const changes=computed(()=>{
  return rows
 })
 function sync(){original.value=read();f.value=read()}
-watch(()=>p.value.version,()=>{if(!dirty.value)sync()})
+watch(()=>p.value?.version,()=>{if(!dirty.value)sync()})
 async function save(){
  await change('settings',next.value)
  mode.value=undefined

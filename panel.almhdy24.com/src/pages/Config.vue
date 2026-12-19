@@ -4,12 +4,12 @@ import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
 import {p,data,date,change} from '../api'
 type Entry={key:string;type:string;default:unknown;rules?:unknown[]}
-const entries:Entry[]=JSON.parse(p.value.draft)
+const entries=computed<Entry[]>(()=>JSON.parse(p.value.draft))
 const query=ref(''),action=ref(''),key=ref(''),type=ref('boolean'),value=ref(''),rules=ref(''),enabled=ref(false),reason=ref(''),revision=ref(0),index=ref(-1)
-const filtered=computed(()=>entries.filter(e=>e.key.includes(query.value.trim().toLowerCase())))
+const filtered=computed(()=>entries.value.filter(e=>e.key.includes(query.value.trim().toLowerCase())))
 function open(mode:string,entry?:Entry,v=0){
  action.value=mode;revision.value=v;reason.value=''
- index.value=entry?entries.indexOf(entry):-1
+ index.value=entry?entries.value.indexOf(entry):-1
  key.value=entry?.key||'';type.value=entry?.type||'boolean';enabled.value=entry?.default===true
  value.value=entry?(entry.type==='string'?String(entry.default):JSON.stringify(entry.default,null,2)):''
  rules.value=JSON.stringify(entry?.rules||[],null,2)
@@ -17,7 +17,7 @@ function open(mode:string,entry?:Entry,v=0){
 const labels:Record<string,string>={edit:'تعديل القيمة',add:'إضافة قيمة',remove:'حذف القيمة من المسودة؟',publish:'نشر المسودة؟',rollback:'استعادة إصدار سابق ونشره؟'}
 async function save(){
  if(['publish','rollback'].includes(action.value))return change(action.value,{revision:revision.value,reason:reason.value})
- const list=entries.slice()
+ const list=entries.value.slice()
  if(action.value==='remove')list.splice(index.value,1)
  else{
   const result=type.value==='boolean'?enabled.value:type.value==='string'?value.value:JSON.parse(value.value)

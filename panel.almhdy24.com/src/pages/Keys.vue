@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
@@ -11,7 +12,7 @@ function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[]}
 function submit(password:string){return change(action.value,{password,key_id:id.value,kind:kind.value,app:app.value,scopes:scopes.value})}
 </script>
 <template>
-<div class="tools"><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" to="/apps">سجّل App لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار API Key</button></div>
+<div class="tools"><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل المفاتيح</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">سجّل App لإصدار مفتاح</RouterLink><button v-else class="primary" @click="open('issue')">إصدار API Key</button></div>
 <Grid :headers="['Key ID','App','النوع','Scopes','تاريخ الإصدار']" :rows="data.keys.filter(k=>!filter||k.app===filter)" :cells="k=>[k.id,k.app||'Project',k.kind,JSON.parse(k.scopes).join(' · '),date(k.created)]" v-slot="{row}">
 <span v-if="row.revoked">ملغى</span><template v-else><button @click="open('rotate',row.id)">تدوير</button><button class="danger" @click="open('revoke',row.id)">إلغاء</button></template></Grid>
 <Dialog v-if="action" :tone="action==='issue'?'default':'danger'" :typed="isProd&&action!=='issue'?typedFor():undefined" :confirm="action==='issue'?'أصدر المفتاح':action==='rotate'?'بدّل المفتاح':'اسحب المفتاح'" :title="action==='issue'?'إصدار API Key':action==='rotate'?'تدوير المفتاح؟':'إلغاء المفتاح؟'" :password="action!=='revoke'" :submit="submit" @close="action=''">

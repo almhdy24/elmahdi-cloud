@@ -30,7 +30,7 @@ async function submit(){
 <div class="tools"><button v-for="c in data.collections" :key="c.name" :aria-pressed="ctx.collection===c.name" @click="choose(c.name)">{{c.name}}</button></div>
 <template v-if="ctx.collection"><details><summary>Schema · v{{collection?.version}}</summary><pre>{{schema}}</pre><button @click="open('schema')">إدارة Schema وIndexes</button></details>
 <div class="tools"><input type="search" placeholder="بحث في الصفحة الحالية" aria-label="بحث في المستندات" v-model="q"><button class="primary" @click="open('create')">إضافة Document</button></div>
-<Grid :rows="data.documents.filter(d=>JSON.stringify(d).toLowerCase().includes(q.toLowerCase()))" :headers="['JSON','المالك','Revision']" :cells="d=>[JSON.stringify(d.data),d.subject,d.revision]" v-slot="{row}">
+<Grid :rows="(data.documents||[]).filter(d=>JSON.stringify(d).toLowerCase().includes(q.toLowerCase()))" :headers="['JSON','المالك','Revision']" :cells="d=>[JSON.stringify(d.data),d.subject,d.revision]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('delete',row)">حذف</button></Grid>
 <div class="tools"><button v-if="ctx.after" @click="choose(ctx.collection)">البداية</button><button v-if="data.next" @click="choose(ctx.collection,data.next)">التالي</button></div></template>
 <p v-else>{{data.collections.length?'اختر Collection لعرض البيانات.':'أنشئ Collection وحدد أنواع الحقول لبدء حفظ البيانات.'}}</p>

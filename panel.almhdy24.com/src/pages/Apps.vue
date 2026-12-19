@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
@@ -35,7 +36,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests',0,5000
 <p>Default Storage · {{info.default_storage||"Off"}} · <code>/app-storage</code></p><p>Base URL</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/apps/{{info.slug}}</pre>
 <p v-if="info.origin">Web Origin · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
-<RouterLink to="/keys">إدارة API Keys</RouterLink></Dialog>
+<RouterLink :to="link('keys')">إدارة API Keys</RouterLink></Dialog>
 <Dialog v-if="editing" :confirm="f.edit?'احفظ التغييرات':'سجّل التطبيق'"  :title="f.edit?'إدارة App':'تسجيل App'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>الاسم<input required maxlength="80" v-model.trim="f.name" name="name"></label>
 <label>App ID<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" placeholder="mobile-prod"></label>

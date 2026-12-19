@@ -94,3 +94,7 @@ dialog.destructive{border-block-start:5px solid var(--danger)}
 .prod-band b{background:var(--warn-ink);color:white;padding:1px 6px;border-radius:4px}
 .prod-band+aside{inset-block-start:38px}
 .paused{padding:10px;color:var(--danger-ink);background:var(--danger-soft);margin-block-end:12px}
+.refresh-bar{position:sticky;inset-block-start:0;block-size:3px;z-index:2;background:var(--line);overflow:hidden;margin-block-end:-3px}
+.refresh-bar::after{content:"";display:block;block-size:100%;inline-size:40%;background:var(--accent);animation:refresh 1.3s linear infinite}
+@keyframes refresh{from{transform:translateX(100%)}to{transform:translateX(-250%)}}
+@media(prefers-reduced-motion:reduce){.refresh-bar::after{animation:none;inline-size:100%}}

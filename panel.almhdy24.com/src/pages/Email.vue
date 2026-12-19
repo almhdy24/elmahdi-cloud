@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
@@ -18,10 +19,10 @@ const rows=computed(()=>data.value.apps.map(a=>{
 }))
 </script>
 <template>
-<div class="tools"><p>Authentication ورسائل App · اليوم بتوقيت UTC</p><RouterLink to="/providers">Providers وWebhook</RouterLink></div>
+<div class="tools"><p>Authentication ورسائل App · اليوم بتوقيت UTC</p><RouterLink :to="link('providers')">Providers وWebhook</RouterLink></div>
 <Grid :rows="rows" :headers="['App','Provider','Sender','Usage / Quota','Delivered','Rate Limit / min']" :cells="r=>[r.a.name,r.cfg?.provider||'Resend',r.cfg?.sender||'الافتراضي',r.total+' / '+r.a.mail_daily,r.delivered,r.cfg?.per_minute??6]" v-slot="{row}">
 <button @click="edit(row.a.slug)">إدارة</button></Grid>
-<small>اضبط Quota من <RouterLink to="/apps">Apps</RouterLink>. حالة accepted تعني قبول الطلب. يؤكد Resend التسليم عبر Webhook.</small>
+<small>اضبط Quota من <RouterLink :to="link('apps')">Apps</RouterLink>. حالة accepted تعني قبول الطلب. يؤكد Resend التسليم عبر Webhook.</small>
 <div class="tools"><h2>Delivery Logs</h2><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل Apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></div>
 <p class="hint">آخر 100 رسالة · العناوين المحظورة في البيئة {{data.suppressed}}</p>
 <Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['التوقيت','App','الغرض','Provider','الحالة','المحاولات']" :cells="r=>[date(r.created),r.app,r.purpose,r.provider,r.status,r.attempts]"/>

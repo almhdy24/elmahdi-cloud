@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
-import {ref,computed} from 'vue'
+import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,service,ctx,change,refresh,date,type License} from '../api'
 const route=useRoute()
-const active=service('licenses')
-const user=active&&service('auth')?data.value.users.find(u=>u.id===route.query.user)?.id:''
+const active=computed(()=>service('licenses'))
+const user=computed(()=>active.value&&service('auth')?data.value.users.find(u=>u.id===route.query.user)?.id:'')
 const fresh=(subject='')=>({label:'',subject,mode:subject?'account':'device',hardware:'off',fingerprint:'',features:'pro',seats:1,days:30})
-const f=ref(fresh(user)),op=ref(user?'issue':''),current=ref<License>(),seat=ref(''),days=ref(30),q=ref(ctx.search)
+const f=ref(fresh(user.value)),op=ref(user.value?'issue':''),current=ref<License>(),seat=ref(''),days=ref(30),q=ref(ctx.search)
 const guards=ref(['database','storage'].filter(s=>service('require_'+s)))
+watch(user,id=>{if(id&&!op.value){f.value=fresh(id);op.value='issue'}})
+watch(()=>data.value.selected.version,()=>{
+ if(op.value!=='policy')guards.value=['database','storage'].filter(s=>service('require_'+s))
+})
 const names:Record<string,string>={account:'حساب',device:'جهاز',combined:'حساب وجهاز'}
 const states:Record<string,string>={active:'نشط',pending:'بانتظار التفعيل',expired:'منتهي',revoked:'ملغى'}
 const verbs:Record<string,string>={issue:'أصدر الترخيص',invite:'أصدر الرمز',extend:'مدّد',release:'حرّر الجهاز',cancel:'أبطل الرمز',revoke:'ألغِ الترخيص نهائياً',policy:'احفظ الشروط'}
@@ -27,7 +32,7 @@ async function save(password:string){
 }
 </script>
 <template>
-<div class="empty" v-if="!active">فعّل Licenses من <RouterLink to="/settings">إعدادات Project</RouterLink> ثم أضف <code>licenses.use</code>.</div>
+<div class="empty" v-if="!active">فعّل Licenses من <RouterLink :to="link('settings')">إعدادات Project</RouterLink> ثم أضف <code>licenses.use</code>.</div>
 <template v-else>
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="الاسم أو معرّف الترخيص أو الحساب" aria-label="بحث في التراخيص" maxlength="80">
 <button>بحث</button><button type="button" @click="op='policy'">شروط الوصول</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();op='issue'">إصدار ترخيص</button></form>

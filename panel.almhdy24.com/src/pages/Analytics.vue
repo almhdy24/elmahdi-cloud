@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
-import {computed,ref} from 'vue'
+import {computed,ref,watch} from 'vue'
 import {data,ctx,usd,request,run,busy,choose,type Metrics,type View} from '../api'
 const report=ref(data.value.report)
 const from=ref(report.value.from),to=ref(report.value.to),app=ref(''),search=ref('')
+watch(()=>data.value.report,value=>{
+ if(value&&report.value.from===value.from&&report.value.to===value.to&&!report.value.app)report.value=value
+})
 const blank=():Metrics=>({requests:0,events:0,ai:0,failures:0,cost:0,input:0,output:0})
 const metrics=Object.keys(blank()) as (keyof Metrics)[]
 function grouped(field:'day'|'app'){

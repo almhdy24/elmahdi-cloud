@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {link} from '../api'
 import CopyValue from '../components/CopyValue.vue'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
@@ -21,11 +22,11 @@ const size=(bytes:number)=>(bytes/1048576).toFixed(2)+' MiB'
 </script>
 <template>
 <template v-if="ctx.section==='auth'">
-<div class="tools"><input type="search" v-model="q" placeholder="بحث في آخر 100 حساب" aria-label="بحث في الحسابات"><RouterLink to="/settings">{{p.registration?'التسجيل مفتوح':'التسجيل مغلق'}} · تعديل</RouterLink></div>
+<div class="tools"><input type="search" v-model="q" placeholder="بحث في آخر 100 حساب" aria-label="بحث في الحسابات"><RouterLink :to="link('settings')">{{p.registration?'التسجيل مفتوح':'التسجيل مغلق'}} · تعديل</RouterLink></div>
 <Grid :rows="data.users.filter(u=>matches([u.email,u.name,u.id].join(' ')))" :headers="['البريد','الاسم','التحقق','تاريخ الإنشاء','الحالة']" :cells="u=>[u.email,u.name,u.verified?'مؤكد':'غير مؤكد',date(u.created),u.active?'نشط':'معلّق']" v-slot="{row:u}">
 <button @click="ask(u.active?'disable':'enable',u.id,u.email)">{{u.active?'تعليق':'تنشيط'}}</button>
 <button @click="ask('disconnect',u.id,u.email)">إنهاء الجلسات</button>
-<RouterLink v-if="u.active&&service('auth')&&service('licenses')" :to="{path:'/licenses',query:{user:u.id}}">منح ترخيص</RouterLink></Grid>
+<RouterLink v-if="u.active&&service('auth')&&service('licenses')" :to="link('licenses',{user:u.id})">منح ترخيص</RouterLink></Grid>
 </template>
 <template v-else-if="ctx.section==='recovery'">
 <p class="hint">تضم النسخة قاعدة SQLite المحددة وملفاتها المحلية. تبقى إعدادات Project وتراخيصه وملفات R2 خارج النسخة.</p>
@@ -33,12 +34,12 @@ const size=(bytes:number)=>(bytes/1048576).toFixed(2)+' MiB'
 <CopyValue v-if="data.backup?.digest" :value="data.backup.digest" label="نسخ البصمة"/>
 <div class="tools"><button @click="ask('backup')" class="primary">إنشاء Backup</button>
 <button v-if="data.backup" :disabled="!!p.enabled" @click="ask('restore')">استعادة</button></div>
-<small v-if="data.backup && p.enabled">أوقف البيئة من <RouterLink to="/settings">الإعدادات</RouterLink> قبل الاستعادة.</small>
+<small v-if="data.backup && p.enabled">أوقف البيئة من <RouterLink :to="link('settings')">الإعدادات</RouterLink> قبل الاستعادة.</small>
 <h2>Logs</h2><Grid :headers="['العملية','التوقيت']" :rows="data.logs" :cells="a=>[a.action,date(a.created)]"/>
 </template>
 <template v-else>
-<div class="linkbar"><RouterLink to="/storage">Local</RouterLink><RouterLink to="/objects">Cloudflare R2</RouterLink></div>
-<p class="hint">حدّد مساحة التخزين لكل App من <RouterLink to="/apps">Apps ← إدارة</RouterLink>.</p>
+<div class="linkbar"><RouterLink :to="link('storage')">Local</RouterLink><RouterLink :to="link('objects')">Cloudflare R2</RouterLink></div>
+<p class="hint">حدّد مساحة التخزين لكل App من <RouterLink :to="link('apps')">Apps ← إدارة</RouterLink>.</p>
 <template v-if="ctx.section==='storage'">
 <p v-if="target">App Usage · <bdi>{{size(data.local_usage.bytes)}} / {{target.local_mb}} MiB</bdi> · {{data.local_usage.files}} ملفات</p><p>Database Usage · <bdi>{{size(data.used)}} / {{p.quota}} MiB</bdi> · <code>/storage</code></p>
 <div class="tools"><input type="search" v-model="q" placeholder="بحث في الملفات المعروضة" aria-label="بحث في الملفات"></div>
@@ -46,7 +47,7 @@ const size=(bytes:number)=>(bytes/1048576).toFixed(2)+' MiB'
 <div class="tools"><button v-if="ctx.after" @click="page('')">البداية</button><button v-if="data.next" @click="page(data.next)">التالي</button></div>
 </template>
 <template v-else>
-<p>الملفات خاصة بكل App · <code>/objects</code> · <RouterLink to="/providers">{{data.providers.some(r=>r.service==='r2'&&r.enabled)?'إدارة R2':'إعداد R2'}}</RouterLink></p>
+<p>الملفات خاصة بكل App · <code>/objects</code> · <RouterLink :to="link('providers')">{{data.providers.some(r=>r.service==='r2'&&r.enabled)?'إدارة R2':'إعداد R2'}}</RouterLink></p>
 <Grid :rows="data.apps.filter(a=>a.allowed_backends.includes('r2')||data.remote.some(r=>r.app===a.slug))" :headers="['App','Usage','Quota']" :cells="a=>[a.name,size(data.remote.find(r=>r.app===a.slug)?.bytes||0),a.storage_mb+' MiB']" empty="لم تمنح أي App صلاحية R2."/>
 <div class="tools"><select v-model="app" aria-label="App"><option value="">كل Apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
