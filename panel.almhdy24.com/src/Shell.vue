@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
@@ -113,7 +114,7 @@ function skip(){document.getElementById('page')?.focus()}
   </header>
   <section class="workspace" :data-section="ctx.section">
    <p v-if="view&&!p.enabled" class="paused" role="status">البيئة متوقفة. التطبيقات لا تستطيع الوصول.</p>
-   <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <small dir="ltr">{{errorCode}}</small>
+   <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <ErrorChip/>
     <template v-if="!view"><button @click="recoverScope">فتح المشروع الافتراضي</button> <button class="primary" @click="create">إنشاء أول مشروع</button></template>
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>

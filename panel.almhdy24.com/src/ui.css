@@ -201,3 +201,5 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 .grid-12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--space-4)}.grid-12>.span-4{grid-column:span 4}.grid-12>.span-6{grid-column:span 6}.grid-12>.span-8{grid-column:span 8}.grid-12>.span-12{grid-column:span 12}
 @media(max-width:1023px){.grid-12>*{grid-column:1/-1!important}}
 @media(min-width:1024px){.workspace{max-inline-size:1180px}}
+.error-chip{display:inline-flex;align-items:center;gap:6px;margin-inline-start:6px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font:12px/1.6 var(--font-mono);cursor:pointer;min-block-size:24px;vertical-align:middle}
+.error-chip code{font:inherit;background:none;padding:0}.error-chip .chip-status{opacity:.7}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorChip from '../components/ErrorChip.vue'
 import {ref} from 'vue'
 import {useRouter,useRoute} from 'vue-router'
 import {session,request,run,busy,error,errorCode,local} from '../api'
@@ -18,4 +19,4 @@ async function login(){
 <label>كلمة المرور<input name="password" v-model="pass" dir="ltr" type="password" autocomplete="current-password" required></label>
 <label>رمز المصادقة<input name="otp" v-model="otp" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
 <label class="check"><input type="checkbox" v-model="remember"> تذكّر هذا الجهاز لمدة ٣٠ يوماً</label>
-<p role="alert" class="error-text">{{error}} <small dir="ltr">{{errorCode}}</small></p><button :disabled="busy" class="primary">تسجيل الدخول</button></form></div></div></template>
+<p role="alert" class="error-text">{{error}} <ErrorChip/></p><button :disabled="busy" class="primary">تسجيل الدخول</button></form></div></div></template>

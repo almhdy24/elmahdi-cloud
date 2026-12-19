@@ -35,7 +35,6 @@ export interface View {
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في بنية المجموعة.',invalid_document:'تحقق من تطابق جميع الحقول مع بنية المجموعة.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن بنية المجموعة.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ مجموعة جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع أماكن التخزين المسموحة.',invalid_storage_default:'اختر التخزين الافتراضي من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة أندرويد صالحاً.',invalid_bundle:'أدخل معرّف الحزمة لنظام iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
 const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
 const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
 const emptyTemplates:Templates={reset:{subject:'',text:''},verify:{subject:'',text:''},message:{subject:'',text:''}}
@@ -65,9 +64,9 @@ export function normalizeView(raw:Partial<View>|undefined|null):View{
 }
 /** Arabic message for anything thrown. Raw English exceptions never reach the screen. */
 export function friendly(e:unknown):string{
- if(e instanceof SyntaxError)return 'راجع صيغة JSON'
+ if(e instanceof SyntaxError)return 'الـ JSON غير صالح. راجع الصيغة.'
  const m=e instanceof Error?e.message:String(e)
- return /[\u0600-\u06FF]/.test(m)?m:'تعذّر إتمام العملية. حاول مرة أخرى.'
+ return /[\u0600-\u06FF]/.test(m)?m:'فشلت العملية. أعد المحاولة.'
 }
 export const fault=ref<{detail:string}|null>(null)
 export function reportFault(e:unknown){fault.value={detail:e instanceof Error?(e.stack||e.message).slice(0,800):String(e).slice(0,800)}}
@@ -75,6 +74,7 @@ export const paletteOpen=ref(false)
 export type Density='comfortable'|'compact'
 export const density=ref<Density>((()=>{try{return localStorage.getItem('cloud.density')==='compact'?'compact':'comfortable'}catch{return'comfortable'}})())
 export function setDensity(v:Density){density.value=v;try{localStorage.setItem('cloud.density',v)}catch{/* optional */}}
+export const errorStatus=ref(0)
 export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
 export function bindRouter(instance:Router){router=instance}
@@ -117,16 +117,16 @@ const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
- catch{throw Error('تعذّر الاتصال بالخادم. تحقّق من الشبكة.')}
+ catch{errorCode.value='network';errorStatus.value=0;throw Error('تعذّر الاتصال بالخادم. تحقق من الشبكة وأعد المحاولة.')}
  const raw:unknown=await res.json().catch(()=>null)
  const result=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Dict&{ok?:boolean;code?:string;details?:{retry_after?:number}}
  if(res.status===401&&session.value)sessionLost.value=true
  if(result.ok!==true){
   const code=String(result.code||statusCodes[res.status]||'')
-  errorCode.value=errors[code]?'':code
+  errorCode.value=code;errorStatus.value=res.status
   const wait=Math.round(Number(res.headers.get('Retry-After')||result.details?.retry_after))
-  if(code==='too_many'&&wait>0&&wait<=3600)throw Error('طلبات كثيرة. أعد المحاولة بعد '+wait+' ثانية.')
-  throw Error(errors[code]||'تعذر تنفيذ الطلب')
+  if(code==='too_many'&&wait>0&&wait<=3600)throw Error('تجاوزت الـ rate limit. أعد المحاولة بعد '+wait+' ثانية.')
+  throw Error(errors[code]||'فشل الطلب. أعد المحاولة، وإذا تكرر أرسل الـ code للمطوّر.')
  }
  return result as T
 }

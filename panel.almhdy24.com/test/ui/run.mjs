@@ -154,7 +154,7 @@ const arabic=/[؀-ۿ]/
 const reply=(status,body,headers={})=>async()=>({status,headers:{get:k=>headers[k]??null},json:async()=>{if(body===SyntaxError)throw new SyntaxError('Unexpected token <');return body}})
 async function failure(fetcher,{signedIn=false}={}){
  globalThis.fetch=fetcher;api.session.value=signedIn;api.sessionLost.value=false
- try{await api.request('view');return {ok:true}}catch(e){return {message:e.message,lost:api.sessionLost.value,code:api.errorCode.value}}
+ try{await api.request('view');return {ok:true}}catch(e){return {message:e.message,lost:api.sessionLost.value,code:api.errorCode.value,status:api.errorStatus.value}}
 }
 {
  let r=await failure(async()=>{throw new TypeError('Failed to fetch')});cases++;if(!arabic.test(r.message))fail('network failure not Arabic: '+r.message)
@@ -163,11 +163,12 @@ async function failure(fetcher,{signedIn=false}={}){
  r=await failure(reply(409,{ok:false,code:'stale'}));cases++;if(r.message!==(await load('/messages.ts')).errors.stale)fail('409 stale message: '+r.message)
  r=await failure(reply(429,{ok:false,code:'too_many',details:{retry_after:9}},{'Retry-After':'12'}));cases++;if(!/12/.test(r.message)||!arabic.test(r.message))fail('429 Retry-After: '+r.message)
  r=await failure(reply(429,{ok:false,code:'too_many'}));cases++;if(!arabic.test(r.message)||/NaN/.test(r.message))fail('429 without header: '+r.message)
- r=await failure(reply(503,SyntaxError));cases++;if(!arabic.test(r.message)||r.code)fail('503 with an HTML body: '+JSON.stringify(r))
+ r=await failure(reply(503,SyntaxError));cases++;if(!arabic.test(r.message)||r.code!=='unavailable')fail('503 with an HTML body must show the code chip: '+JSON.stringify(r))
  r=await failure(reply(502,SyntaxError));cases++;if(!arabic.test(r.message))fail('502 proxy page: '+r.message)
  r=await failure(reply(200,SyntaxError));cases++;if(r.ok||!arabic.test(r.message))fail('malformed JSON on 200 must fail in Arabic: '+JSON.stringify(r))
  r=await failure(reply(200,null));cases++;if(r.ok||!arabic.test(r.message))fail('JSON null on 200: '+JSON.stringify(r))
- r=await failure(reply(500,{ok:false,code:'brand_new_code'}));cases++;if(!arabic.test(r.message))fail('unknown code: '+r.message)
+ r=await failure(reply(500,{ok:false,code:'brand_new_code'}));cases++;if(!arabic.test(r.message)||r.code!=='brand_new_code'||r.status!==500)fail('unknown code keeps its chip: '+JSON.stringify(r))
+ r=await failure(reply(409,{ok:false,code:'stale'}));cases++;if(r.code!=='stale'||r.status!==409)fail('known code also keeps its chip: '+JSON.stringify(r))
  // refresh() stores only Arabic in error
  globalThis.fetch=reply(200,null);api.view.value=undefined;api.ctx.project='demo';api.ctx.env='test';api.ctx.section='overview';await api.refresh();cases++
  if(!arabic.test(api.error.value))fail('refresh error not Arabic: '+api.error.value)

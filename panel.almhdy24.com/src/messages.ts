@@ -1,51 +1,51 @@
-export const errors:Record<string,string>={invalid_features:'استخدم أسماء مزايا بحروف إنجليزية صغيرة وافصل بينها بفاصلة.',invalid_user:'الحساب غير موجود أو معلّق.',seat_limit:'اكتمل عدد الأجهزة. حرّر جهازاً أولاً.',invalid_seats:'اختر من جهاز واحد إلى 25 جهازاً.',pin_single_device:'البصمة المحددة تتطلب جهازاً واحداً.',fingerprint_required:'أدخل بصمة من 64 خانة سداسية صغيرة.',remove_guards:'أزل شروط الترخيص من صفحة التراخيص أولاً.',auth_required:'فعّل خدمة مستخدمي التطبيق أولاً.',inactive_license:'انتهى الترخيص أو ألغي.',invalid_duration:'اختر مدة من يوم إلى 3650 يوماً.',credentials:'تحقق من كلمة المرور واستخدم رمزاً جديداً.',session:'انتهت الجلسة. سجّل الدخول مجدداً.',invalid_input:'تحقق من الحقول المطلوبة والقيم.',invalid_id:'استخدم حروفاً إنجليزية صغيرة وأرقاماً وشرطة، وابدأ بحرف.',invalid_key:'اختر اسماً فريداً بحروف صغيرة وأرقام وشرطة سفلية. لا تضع أسراراً هنا.',invalid_rule:'راجع قواعد الاستهداف.',invalid_type:'القيمة لا تطابق النوع.',invalid_scope:'اختر صلاحيات مناسبة لنوع المفتاح.',duplicate:'هذا المعرّف مستخدم بالفعل.',stale:'تغيرت البيانات. حدّث الصفحة قبل المتابعة.',too_many:'طلبات كثيرة. انتظر دقيقة ثم أعد المحاولة.',unavailable:'الخدمة غير متاحة مؤقتاً.',busy:'الخادم مشغول. أعد المحاولة.',wrong_digest:'البصمة لا تطابق النسخة.',pause_first:'أوقف المشروع قبل الاستعادة.',invalid_json:'راجع صيغة JSON.',below_usage:'المساحة المحددة أقل من حجم الملفات الحالي.',not_initialized:'لم تجهّز قاعدة المنصة بعد.'}
-
-Object.assign(errors,{
- invalid_budget:'راجع الميزانية ونسب التنبيه. يجب أن يكون الحدّ الحرج أعلى من حدّ التنبيه.',
- disk_busy:'قياس المساحة جارٍ بالفعل. حاول لاحقاً.'
-})
-
-Object.assign(errors,{
- not_found:'العنصر المطلوب غير موجود.',
- refresh_reuse:'أُعيد استخدام رمز تجديد قديم، فأُنهيت جلسات الحساب كلها.',
- project_limit:'بلغت الحد الأقصى لعدد البيئات.',
- backup_failed:'تعذّر إنشاء النسخة الاحتياطية. لم يتغير شيء.',
- restore_failed:'فشلت الاستعادة. لم تُستبدل البيانات الحالية.',
- checksum_mismatch:'بصمة النسخة لا تطابق ما أدخلته. لم تُنفَّذ الاستعادة.',
- backup_exists:'توجد نسخة احتياطية بالفعل. أنشئ نسخة جديدة بعد تأكيد استبدالها.',
- unknown_action:'إجراء غير معروف. حدّث الصفحة وحاول مجدداً.',
- request:'رفض الخادم الطلب. حدّث الصفحة وحاول مجدداً.',
- origin:'مصدر الطلب غير مسموح.',
- vault_unavailable:'خزنة الأسرار غير متاحة على الخادم.',
- missing_secret:'أدخل السر المطلوب للمزوّد.',
- invalid_provider:'إعدادات المزوّد غير صحيحة.',
- connector_disabled:'المزوّد معطّل. فعّله أولاً.',
- invalid_email:'عنوان البريد غير صحيح.',
- invalid_operation:'العملية غير مدعومة هنا.',
- invalid_version:'رقم الإصدار غير صحيح.',
- route_limit:'بلغت الحد الأقصى لمسارات الذكاء الاصطناعي.',
- app_limit:'بلغت الحد الأقصى لعدد التطبيقات.',
- key_limit:'بلغت الحد الأقصى لعدد المفاتيح.',
- notice_limit:'بلغت الحد الأقصى لعدد الإشعارات.',
- collection_limit:'بلغت الحد الأقصى لعدد المجموعات.'
-})
-
-Object.assign(errors,{
- unknown_project:'هذا المشروع أو البيئة غير موجود. اختر من القائمة.',
- unknown_key:'المفتاح غير موجود أو سُحب من قبل.',
- unknown_revision:'هذا الإصدار غير موجود.',
- unknown_collection:'المجموعة غير موجودة.',
- invalid_flags:'راجع قائمة الميزات: حتى 100 ميزة، ولكل ميزة اسم ونوع وقيمة افتراضية.',
- invalid_secret:'السر غير صالح. تحقق من الصيغة والطول ثم الصق القيمة كاملة.',
- invalid_filter:'عامل التصفية لا يطابق حقول المجموعة.',
- store_missing:'ملف بيانات هذه البيئة غير موجود على الخادم.',
- invalid_store:'ملف بيانات هذه البيئة تالف أو من إصدار آخر.',
- provider_unavailable:'تعذّر الاتصال بالمزوّد. حاول لاحقاً.',
- provider_transient:'المزوّد مشغول مؤقتاً. حاول لاحقاً.',
- provider_response:'ردّ المزوّد غير مفهوم. تحقق من إعداداته.',
- curl_unavailable:'إضافة curl غير مفعّلة على الخادم.',
- mail_failed:'تعذّر إرسال البريد. تحقق من إعدادات المزوّد.',
- too_large:'الطلب أكبر من الحد المسموح.'
-})
-Object.assign(errors,{disabled:'هذه الخدمة غير مفعّلة في هذه البيئة. فعّلها من الإعدادات.',denied:'هذا التطبيق لا يملك الصلاحية المطلوبة.'})
-Object.assign(errors,{sigv4_unavailable:'نسخة curl على الخادم لا تدعم توقيع طلبات R2. حدّثها من إعدادات الاستضافة.'})
+// Error code -> "cause. fix." in developer Arabic. The raw code is always shown next to it as a chip (ErrorChip.vue).
+export const errors:Record<string,string>={
+ // session and request
+ credentials:'الـ password أو الـ OTP غلط. استخدم OTP جديد.',session:'انتهت الـ session. سجّل الدخول من جديد.',
+ request:'الخادم رفض الطلب. حدّث الصفحة وأعد المحاولة.',origin:'الـ Origin غير مسموح. افتح الـ Console من نفس الـ domain.',
+ too_many:'تجاوزت الـ rate limit. انتظر دقيقة وأعد المحاولة.',busy:'الخادم مشغول. أعد المحاولة بعد ثواني.',unavailable:'الخادم غير متاح مؤقتاً. أعد المحاولة بعد قليل.',
+ not_initialized:'قاعدة المنصة غير مجهّزة. شغّل `php tools/init.php` على الخادم.',unknown_action:'Action غير معروف. حدّث الصفحة وأعد المحاولة.',
+ too_large:'الطلب أكبر من الحد المسموح. صغّره وأعد المحاولة.',invalid_json:'الـ JSON غير صالح. راجع الصيغة.',invalid_input:'قيمة ناقصة أو غير صالحة. راجع الحقول.',
+ stale:'الـ revision قديم. حدّث الصفحة وأعد المحاولة.',duplicate:'الـ ID مستخدم من قبل. اختر غيره.',not_found:'العنصر غير موجود. حدّث الصفحة.',
+ invalid_operation:'العملية غير مدعومة هنا.',invalid_version:'رقم الإصدار غير صالح. استخدم صيغة مثل `1.2.0`.',
+ // ids and projects
+ invalid_id:'الـ ID: حروف إنجليزية صغيرة وأرقام و `-`، يبدأ بحرف.',unknown_project:'الـ Project أو الـ Environment غير موجود. اختر من القائمة.',
+ project_limit:'وصلت حد الـ Environments (12). احذف واحداً قبل الإضافة.',unknown_app:'الـ App غير موجود أو متوقف.',app_limit:'وصلت حد الـ Apps (16).',
+ invalid_origin:'الـ Origin لازم يكون HTTPS بدون path.',native_origin:'الـ Origin لتطبيقات Web فقط. اتركه فاضياً لغيرها.',
+ invalid_package:'اسم الـ package غير صالح. مثال: `com.example.app`.',invalid_bundle:'الـ bundle ID غير صالح. مثال: `com.example.app`.',
+ invalid_limit:'حد غير صالح. راجع القيم والحدود.',sharing_requires_auth:'مشاركة الـ Database تحتاج مشاركة الـ Authentication.',
+ // keys and scopes
+ invalid_scope:'Scope غير مسموح لهذا النوع من الـ Key. اختر من القائمة.',key_limit:'وصلت حد الـ Keys (64). اعمل Revoke لقديم.',unknown_key:'الـ Key غير موجود أو تم Revoke من قبل.',
+ denied:'الـ App ما عنده الـ scope المطلوب. أضفه من Apps.',disabled:'الخدمة غير مفعّلة في هذا الـ Environment. فعّلها من الإعدادات.',
+ // config
+ invalid_flags:'قائمة الـ flags غير صالحة: حتى 100 flag، لكل واحد key وtype وdefault.',invalid_key:'اسم الـ key: حروف صغيرة وأرقام و `_`، وبدون أسرار.',
+ invalid_rule:'قاعدة الاستهداف غير صالحة. راجع platform والإصدارات والنسبة.',invalid_type:'القيمة لا تطابق الـ type.',unknown_revision:'هذا الـ revision غير موجود.',
+ // database
+ invalid_schema:'الـ schema غير صالح. راجع أسماء الحقول وأنواعها.',invalid_document:'المستند لا يطابق الـ schema.',invalid_index:'Index غير صالح: حتى 4 حقول من نوع بسيط.',
+ invalid_filter:'الـ filter لا يطابق حقول الـ Collection.',schema_in_use:'لا تعديل للـ schema بعد حفظ مستندات. أنشئ Collection جديدة.',
+ unknown_collection:'الـ Collection غير موجودة.',collection_limit:'وصلت حد الـ Collections (100).',
+ // licenses
+ invalid_features:'أسماء الـ features: حروف إنجليزية صغيرة، افصل بفاصلة.',invalid_user:'الحساب غير موجود أو معلّق.',seat_limit:'اكتملت الأجهزة. حرّر جهازاً أولاً.',
+ invalid_seats:'عدد الأجهزة من 1 إلى 25.',pin_single_device:'الـ pin يحتاج جهازاً واحداً (seats = 1).',fingerprint_required:'أدخل الـ fingerprint: 64 خانة hex صغيرة.',
+ remove_guards:'أزل شروط الـ License من صفحة Licenses أولاً.',auth_required:'فعّل Authentication أولاً.',inactive_license:'الـ License منتهي أو ملغي.',
+ invalid_duration:'المدة من 1 إلى 3650 يوم.',
+ // backup and disk
+ pause_first:'أوقف الـ Environment قبل الـ Restore.',wrong_digest:'الـ digest لا يطابق أي Backup محفوظ.',backup_failed:'فشل إنشاء الـ Backup. لم يتغير شيء.',
+ restore_failed:'فشل الـ Restore. البيانات الحالية بقيت كما هي.',checksum_mismatch:'الـ checksum لا يطابق. ما تم الـ Restore.',
+ backup_exists:'يوجد Backup بنفس الاسم. أعد المحاولة.',below_usage:'الـ Quota أقل من الاستخدام الحالي. ارفعها أو احذف ملفات.',
+ invalid_budget:'الميزانية غير صالحة. الـ critical لازم يكون أعلى من الـ warning.',disk_busy:'قياس المساحة شغّال. أعد المحاولة بعد قليل.',
+ store_missing:'ملف بيانات هذا الـ Environment غير موجود على الخادم.',invalid_store:'ملف بيانات هذا الـ Environment تالف أو من إصدار آخر.',
+ invalid_range:'الفترة لازم تكون ضمن آخر 30 يوم (UTC).',
+ // providers, mail, ai
+ vault_unavailable:'خزنة الأسرار غير متاحة. تحقق من `openssl` والـ secret على الخادم.',missing_secret:'أدخل الـ secret للـ Provider.',secret_required:'أدخل بيانات الـ Provider.',
+ invalid_secret:'الـ secret غير صالح. الصق القيمة كاملة بدون مسافات.',invalid_provider:'إعدادات الـ Provider غير صالحة.',connector_disabled:'الـ Provider معطّل. فعّله من Providers.',
+ invalid_bucket:'راجع الـ account ID (32 hex) واسم الـ bucket.',bucket_in_use:'لا تغيّر الـ bucket وفيه ملفات.',invalid_email:'عنوان Email غير صالح.',
+ invalid_template:'متغيرات القالب غير صالحة. ضع `{{code}}` في النص فقط.',route_limit:'وصلت حد الـ AI Routes.',notice_limit:'وصلت حد الرسائل (500).',
+ provider_unavailable:'تعذّر الاتصال بالـ Provider. أعد المحاولة بعد قليل.',provider_transient:'الـ Provider مشغول مؤقتاً. أعد المحاولة.',
+ provider_response:'ردّ الـ Provider غير مفهوم. راجع إعداداته.',curl_unavailable:'إضافة `curl` غير مفعّلة على الخادم.',
+ sigv4_unavailable:'الـ curl على الخادم بدون SigV4، فلا يعمل R2. حدّث PHP/curl.',mail_failed:'فشل إرسال Email. راجع إعدادات الـ Provider.',
+ invalid_backends:'أماكن التخزين المسموحة غير صالحة.',invalid_storage_default:'الـ Storage الافتراضي لازم يكون من الأماكن المسموحة.',
+ refresh_reuse:'وصل طلب بـ refresh token مستخدم من قبل، فأنهينا كل sessions الحساب.'
+}
+// Identifiers written between backticks become LTR isolates, so punctuation never jumps around them.
+for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,(_m,x:string)=>'\u2066'+x+'\u2069')
