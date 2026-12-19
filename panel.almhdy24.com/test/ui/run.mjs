@@ -44,7 +44,9 @@ async function renderObj(component,name,raw,query={},target=''){
  const html=await renderToString(app)
  return {html,errors}
 }
+const latin=new Map()
 function check(label,{html,errors}){
+ if(process.env.LATIN){for(const m of html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>/g,'').matchAll(/>([^<>]*[A-Za-z]{3,}[^<>]*)</g)){const k=m[1].trim().slice(0,70);if(!latin.has(k))latin.set(k,label)}}
  cases++
  if(errors.length)return fail(label+' threw: '+errors[0]?.message)
  const text=html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g,'').replace(/<!--[\s\S]*?-->/g,'')
@@ -174,5 +176,6 @@ async function failure(fetcher,{signedIn=false}={}){
  cases++
 }
 await server.close()
+if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
 process.exit(failures?1:0)

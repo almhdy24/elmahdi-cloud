@@ -52,8 +52,8 @@ const size=formatBytes
 <div class="tools"><button v-if="ctx.after" @click="page('')">البداية</button><button v-if="data.next" @click="page(data.next)">التالي</button></div>
 </template>
 <template v-else>
-<p>الملفات خاصة بكل App · <code>/objects</code> · <RouterLink :to="link('providers')">{{data.providers.some(r=>r.service==='r2'&&r.enabled)?'إدارة R2':'إعداد R2'}}</RouterLink></p>
-<Grid :rows="data.apps.filter(a=>a.allowed_backends.includes('r2')||data.remote.some(r=>r.app===a.slug))" :headers="['التطبيق','المستخدم','الحد']" :cells="a=>[a.name,size(data.remote.find(r=>r.app===a.slug)?.bytes||0),(a.storage_mb?formatBytes(a.storage_mb*1048576):BLOCKED)]" empty="لم تمنح أي App صلاحية R2."/>
+<p>الملفات خاصة بكل تطبيق · <code>/objects</code> · <RouterLink :to="link('providers')">{{data.providers.some(r=>r.service==='r2'&&r.enabled)?'إدارة R2':'إعداد R2'}}</RouterLink></p>
+<Grid :rows="data.apps.filter(a=>a.allowed_backends.includes('r2')||data.remote.some(r=>r.app===a.slug))" :headers="['التطبيق','المستخدم','الحد']" :cells="a=>[a.name,size(data.remote.find(r=>r.app===a.slug)?.bytes||0),(a.storage_mb?formatBytes(a.storage_mb*1048576):BLOCKED)]" empty="لم تمنح أي تطبيق صلاحية R2."/>
 <div class="tools"><select v-model="app" aria-label="App"><option value="">كل التطبيقات</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
 <Grid :rows="objects" :headers="['الملف','التطبيق','الحجم','الحالة','التاريخ']" :cells="o=>[o.name,o.app,size(o.bytes),formatState(o.state),date(o.created)]"/>

@@ -49,8 +49,8 @@ function range(length:number){
 <div class="presets"><button type="button" v-for="n in [1,7,30]" :key="n" :disabled="busy" @click="range(n)">{{n===1?'اليوم':n===7?'7 أيام':'30 يوماً'}}</button></div></form>
 <p><bdi>{{report.from}} → {{report.to}} UTC</bdi> · <bdi>{{ctx.env}}</bdi> · <bdi>{{current}}</bdi></p>
 <h2>الاستخدام حسب التطبيق</h2>
-<Grid :headers="['التطبيق',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="لا نشاط في هذه الفترة. تأكد من استخدام مفتاح App."/>
-<small>تقدير التكلفة حسب أسعار Model المسجّلة. قد يشمل حجوزات طلبات لم تصل بيانات استهلاكها.</small>
+<Grid :headers="['التطبيق',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="لا نشاط في هذه الفترة. تأكد من استخدام مفتاح التطبيق."/>
+<small>تقدير التكلفة حسب أسعار النموذج المسجّلة. قد يشمل حجوزات طلبات لم تصل بيانات استهلاكها.</small>
 <h2>النشاط اليومي</h2>
 <Grid :headers="['اليوم',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="لا أيام نشطة في الفترة المحددة."/>
 <h2>أحداث مخصّصة</h2>
@@ -69,7 +69,7 @@ function range(length:number){
 <Dialog v-if="report.event" :title="'الحدث · '+report.event" @close="report.event=''">
 <Grid :rows="report.daily" :headers="['اليوم','التطبيق','العدد']" :cells="r=>[r.day,r.app,r.count]"/></Dialog>
 <div class="tools"><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">السابق</button><button v-if="report.more" @click="apply(report.offset+50)">التالي</button></div>
-<h2>مقارنة البيئات</h2><p>إجمالي كل التطبيقات في Project خلال الفترة المحددة.</p>
+<h2>مقارنة البيئات</h2><p>إجمالي كل التطبيقات في المشروع خلال الفترة المحددة.</p>
 <Grid :rows="report.environments" :headers="['البيئة',...columns]" :cells="r=>[r.env,...cells(r)]" v-slot="{row}">
 <button v-if="row.env!==ctx.env" @click="choose(ctx.project,row.env)">فتح</button><span v-else>الحالية</span></Grid>
 </div></template>

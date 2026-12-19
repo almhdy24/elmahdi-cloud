@@ -71,7 +71,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <Grid :rows="filtered" :headers="['المفتاح','النوع','القيمة الافتراضية','القواعد']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('remove',row)">حذف</button></Grid>
 <details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(published,null,2)}}</pre></details>
-<h2>سجل النشر</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Rollback</button></Grid>
+<h2>سجل النشر</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">استعادة هذا الإصدار</button></Grid>
 <Dialog v-if="action" :tone="action==='remove'?'danger':'default'" :confirm="action==='publish'?'انشر الإصدار':action==='rollback'?'ارجع إلى الإصدار '+revision:action==='remove'?'احذف من المسودة':'احفظ المسودة'" :title="labels[action]" :submit="save" @close="action=''">
 <template v-if="['publish','rollback'].includes(action)">
 <p v-if="revision" class="warning">سيحلّ الإصدار {{revision}} محل المسودة الحالية.</p>
