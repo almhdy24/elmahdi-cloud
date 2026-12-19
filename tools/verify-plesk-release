@@ -241,7 +241,7 @@ try:
     check(code == 200 and '"ok":true' in body, f'backup of the SQLite environment file works ({code} {body[:80]})')
     code, _, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test', 'section': 'apps'}, cookie=cookie)
     check(code == 200 and 'demo' in body, 'apps view lists the app')
-    code, _, body = curl('/api/v1/owner/settings', {'project': 'smoke', 'env': 'test', 'version': ver, 'name': 'Smoke test', 'description': '', 'enabled': False, 'services': [], 'quota': 5}, cookie=cookie)
+    code, _, body = curl('/api/v1/owner/settings', {'project': 'smoke', 'env': 'test', 'version': ver(), 'name': 'Smoke test', 'description': '', 'enabled': False, 'services': [], 'quota': 5}, cookie=cookie)
     check(code == 200, f'throwaway project is paused through the API (no delete action exists) ({code} {body[:120]})')
     code, head, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test'})
     check(code in (401, 403) and '"ok":false' in body, f'view without a session is refused ({code})')
