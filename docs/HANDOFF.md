@@ -28,8 +28,8 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
 | 3 | Tokens, shell, scope bar, accessibility | passed | bfa9bdc | Check and build passed. Visual and keyboard checks remain manual. |
-| 4 | Overview status page + attention rules | passed | this phase | Check, build, PHP lint and overview metadata fixture passed. |
-| 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | todo | | |
+| 4 | Overview status page + attention rules | passed | 4d8ebb5 | Check, build, PHP lint and overview metadata fixture passed. |
+| 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | this phase | Check and build passed. Device checks remain manual. |
 | 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | todo | | |
 | 7 | Prettier formatting commit (optional) | todo | | |
 
@@ -44,6 +44,8 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 - Phase 3. Kept the Security and Recovery links until Activity replaces them. Use the existing Environment list instead of creating missing environments.
 
 - Phase 4. Added the missing summary fields to the owner view. The error meter uses AI and mail failures only. Budget warnings follow in phase 6.
+
+- Phase 5. Activity tab points to Recovery until phase 6 merges the routes. Kept the existing responsive table rules.
 
 ### Deviations from the spec (Codex appends; say why)
 

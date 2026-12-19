@@ -15,7 +15,7 @@ function selectProject(event:Event){
 </script>
 <template>
 <div class="scope-picker">
- <label>Project<select id="switch" :value="ctx.project" :disabled="busy||loading" @change="selectProject">
+ <label>Project<select :id="showTarget?'switch-mobile':'switch'" :value="ctx.project" :disabled="busy||loading" @change="selectProject">
   <option v-for="id in projects" :key="id" :value="id">{{id}}</option>
  </select></label>
  <div class="segments" role="group" aria-label="Environment">

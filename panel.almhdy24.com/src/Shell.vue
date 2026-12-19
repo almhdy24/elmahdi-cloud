@@ -7,7 +7,7 @@ import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
 import ScopePicker from './components/ScopePicker.vue'
-const router=useRouter(),route=useRoute(),open=ref(false),creating=ref(false)
+const router=useRouter(),route=useRoute(),sheet=ref(''),creating=ref(false)
 const groups=[
  ['', 'overview'],['البناء','config','auth','database','storage','licenses'],
  ['التفاعل','notifications','email','analytics','ai'],
@@ -19,22 +19,23 @@ const form=ref(fresh())
 const targetArea=computed(()=>['auth','database','licenses','storage','recovery'].includes(ctx.section))
 const selected=computed(()=>data.value.apps.find(a=>a.slug===ctx.target))
 const updated=computed(()=>lastRefresh.value?new Date(lastRefresh.value).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'}):'')
+const tabs:Record<string,string>={overview:'الرئيسية',config:'Config',keys:'المفاتيح',recovery:'النشاط'}
+const more=computed(()=>menu.value.flatMap(g=>g.items).filter(k=>!Object.hasOwn(tabs,k)))
 watch(()=>route.fullPath,async()=>{
- open.value=false
+ sheet.value=''
  await nextTick()
  document.querySelector<HTMLElement>('#page h1')?.focus()
 })
-watch(session,()=>{creating.value=false;open.value=false})
+watch(session,()=>{creating.value=false;sheet.value=''})
 async function signOut(){await run(async()=>{await request('logout');clear()})}
-function create(){open.value=false;form.value=fresh();creating.value=true}
+function create(){sheet.value='';form.value=fresh();creating.value=true}
 function skip(){document.getElementById('page')?.focus()}
 </script>
 <template>
 <RouterView v-if="route.path==='/login'"/>
-<div v-else-if="session" id="shell" :class="{open}" @keydown.esc="open=false">
+<div v-else-if="session" id="shell">
  <a class="skip" href="#page" @click.prevent="skip">تخطَّ إلى المحتوى</a>
  <div v-if="isProd" class="prod-band" role="status"><b>PROD</b> <span>أنت في بيئة الإنتاج. أي تغيير هنا يصل إلى مستخدمي التطبيقات الفعليين.</span></div>
- <button v-if="open" class="scrim" aria-label="إغلاق القائمة" @click="open=false"></button>
  <aside>
   <div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div>
   <ScopePicker v-if="view" @create="create"/>
@@ -48,10 +49,13 @@ function skip(){document.getElementById('page')?.focus()}
  <main id="page" tabindex="-1">
   <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="جارٍ التحديث"></div>
   <header>
-   <button id="menu" aria-label="القائمة" :aria-expanded="open" @click="open=true">القائمة</button>
+   <button v-if="view" class="phone-scope" aria-label="تبديل المشروع والبيئة" @click="sheet='scope'">
+    <bdi>{{p.name}}</bdi><bdi class="env" :data-env="ctx.env">{{ctx.env}}</bdi>
+    <svg width="12" height="8" aria-hidden="true" viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+   </button>
    <template v-if="view">
-    <bdi id="crumb">{{p.name}}</bdi><bdi id="env" class="env" :data-env="ctx.env">{{ctx.env}}</bdi>
-    <select v-if="targetArea&&data.apps.length" :disabled="busy" aria-label="نطاق البيانات" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+    <bdi id="crumb" class="desktop-scope">{{p.name}}</bdi><bdi id="env" class="env desktop-scope" :data-env="ctx.env">{{ctx.env}}</bdi>
+    <select class="desktop-scope" v-if="targetArea&&data.apps.length" :disabled="busy" aria-label="نطاق البيانات" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
      <option value="">Project · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}} · {{a.platform}}</option>
     </select>
    </template>
@@ -74,6 +78,16 @@ function skip(){document.getElementById('page')?.focus()}
    </template>
   </section>
  </main>
+ <nav class="phone-tabs" aria-label="التنقل السريع" v-if="view">
+  <RouterLink v-for="(title,k) in tabs" :key="k" :to="link(k)">{{title}}</RouterLink>
+  <button :aria-expanded="sheet==='more'" @click="sheet='more'">المزيد</button>
+ </nav>
+ <Dialog v-if="sheet==='more'" title="المزيد" @close="sheet=''">
+  <nav aria-label="كل الأقسام"><RouterLink v-for="k in more" :key="k" :to="link(k)" @click="sheet=''">{{titles[k]}}</RouterLink></nav>
+ </Dialog>
+ <Dialog v-if="sheet==='scope'&&view" title="اختيار النطاق" @close="sheet=''">
+  <ScopePicker show-target @create="create"/>
+ </Dialog>
  <Dialog v-if="creating" title="إضافة Project أو Environment" confirm="أنشئ" :submit="()=>change('create',form)" @close="creating=false">
 <label>Project name<input v-model="form.name" required></label><label>Project ID<input name="project" dir="ltr" v-model="form.project" required></label><label>Environment<input name="env" dir="ltr" v-model="form.env" required></label><small>ابدأ بحرف صغير واستخدم أحرفاً إنجليزية وأرقاماً وشرطة. لتجربة منفصلة استخدم نفس المعرّف وبيئة dev.</small>
 <label>الوصف<textarea v-model="form.description"/></label></Dialog>
