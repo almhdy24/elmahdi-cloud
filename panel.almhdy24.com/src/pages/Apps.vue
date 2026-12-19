@@ -44,11 +44,11 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 <label>{{f.platform==='android'?'اسم الحزمة (Package name)':f.platform==='ios'?'معرّف الحزمة (Bundle ID)':'معرّف العميل'}}<input dir="ltr" required :readonly="f.edit" v-model.trim="f.client" name="client"></label></div>
 <label v-if="f.platform==='web'">أصل الويب (Origin)<input dir="ltr" placeholder="https://app.example.org" type="url" v-model.trim="f.origin" required></label>
 <label class="check"><input type="checkbox" v-model="f.enabled">تفعيل التطبيق</label>
-<fieldset :disabled="f.edit"><legend>المشاركة (تُحدَّد مرة واحدة عند التسجيل)</legend>
-<label class="check"><input type="checkbox" v-model="f.share_auth" @change="!f.share_auth&&(f.share_data=false)">مشاركة الحسابات مع بقية تطبيقات هذه البيئة</label>
-<label class="check"><input type="checkbox" :disabled="!f.share_auth" v-model="f.share_data">مشاركة قاعدة البيانات والتخزين المحلي بين التطبيقات</label>
+<h3 class="form-group">المشاركة</h3><fieldset :disabled="f.edit"><legend>تُحدَّد مرة واحدة عند التسجيل</legend>
+<label class="check"><input type="checkbox" v-model="f.share_auth" @change="!f.share_auth&&(f.share_data=false)">مشاركة الحسابات<small>يستخدم المستخدم نفس الحساب في كل تطبيقات هذه البيئة.</small></label>
+<label class="check"><input type="checkbox" :disabled="!f.share_auth" v-model="f.share_data">مشاركة البيانات<small>تظهر المستندات والملفات المحلية لكل تطبيقات هذه البيئة. تتطلب مشاركة الحسابات.</small></label>
 <small>تُحدّد الهوية والمشاركة عند التسجيل فقط. تُحفظ ملفات R2 لكل تطبيق على حدة.</small></fieldset>
-<fieldset><legend>أماكن التخزين المسموحة</legend>
+<h3 class="form-group">التخزين</h3><fieldset><legend>أماكن التخزين المسموحة</legend>
 <div class="split"><div v-for="backend in ['local','r2']" :key="backend">
 <label class="check"><input type="checkbox" :name="backend" :checked="f.allowed_backends.includes(backend)" @change="toggleStorage(backend,($event.target as HTMLInputElement).checked)">{{backend==='local'?'Local':'Cloudflare R2'}}</label>
 <template v-if="f.allowed_backends.includes(backend)">
@@ -60,7 +60,7 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 <option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'Local':'Cloudflare R2'}}</option></select></label>
 <small>لا انتقال تلقائي عند الفشل. تبقى الملفات في موقعها. يخضع Local أيضاً لحدّ قاعدة البيانات. يتطلب R2 إعداد Provider.</small></fieldset>
 <Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" v-model="f.scopes"/>
-<h2>الحدود اليومية</h2><p>الطلبات والتكلفة يومية بتوقيت UTC. كل مليون µUSD يعادل دولاراً.</p>
+<h3 class="form-group">الحدود اليومية</h3><p>الطلبات والتكلفة يومية بتوقيت UTC. كل مليون µUSD يعادل دولاراً.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>
 <small>{{f.edit?'أصدر مفتاحاً جديداً للصلاحيات المضافة.':'يظهر Public Key مرة واحدة عند اختيار صلاحيات عامة.'}} يتطلب mail.send مفتاح Server.</small>
 </Dialog>

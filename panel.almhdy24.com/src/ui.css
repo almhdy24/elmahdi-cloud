@@ -134,3 +134,4 @@ html[dir=rtl] .flip,:root .flip{transform:scaleX(-1)}
 .more-nav section{margin-block-end:var(--space-3)}.more-nav h3{font-size:14px;color:var(--muted);margin:var(--space-3) 4px 4px;font-weight:500}
 .more-nav a{display:flex;align-items:center;gap:12px;min-block-size:48px;padding-inline:14px;border-radius:var(--radius-control);background:var(--surface-2);margin-block-end:4px;color:var(--text);font-weight:400}
 .more-nav a .flip{margin-inline-start:auto;color:var(--muted)}.more-nav svg{flex-shrink:0}
+.form-group{font-size:16px;color:var(--accent-ink);margin:var(--space-5) 0 var(--space-2);padding-block-end:6px;border-block-end:1px solid var(--line)}.check small{display:block}

@@ -2,7 +2,7 @@
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
-import {ctx,data,change,refresh,type View} from '../api'
+import {ctx,data,change,refresh,formatBytes,type View} from '../api'
 type Doc=View['documents'][number]
 const op=ref(''),name=ref(''),json=ref(''),row=ref<Doc>(),q=ref('')
 const indexes=ref(''),unique=ref('')
@@ -26,7 +26,7 @@ async function submit(){
 }
 </script>
 <template>
-<div class="tools"><bdi>SQLite · {{(data.bytes/1048576).toFixed(2)}} MiB</bdi><button @click="open('collection')">إنشاء مجموعة</button></div>
+<div class="tools"><bdi dir="ltr">SQLite · {{formatBytes(data.bytes)}}</bdi><button @click="open('collection')">إنشاء مجموعة</button></div>
 <div class="tools"><button v-for="c in data.collections" :key="c.name" :aria-pressed="ctx.collection===c.name" @click="choose(c.name)">{{c.name}}</button></div>
 <template v-if="ctx.collection"><details><summary>Schema · v{{collection?.version}}</summary><pre>{{schema}}</pre><button @click="open('schema')">إدارة بنية الحقول والفهارس</button></details>
 <div class="tools"><input type="search" placeholder="بحث في الصفحة الحالية" aria-label="بحث في المستندات" v-model="q"><button class="primary" @click="open('create')">إضافة مستند</button></div>
