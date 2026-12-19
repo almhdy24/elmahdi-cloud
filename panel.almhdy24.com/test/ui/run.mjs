@@ -29,7 +29,9 @@ const fixtures=readdirSync(join(here,'fixtures')).filter(f=>f.endsWith('.json'))
 let failures=0,cases=0
 function fail(msg){failures++;console.error('FAIL',msg)}
 async function render(component,name,fixture,query={}){
- const raw=JSON.parse(readFileSync(join(here,'fixtures',fixture),'utf8'))
+ return renderObj(component,name,JSON.parse(readFileSync(join(here,'fixtures',fixture),'utf8')),query)
+}
+async function renderObj(component,name,raw,query={}){
  const view=api.normalizeView(raw)
  Object.assign(api.ctx,{project:view.selected.project||'demo',env:view.selected.env||'test',target:'',section:name})
  api.view.value=view;api.session.value=true;api.loading.value=false;api.error.value=''
@@ -55,6 +57,66 @@ for(const fixture of fixtures){
  try{check(fixture+' · activity?tab=backups',await render(comps.activity,'activity',fixture,{tab:'backups'}))}catch(e){fail(fixture+' backups: '+e.message)}
  try{check(fixture+' · shell',await render(Shell,'overview',fixture))}catch(e){fail(fixture+' shell: '+e.message)}
 }
+
+// Hostile data: a rich view mutated in every way the real API could (or a future one might) surprise the console
+const full=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+const now=1766102400
+const rich={...structuredClone(full),
+ licenses:[{id:'l1',label:'ترخيص',subject:null,features:['pro'],mode:'device',status:'active',seats:3,expires:null,revoked:null,devices:[{id:'d1',name:'هاتف',created:now}],code_until:null,hardware:'',created:now}],
+ documents:[{data:{title:'عنوان',n:1},subject:'u1',id:'doc1',revision:1}],
+ email_settings:[{app:full.apps?.[0]?.slug||'a',provider:'resend',sender:'a@b.co',per_minute:10,retries:2,templates:{reset:{subject:'s',text:'t'},verify:{subject:'s',text:'t'},message:{subject:'s',text:'t'}}}],
+ mail_usage:[{app:'a',status:'delivered',total:3}],
+ report:{event:'',daily:[{day:'2026-12-01',app:'a',count:3}],from:'2026-12-01',to:'2026-12-19',today:'2026-12-19',minimum:'2026-11-20',app:'',offset:0,more:false,rows:[{app:'a',day:'2026-12-01',requests:5,events:2,ai:1,cost:1000,failures:0,input:5,output:6}],events:[{name:'open',total:3,latest:'2026-12-19'}],environments:[{env:'test',requests:5,events:2,ai:1,cost:1000,failures:0,input:5,output:6}]},
+ events:[{label:'x',action:'publish',created:now}],logs:[{action:'publish',created:now}]}
+const long='لا'.repeat(1500)+' mixed English text عربي 123 '.repeat(60)
+const html='<img src=x onerror=alert(1)>"\'&<script>alert(1)</script>'
+const mutators={
+ 'empty arrays':{arr:()=>[]},
+ 'nulls':{str:()=>null,num:()=>null,bool:()=>null},
+ 'huge numbers':{num:()=>1e21},
+ 'max safe':{num:()=>Number.MAX_SAFE_INTEGER},
+ 'negative':{num:()=>-123456789},
+ 'zero':{num:()=>0},
+ 'fractions':{num:()=>0.1+0.2},
+ 'strings as numbers':{num:()=>'abc'},
+ 'numbers as strings':{str:()=>12345},
+ 'long mixed strings':{str:()=>long},
+ 'html in strings':{str:()=>html},
+ 'empty strings':{str:()=>''},
+ 'unknown enum values':{str:v=>v&&v.length<20?'zz_new_state':v}
+}
+function mutate(v,m){
+ if(Array.isArray(v))return m.arr?m.arr(v):v.map(x=>mutate(x,m))
+ if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,mutate(x,m)]))
+ if(typeof v==='number')return m.num?m.num(v):v
+ if(typeof v==='string')return m.str?m.str(v):v
+ if(typeof v==='boolean')return m.bool?m.bool(v):v
+ return v
+}
+const variants=[]
+for(const [label,m] of Object.entries(mutators))variants.push([label,mutate(rich,m)])
+variants.push(['newer API: unknown extra fields',{...rich,future:{a:1},selected:{...rich.selected,stage:'canary',tier:{x:1}},apps:rich.apps.map(a=>({...a,new_flag:true,limits:{x:1}}))}])
+variants.push(['older API: only selected',{selected:rich.selected}])
+variants.push(['older API: nothing',{}])
+variants.push(['view is null',null])
+for(const k of Object.keys(rich)){const o={...rich};delete o[k];variants.push(['without '+k,o])}
+for(const k of Object.keys(rich)){const o={...rich};o[k]=null;variants.push(['null '+k,o])}
+for(const k of Object.keys(rich.selected||{})){const o={...rich,selected:{...rich.selected}};delete o.selected[k];variants.push(['selected without '+k,o])}
+for(const k of Object.keys(rich.apps?.[0]||{})){const o={...rich,apps:rich.apps.map(a=>{const c={...a};delete c[k];return c})};variants.push(['apps without '+k,o])}
+let hostile=0
+for(const [label,raw] of variants){
+ for(const name of Object.keys(pagesMap)){
+  hostile++
+  try{
+   const r=await renderObj(comps[name],name,raw)
+   const text=r.html
+   check('hostile '+label+' · '+name,r)
+   if(/<img src=x|<script>alert/.test(text))fail('hostile '+label+' · '+name+' leaks unescaped HTML')
+  }catch(e){fail('hostile '+label+' · '+name+' threw: '+e.message)}
+ }
+ try{check('hostile '+label+' · shell',await renderObj(Shell,'overview',raw))}catch(e){fail('hostile '+label+' · shell: '+e.message)}
+}
+console.log(hostile+' hostile renders over '+variants.length+' variants')
 // Pure helpers
 const f=await load('/format.ts')
 const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected '+JSON.stringify(b))}

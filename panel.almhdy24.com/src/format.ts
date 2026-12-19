@@ -27,7 +27,7 @@ export const pctOf=(used:number,limit?:number|null):number|null=>hasLimit(limit)
 
 /** "قبل 5 دقائق". `nowSec` is injectable so tests stay deterministic. */
 export function relTime(sec:number,nowSec=Math.floor(Date.now()/1000)){
- if(!sec)return '—'
+ if(!sec||!Number.isFinite(Number(sec)))return '—'
  const d=Math.max(0,nowSec-sec)
  if(d<45)return 'الآن'
  const unit=(n:number,one:string,two:string,few:string,many:string)=>n===1?one:n===2?two:n<=10?n+' '+few:n+' '+many

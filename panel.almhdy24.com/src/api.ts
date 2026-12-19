@@ -99,10 +99,13 @@ export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
 export function forgetSecret(){secret.value='';secretTitle.value='';secretMeta.value=undefined}
 const fmtDate=new Intl.DateTimeFormat('ar-u-nu-latn',{dateStyle:'short',timeStyle:'short',timeZone:'Africa/Khartoum',hourCycle:'h23'})
 const fmtClock=new Intl.DateTimeFormat('ar-u-nu-latn',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
-export const date=(time:number)=>time?fmtDate.format(new Date(time*1000)):'—'
-export const clock=(ms:number)=>ms?fmtClock.format(new Date(ms)):''
+/** Any value that is not a plausible timestamp prints a dash instead of throwing a RangeError. */
+const validDate=(ms:number)=>Number.isFinite(ms)&&Math.abs(ms)<=8.64e15
+export const date=(time:number)=>time&&validDate(time*1000)?fmtDate.format(new Date(time*1000)):'—'
+export const isoTime=(sec:number)=>sec&&validDate(sec*1000)?new Date(sec*1000).toISOString():''
+export const clock=(ms:number)=>ms&&validDate(ms)?fmtClock.format(new Date(ms)):''
 export const tzLabel='بتوقيت الخرطوم'
-export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
+export const usd=(micro:number)=>'$'+((Number(micro)||0)/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
 export function inform(message:string,tone:'ok'|'danger'='ok'){toast.value=message;toastTone.value=tone;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}

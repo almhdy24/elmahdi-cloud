@@ -50,7 +50,7 @@ const attention=computed(()=>{
  return rows
 })
 const services=computed(()=>[
- ['config','الإصدار '+p.value.revision],['database',data.value.collection_count+' مجموعة'],
+ ['config','الإصدار '+(p.value.revision??0)],['database',data.value.collection_count+' مجموعة'],
  ['storage',Math.round(local.value)+'% محلي'],['auth',p.value.registration?'التسجيل مفتوح':'التسجيل مغلق'],
  ['licenses',service('require_storage')||service('require_database')?'شروط وصول مفعّلة':'اختياري']
 ])

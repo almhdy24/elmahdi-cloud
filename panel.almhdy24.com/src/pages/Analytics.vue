@@ -25,7 +25,7 @@ const days=computed(()=>grouped('day'))
 const apps=computed(()=>grouped('app').sort((a,b)=>b.requests-a.requests))
 const current=computed(()=>report.value.app||'كل التطبيقات')
 const columns=['طلبات API','الأحداث','طلبات الذكاء الاصطناعي','أخطاء الذكاء الاصطناعي','الإدخال / الإخراج','تكلفة الذكاء الاصطناعي (تقدير)']
-const cells=(r:Metrics)=>[r.requests,r.events,r.ai,r.failures,r.input+' / '+r.output,usd(r.cost)]
+const cells=(r:Metrics)=>[r.requests,r.events,r.ai,r.failures,(r.input??0)+' / '+(r.output??0),usd(r.cost)]
 async function apply(offset=0,event=''){
  await run(async()=>{
   const filter=offset===0&&!event?{from:from.value,to:to.value,app:app.value}:{from:report.value.from,to:report.value.to,app:report.value.app}
@@ -55,7 +55,7 @@ function range(length:number){
 <Grid :headers="['اليوم',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="لا أيام نشطة في الفترة المحددة."/>
 <h2>أحداث مخصّصة</h2>
 <div class="tools"><input v-if="report.events.length" type="search" v-model.trim="search" placeholder="بحث في الصفحة" aria-label="بحث في الأحداث"></div>
-<Grid :rows="report.events.filter(e=>e.name.includes(search.toLowerCase()))" :headers="['الحدث','العدد','آخر ظهور']" :cells="r=>[r.name,r.total,r.latest]" empty="لا أحداث مطابقة. لإرسال الأحداث فعّل events.write." v-slot="{row}">
+<Grid :rows="report.events.filter(e=>String(e.name).includes(search.toLowerCase()))" :headers="['الحدث','العدد','آخر ظهور']" :cells="r=>[r.name,r.total,r.latest]" empty="لا أحداث مطابقة. لإرسال الأحداث فعّل events.write." v-slot="{row}">
 <button @click="apply(report.offset,row.name)">يومياً</button></Grid>
 <h2>أعطال التطبيق</h2>
 <p class="hint">الأعطال المتطابقة تُدمج في صف واحد مع عدّاد. الأحدث أولاً.</p>
