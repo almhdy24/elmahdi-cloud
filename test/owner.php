@@ -25,6 +25,14 @@ verify(count($actions())===2);
 $control->query('INSERT INTO audit(pid,action,created) VALUES(NULL,?,?)',['owner-login',time()-100*86400]);
 try { $owner->handle('login',['password'=>'wrong','otp'=>'000000']); } catch (Fault) {}
 verify(!in_array('owner-login',$actions(),true));
+// Deleting a file needs the password; listing and reversible user changes do not.
+$token2='t'.bin2hex(random_bytes(8));$_COOKIE['ec_preview']=$token2;
+$control->query('INSERT INTO sessions VALUES(?,?,?,?,?)',[hash('sha256',$token2),time(),time(),time()+3600,3600]);
+try { $owner->handle('file',['op'=>'delete','id'=>'x']); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials'); }
+try { $owner->handle('file',['op'=>'delete','id'=>'x','password'=>'wrong']); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials'); }
+verify($owner->handle('file',['op'=>'delete','id'=>'x','password'=>'correct-owner-password'])===null);
+verify($owner->handle('file',['op'=>'list'])===null);
+verify($owner->handle('user',['op'=>'disable','id'=>'x'])===null);
 // A weak owner hash is upgraded on successful login and still verifies afterwards.
 $file=$root.'owner.php';
 $weak=['hash'=>password_hash('correct-owner-password',PASSWORD_BCRYPT,['cost'=>4])]+$auth;

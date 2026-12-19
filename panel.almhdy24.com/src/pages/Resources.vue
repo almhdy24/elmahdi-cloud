@@ -10,8 +10,8 @@ const q=ref(''),op=ref(''),id=ref(''),item=ref('')
 const labels:Record<string,string>={enable:'تنشيط الحساب',disable:'تعليق الحساب',disconnect:'إنهاء جلسات الحساب',delete:'حذف الملف نهائياً'}
 const verbs:Record<string,string>={enable:'نشّط الحساب',disable:'علّق الحساب',disconnect:'أنهِ الجلسات',delete:'احذف الملف نهائياً'}
 function ask(action:string,key='',name=''){op.value=action;id.value=key;item.value=name}
-async function submit(){
- return change(op.value==='delete'?'file':'user',{id:id.value,op:op.value})
+async function submit(password:string){
+ return change(op.value==='delete'?'file':'user',{id:id.value,op:op.value,...(op.value==='delete'?{password}:{})})
 }
 const matches=(text:string)=>text.toLowerCase().includes(q.value.trim().toLowerCase())
 const app=ref('')
@@ -42,5 +42,5 @@ const size=formatBytes
 <input type="search" v-model="q" placeholder="بحث في آخر 100 ملف" aria-label="بحث في R2"></div>
 <Grid :rows="objects" :headers="['الملف','App','الحجم','الحالة','التاريخ']" :cells="o=>[o.name,o.app,size(o.bytes),formatState(o.state),date(o.created)]"/>
 </template></template>
-<Dialog v-if="op" :confirm="verbs[op]" :tone="op==='delete'?'danger':'default'" :title="labels[op]+'؟'" :submit="submit" @close="op=''"><bdi>{{item}}</bdi></Dialog>
+<Dialog v-if="op" :confirm="verbs[op]" :tone="op==='delete'?'danger':'default'" :password="op==='delete'" :title="labels[op]+'؟'" :submit="submit" @close="op=''"><bdi>{{item}}</bdi></Dialog>
 </template>
