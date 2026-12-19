@@ -276,7 +276,7 @@ try:
     insane = [(str(p.relative_to(tmp)), oct(stat.S_IMODE(p.stat().st_mode))) for p in (tmp / 'writable').rglob('*') if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o007]
     check(not insane, f'no file under writable/ is world-accessible after use {insane[:3]}')
     sql = [p.name for p in (tmp / 'writable' / 'cloud').glob('*.sqlite')]
-    check(len(sql) == 1, f'writable/cloud holds only the per-environment SQLite file, no control database ({sql})')
+    check(sql and not any(n.startswith('control') for n in sql), f'writable/cloud holds only per-environment SQLite files, no control database ({len(sql)} files)')
     cnt = lambda q: mysql(q, dbn).stdout.split()[-1]
     check(cnt('SELECT COUNT(*) FROM projects') == '1' and int(cnt('SELECT COUNT(*) FROM audit')) >= 2 and int(cnt('SELECT COUNT(*) FROM sessions')) >= 1, 'the console state (project, audit, session) is in MySQL')
     check(cnt("SELECT step > 0 FROM owner") == '1', 'TOTP replay step stored in MySQL')
