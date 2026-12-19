@@ -63,10 +63,11 @@ const today=computed(()=>{
  return {requests:sum('requests'),errors:sum('ai','failures')+sum('mail','failures')}
 })
 const steps=computed(()=>[
- {done:p.value.services.length>0,title:'Turn on the services you need',note:'The '+formatEnv(ctx.env)+' environment is separate from the others.',to:link('settings'),icon:'layers'},
- {done:data.value.apps.length>0,title:'Register an app',note:'It defines scopes and limits.',to:link('apps'),icon:'box'},
+ {done:p.value.services.length>0,title:'Turn on the services you need',note:'Turn on Licenses, plus Authentication for account licenses.',to:link('settings'),icon:'layers'},
+ {done:data.value.apps.length>0,title:'Register an app',note:'It defines scopes and limits, for example Waraqatak.',to:link('apps',{intent:'register'}),icon:'box'},
  ...(service('config')?[{done:data.value.published!=='[]'&&data.value.published!=='',title:'Publish Remote Config',note:'Apps read the last published revision only.',to:link('config'),icon:'code'}]:[]),
  {done:data.value.keys_active>0,title:'Create a public key',note:'Your app uses it to call the API.',to:link('keys',{intent:'issue'}),icon:'key'},
+ ...(service('licenses')?[{done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:link('licenses',{intent:'issue'}),icon:'key'}]:[]),
  {done:!!data.value.backup,title:'Create a backup',note:'Do it before real users arrive.',to:link('activity',{tab:'backups'}),icon:'archive'}
 ])
 const remaining=computed(()=>steps.value.filter(s=>!s.done).length)

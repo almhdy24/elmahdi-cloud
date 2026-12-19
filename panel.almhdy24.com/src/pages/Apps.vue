@@ -4,8 +4,9 @@ import Grid from '../components/Grid.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
-import {ref} from 'vue'
-import {data,api,change,ctx,formatPlatform,scopeInfo,type App} from '../api'
+import {ref,computed} from 'vue'
+import {useRoute} from 'vue-router'
+import {data,api,change,ctx,formatPlatform,scopeInfo,idProblem,type App} from '../api'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>()
 function edit(a?:App){
@@ -13,6 +14,8 @@ function edit(a?:App){
  editing.value=true
 }
 function save(password:string){return change('application',{...f.value,origin:f.value.platform==='web'?f.value.origin:'',password})}
+if(useRoute().query.intent==='register'&&!data.value.apps.length)edit()
+const appIdError=computed(()=>f.value.edit?'':idProblem(f.value.app,ctx.env+'-app'))
 const storageScopes=['files.read','files.write','objects.read','objects.write']
 function toggleStorage(backend:string,enable:boolean){
  const prefix=backend==='local'?'files.':'objects.'
@@ -40,7 +43,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <RouterLink :to="link('keys')">Keys</RouterLink></Dialog>
 <Dialog v-if="editing" :confirm="f.edit?'Save changes':'Register app'"  :title="f.edit?'Edit app':'Register app'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>Name<input required maxlength="80" dir="auto" v-model.trim="f.name" name="name"></label>
-<label>App ID<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" :placeholder="ctx.env+'-app'"></label>
+<label>App ID<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" :placeholder="ctx.env+'-app'" maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!appIdError" aria-describedby="app-id-note" autocapitalize="none" autocomplete="off" spellcheck="false"><small id="app-id-note" :class="{danger:appIdError}" role="status">{{appIdError||(f.edit?'':'Lowercase letters, digits and hyphens, 2 to 40 characters. Example: waraqatak-android')}}</small></label>
 <p v-if="f.edit" class="hint">Platform, identity and ID cannot change after registration. Register a new app to change them.</p><label>Platform<select :disabled="f.edit" v-model="f.platform"><option v-for="x in ['android','ios','web','macos','windows','linux','server','other']" :key="x" :value="x">{{formatPlatform(x)}}</option></select></label>
 <label>{{f.platform==='android'?'Package name':f.platform==='ios'?'Bundle ID':'Client ID'}}<input dir="ltr" required :readonly="f.edit" v-model.trim="f.client" name="client"></label></div>
 <label v-if="f.platform==='web'">Origin<input dir="ltr" placeholder="https://app.example.org" type="url" v-model.trim="f.origin" required></label>
@@ -55,7 +58,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <template v-if="f.allowed_backends.includes(backend)">
 <label v-if="backend==='local'">Local storage limit per Database (MiB)<input type="number" min="0" max="20" required v-model.number="f.local_mb"></label>
 <label v-else>R2 quota (MiB)<input type="number" min="0" max="10240" required v-model.number="f.storage_mb"></label>
-<label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}} <small dir="rtl">{{scopeInfo[s]}}</small></label>
+<label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}} <small>{{scopeInfo[s]}}</small></label>
 </template></div></div>
 <label v-if="f.allowed_backends.length">Default storage<select name="default_storage" v-model="f.default_storage" required>
 <option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'Local':'Cloudflare R2'}}</option></select></label>
