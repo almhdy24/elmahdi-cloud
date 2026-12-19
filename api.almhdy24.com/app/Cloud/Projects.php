@@ -114,7 +114,12 @@ final class Projects
                 $out['collections']=$database->collections();
                 if (!empty($in['collection'])) $out += $database->documents($in['collection'],['op'=>'list','after'=>$in['after'] ?? '']);
             } elseif ($section==='auth') {
-                $out['users'] = $store->rows('SELECT id,email,name,active,verified,created FROM users ORDER BY created DESC LIMIT 100');
+                // Search runs over every account; without one the newest 100 are listed.
+                $term=is_string($in['search'] ?? null) ? trim(mb_substr($in['search'],0,80)) : '';
+                $like='%'.addcslashes($term,'%_\\').'%';
+                $out['users'] = $term==='' ? $store->rows('SELECT id,email,name,active,verified,created FROM users ORDER BY created DESC LIMIT 100')
+                    : $store->rows("SELECT id,email,name,active,verified,created FROM users WHERE email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR id=? ORDER BY created DESC LIMIT 100",[$like,$like,$term]);
+                $out['searched']=$term;
             } else {
                 $out += Data::files($store,'server',['op'=>'list','after'=>$in['after']??'']);
                 $out['local_usage']=StoragePolicy::localUsage($store,$target);

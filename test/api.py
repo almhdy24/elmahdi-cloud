@@ -81,6 +81,10 @@ f1=requests.post(path+'storage',files={'file':('a.txt',b'first')},data={},header
 f2=requests.post(path+'storage',files={'file':('a.txt',b'second')},headers={**headers,'Authorization':'Bearer '+u,'Idempotency-Key':fk})
 assert f1.status_code==200 and f2.status_code==409 and f2.json()['code']=='idempotency_mismatch','upload key bound to file content'
 assert requests.post(path+'auth/login',json={'email':'a@example.org','password':'x'*9000},headers=headers).status_code==413,'auth body limit'
+found=owner('view',dict(pr,section='auth',search='B@EXAMPLE'))
+assert [x['email'] for x in found['users']]==['b@example.org'] and found['searched']=='B@EXAMPLE','server-side user search'
+assert owner('view',dict(pr,section='auth',search='%'))['users']==[],'wildcards are escaped'
+assert len(owner('view',dict(pr,section='auth'))['users'])==2
 print('users, refresh rotation, document schema, isolation, conflicts, idempotency, body limits OK')
 content=b'Elmahdi test file'
 upload=check(requests.post(path+'storage',files={'file':('doc.txt',content)},headers={**headers,'Authorization':'Bearer '+u}))

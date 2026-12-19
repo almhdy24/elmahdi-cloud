@@ -20,7 +20,7 @@ const size=formatBytes
 </script>
 <template>
 <template v-if="ctx.section==='auth'">
-<div class="tools"><input type="search" v-model="q" placeholder="بحث في آخر 100 حساب" aria-label="بحث في الحسابات"><RouterLink :to="link('settings')">{{p.registration?'التسجيل مفتوح':'التسجيل مغلق'}} · تعديل</RouterLink></div>
+<div class="tools"><input type="search" v-model="q" placeholder="بحث في الحسابات" aria-label="بحث في الحسابات" @keydown.enter="ctx.search=q.trim();refresh()"><button v-if="q.trim()!==ctx.search" @click="ctx.search=q.trim();refresh()">بحث في كل الحسابات</button><RouterLink :to="link('settings')">{{p.registration?'التسجيل مفتوح':'التسجيل مغلق'}} · تعديل</RouterLink></div>
 <Grid :rows="data.users.filter(u=>matches([u.email,u.name,u.id].join(' ')))" :headers="['البريد','الاسم','التحقق','تاريخ الإنشاء','الحالة']" :cells="u=>[u.email,u.name,u.verified?'مؤكد':'غير مؤكد',date(u.created),u.active?'نشط':'معلّق']" v-slot="{row:u}">
 <button @click="ask(u.active?'disable':'enable',u.id,u.email)">{{u.active?'تعليق':'تنشيط'}}</button>
 <button @click="ask('disconnect',u.id,u.email)">إنهاء الجلسات</button>

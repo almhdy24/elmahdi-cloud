@@ -19,7 +19,7 @@ export interface View {
  report:Report
  selected:Project;projects:Project[];apps:App[];allowed_scopes:string[]
  history:{revision:number;reason:string;created:number}[];published:string
- users:{id:string;name:string;email:string;active:number;verified:number;created:number}[]
+ users:{id:string;name:string;email:string;active:number;verified:number;created:number}[];searched?:string
  keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number}[]
  usage:Usage[];audit:{action:string;created:number}[];logs:View['audit'];keys_active:number
  providers:{service:string;enabled:number;settings:Record<string,string>;updated:number}[]
