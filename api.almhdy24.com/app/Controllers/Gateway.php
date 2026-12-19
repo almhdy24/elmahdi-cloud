@@ -213,6 +213,9 @@ final class Gateway extends BaseController
                     $mailer=static fn($email,$purpose,$code)=>$mail->send($app,[
                         'request_id'=>bin2hex(random_bytes(16)),'to'=>$email,'code'=>$code],$purpose);
                 }
+                if ($part==='delete-account') {
+                    return Identity::delete($db,$this->projects->storeFor($p,$app,'data'),$token,$in);
+                }
                 return Identity::handle($db,$part,$in,$token,$mailer);
             }
             Fault::check($kind==='server' || in_array('auth',$p['services'],true),'auth_required',403);

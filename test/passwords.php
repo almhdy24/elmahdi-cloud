@@ -38,5 +38,24 @@ $db->query('UPDATE used_refresh SET used=used-120');
 rejects('refresh_reuse',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));
 verify($db->one('SELECT count(*) n FROM tokens')['n']===0);
 rejects('unauthorized',fn()=>Identity::subject($db,$second['access']));
+// Account deletion removes the account, its sessions, documents and files, and nobody else's.
+Store::init($dir.'/data.sqlite','project');
+$data=new Store($dir.'/data.sqlite');
+$a=Identity::handle($db,'login',$in,'');
+$other=Identity::handle($db,'register',['email'=>'other@example.com','password'=>'another-long-pass','device'=>'t'],'');
+$data->query("INSERT INTO collections VALUES('notes','{}')");
+foreach ([[$a['id'],'1'],[$a['id'],'2'],[$other['id'],'3']] as [$who,$n]) {
+    $data->query("INSERT INTO documents VALUES(?,?,?,?,1,0)",['d'.$n,'notes',$who,'{}']);
+    $data->query("INSERT INTO files VALUES(?,?,?,?,?,?,0,x'00',0)",['f'.$n,$who,'n','','text/plain',1]);
+}
+rejects('credentials',fn()=>Identity::delete($db,$data,$a['access'],['password'=>'wrong-password-123']));
+verify($db->one('SELECT count(*) n FROM users WHERE id=?',[$a['id']])['n']===1);
+Identity::delete($db,$data,$a['access'],['password'=>'a-long-enough-pass']);
+verify($db->one('SELECT count(*) n FROM users WHERE id=?',[$a['id']])['n']===0);
+verify($db->one('SELECT count(*) n FROM tokens WHERE subject=?',[$a['id']])['n']===0);
+verify($data->one('SELECT count(*) n FROM documents WHERE subject=?',[$a['id']])['n']===0);
+verify($data->one('SELECT count(*) n FROM files WHERE subject=?',[$a['id']])['n']===0);
+verify($data->one('SELECT count(*) n FROM documents')['n']===1 && $data->one('SELECT count(*) n FROM files')['n']===1);
+rejects('unauthorized',fn()=>Identity::delete($db,$data,$a['access'],['password'=>'a-long-enough-pass']));
 array_map('unlink',glob($dir.'/*'));rmdir($dir);
-echo "PASS password hashing, rehash on login, decoy for unknown accounts, refresh reuse detection\n";
+echo "PASS password hashing, rehash on login, decoy for unknown accounts, refresh reuse detection, account deletion\n";

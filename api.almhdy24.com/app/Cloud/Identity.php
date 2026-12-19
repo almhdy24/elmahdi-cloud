@@ -128,6 +128,28 @@ final class Identity
         return [];
     }
 
+    /**
+     * Permanent self-service deletion. The password is re-checked, then the person's documents and local files go
+     * first, and the account last, so an interrupted request can simply be repeated.
+     * Objects kept in R2 are not touched here.
+     */
+    public static function delete(Store $auth,Store $data,string $token,array $in): array
+    {
+        $id=self::subject($auth,$token);
+        $user=$auth->one('SELECT password FROM users WHERE id=?',[$id]);
+        Fault::check($user && password_verify(self::password($in),$user['password']),'credentials',401);
+        $data->atomic(function () use ($data,$id) {
+            $data->query('DELETE FROM documents WHERE subject=?',[$id]);
+            $data->query('DELETE FROM files WHERE subject=?',[$id]);
+        });
+        $auth->atomic(function () use ($auth,$id) {
+            $auth->query('DELETE FROM tokens WHERE subject=?',[$id]);
+            $auth->query('DELETE FROM challenges WHERE subject=?',[$id]);
+            $auth->query('DELETE FROM users WHERE id=?',[$id]);
+        });
+        return [];
+    }
+
     public static function manage(Store $db,array $in): void
     {
         $db->atomic(function () use ($db,$in) {
