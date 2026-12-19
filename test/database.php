@@ -100,6 +100,19 @@ $record=$restored->documents('notes',$get)['documents'][0];
 verify($record['revision']===3 && $record['data']->code==='one');
 rejects('stale',fn()=>$restored->documents('notes',$edit));
 rejects('duplicate',fn()=>$restored->documents('notes',$create));
+// Backups: the last three are kept, an older one is dropped only by a fourth, restore accepts any kept digest.
+$digests=[];
+for ($i=0;$i<4;$i++) {
+    $projects->database(new Store($store->path),'alice')->documents('notes',['data'=>(object)['code'=>'round'.$i,'done'=>false]]+$create);
+    $made=$change('backup');
+    $digests[]=$made['digest'];
+    verify($made['kept']===min($i+2,3) && $made['dropped']===($i>=2));
+}
+$listed=array_column($projects->handle('view',$pr+['section'=>'recovery'])['backups'],'digest');
+verify($listed===[$digests[3],$digests[2],$digests[1]]);
+rejects('wrong_digest',fn()=>$change('restore',['digest'=>$digests[0]]));
+$change('restore',['digest'=>$digests[1]]);
+verify(is_file(preg_replace('/\.sqlite$/','',$store->path).'.prerestore.backup'));
 echo "PASS account-only sharing, tenant boundaries, schema history, type checks, per-user uniqueness, indexed filters, pagination, race, restore\n";
 } finally {
     foreach (glob($root.'*') as $f) unlink($f);

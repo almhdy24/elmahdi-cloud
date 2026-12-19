@@ -157,6 +157,7 @@ final class DiskMeasurement
                     continue;
                 }
                 $stem=pathinfo($name,PATHINFO_FILENAME);
+                if (str_ends_with($name,'.backup')) $stem=preg_replace('/\.(?:[23]|prerestore)$/D','',$stem);
                 [$pid,$slug]=$this->paths[$stem]??[null,null];
                 if ($name==='control.sqlite') $this->control($bytes);
                 elseif (str_ends_with($name,'.backup')) $this->charge('backups',$bytes,$pid,$slug);

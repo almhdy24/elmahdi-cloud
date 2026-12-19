@@ -28,7 +28,7 @@ export interface View {
  notices:{id:number;title:string;body:string;app:string;active:number;expires:number}[]
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
  licenses:License[];more:boolean;events:{label:string;action:string;created:number}[]
- collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string};bytes:number;used:number
+ collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string};backups?:{created:number;bytes:number;digest:string}[];bytes:number;used:number
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string
 }

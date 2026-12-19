@@ -103,8 +103,9 @@ final class Projects
         } elseif ($section === 'recovery') {
             $out['keys_active']=$this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'];
             $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? OR pid IS NULL ORDER BY id DESC LIMIT 40',[$id]);
-            $path = $dataPath.'.backup';
-            $out['backup'] = is_file($path) ? ['created'=>filemtime($path),'bytes'=>filesize($path),'digest'=>hash_file('sha256',$path)] : null;
+            $out['backups'] = array_map(static fn($file)=>['created'=>filemtime($file),'bytes'=>filesize($file),'digest'=>hash_file('sha256',$file)],
+                $this->backups($dataPath));
+            $out['backup'] = $out['backups'][0] ?? null;
         } elseif (in_array($section,['database','auth','storage'],true)) {
             $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
             $out['bytes'] = filesize($store->path);
@@ -121,6 +122,12 @@ final class Projects
             }
         }
         return $out;
+    }
+
+    /** Kept backups, newest first. Names: id.backup, id.2.backup, id.3.backup. */
+    private function backups(string $path): array
+    {
+        return array_values(array_filter([$path.'.backup',$path.'.2.backup',$path.'.3.backup'],'is_file'));
     }
 
     private function details(array $in): array
@@ -266,12 +273,21 @@ final class Projects
                     if ($a==='backup') {
                         $this->storeFor($p,$target,'data')->snapshot($temp);
                         $hash = hash_file('sha256',$temp);
+                        // Keep the last three. The oldest is dropped only when a fourth is made, and the reply says so.
+                        $dropped = is_file($path.'.3.backup');
+                        foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
+                            if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
+                        }
                         Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
-                        return ['digest'=>$hash];
+                        return ['digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped];
                     }
                     Fault::check(!$p['enabled'],'pause_first',409);
-                    Fault::check(is_file($path.'.backup') && hash_equals(hash_file('sha256',$path.'.backup'),(string)($in['digest'] ?? '')),'wrong_digest');
-                    (new Store($path.'.backup'))->snapshot($temp);
+                    $source = null;
+                    foreach ($this->backups($path) as $file) {
+                        if (hash_equals(hash_file('sha256',$file),(string)($in['digest'] ?? ''))) {$source=$file;break;}
+                    }
+                    Fault::check($source!==null,'wrong_digest');
+                    (new Store($source))->snapshot($temp);
                     $restored = new Store($temp);
                     Fault::check($restored->one('SELECT sum(bytes) n FROM files')['n'] <= $p['quota']*1048576,'below_usage');
                     // Restoring application data must not reset passwords or lift suspensions.
