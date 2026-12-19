@@ -13,17 +13,20 @@ final class Gateway extends BaseController
 
     public function health()
     {
+        header_remove('X-Powered-By');
         return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'2','status'=>'online']);
     }
 
     public function missing()
     {
+        header_remove('X-Powered-By');
         return $this->response->setStatusCode(404)->setJSON(['ok'=>false,'code'=>'not_found','message_key'=>'not_found']);
     }
 
     private function run(callable $work, bool $exclusive = false)
     {
         umask(0077);
+        header_remove('X-Powered-By');
         $this->response->setHeader('Cache-Control','no-store')->setHeader('X-Content-Type-Options','nosniff')
             ->setHeader('Vary','Origin')->setHeader('Referrer-Policy','no-referrer');
         try {
