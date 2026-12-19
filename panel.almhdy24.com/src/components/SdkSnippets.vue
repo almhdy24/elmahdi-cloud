@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {ctx,data,scopesFor} from '../api'
-import CodeBlock from './CodeBlock.vue'
+import CodeSnippet from './ui/CodeSnippet.vue'
 import Badge from './ui/Badge.vue'
 const app=ref(data.value.apps[0]?.slug||'')
 const selected=computed(()=>data.value.apps.find(a=>a.slug===app.value))
@@ -60,6 +60,6 @@ const missing=(need:string[])=>need.filter(s=>!scopesFor(app.value).includes(s))
  <template v-if="app"><div v-for="i in items" :key="i.title" class="snippet"><h3>{{i.title}}</h3>
   <p class="hint">الصلاحيات المطلوبة في المفتاح: <bdi dir="ltr">{{i.need.join(' · ')}}</bdi>
    <Badge v-if="missing(i.need).length" tone="warn">ناقصة في التطبيق: {{missing(i.need).join('، ')}}</Badge><Badge v-else tone="ok">متاحة للتطبيق</Badge></p>
-  <CodeBlock :code="i.code" :label="i.title"/></div></template>
+  <CodeSnippet :code="i.code" lang="dart" :label="i.title"/></div></template>
 </section>
 </template>

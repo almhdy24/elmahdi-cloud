@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
+import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
 import {ref} from 'vue'
@@ -33,7 +34,7 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 <Grid :rows="data.apps" :headers="['التطبيق','معرّف التطبيق','المنصة','الهوية','الحسابات','البيانات','التخزين الافتراضي','الحالة']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'مشترك':'خاص',a.share_data?'مشتركة':'خاصة',a.default_storage==='local'?'محلي':a.default_storage==='r2'?'R2':'متوقف',a.enabled?'نشط':'متوقف']" empty="سجّل أول تطبيق للحصول على إعدادات الاتصال." ><template #default="{row}">
 <button @click="info=row">ربط</button><button @click="edit(row)">إدارة</button></template><template #empty><button class="primary" @click="edit()">تسجيل أول تطبيق</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
-<p>التخزين الافتراضي · {{info.default_storage==='local'?'محلي':info.default_storage==='r2'?'Cloudflare R2':'متوقف'}} · <code>/app-storage</code></p><p>العنوان الأساسي</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/apps/{{info.slug}}</pre>
+<p>التخزين الافتراضي · {{info.default_storage==='local'?'محلي':info.default_storage==='r2'?'Cloudflare R2':'متوقف'}} · <code>/app-storage</code></p><p>العنوان الأساسي</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>
 <p v-if="info.origin">أصل الويب · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
 <RouterLink :to="link('keys')">إدارة المفاتيح</RouterLink></Dialog>

@@ -2,12 +2,14 @@
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
 import Skeleton from './components/ui/Skeleton.vue'
 import Icon from './components/ui/Icon.vue'
+import CommandPalette from './components/CommandPalette.vue'
+import SegmentedControl from './components/ui/SegmentedControl.vue'
 import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
@@ -46,6 +48,10 @@ watch([()=>route.fullPath,loading],async()=>{
  document.querySelector<HTMLElement>('#page h1')?.focus()
 })
 watch(session,()=>{creating.value='';sheet.value=''})
+watch(density,v=>{document.documentElement.dataset.density=v},{immediate:typeof document!=='undefined'})
+onMounted(()=>document.addEventListener('keydown',paletteKey))
+onBeforeUnmount(()=>document.removeEventListener('keydown',paletteKey))
+function paletteKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&session.value){e.preventDefault();paletteOpen.value=true}}
 async function signOut(){await run(async()=>{await request('logout');clear()})}
 function create(){sheet.value='';form.value=fresh();manualId.value=false;environment.value='test';creating.value='project'}
 const projectIds=computed(()=>view.value?[...new Set(data.value.projects.map(x=>x.project))]:[])
@@ -100,8 +106,9 @@ function skip(){document.getElementById('page')?.focus()}
     <option value="">المشروع · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
    </select>
    <div class="session-tools">
+    <button class="icon-btn" aria-label="بحث شامل (Ctrl+K)" title="بحث شامل" @click="paletteOpen=true"><Icon name="search"/></button>
     <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="تحديث البيانات" :title="updated?'آخر تحديث '+updated:'تحديث'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
-    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="قائمة المالك"><Icon name="user"/></summary><div><small v-if="local">وضع محلي</small><button :disabled="busy" @click="signOut">تسجيل الخروج</button></div></details>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="قائمة المالك"><Icon name="user"/></summary><div><small v-if="local">وضع محلي</small><SegmentedControl label="كثافة العرض" :model-value="density" :options="[{value:'comfortable',label:'مريح'},{value:'compact',label:'مضغوط'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">تسجيل الخروج</button></div></details>
    </div>
   </header>
   <section class="workspace" :data-section="ctx.section">
@@ -159,5 +166,6 @@ function skip(){document.getElementById('page')?.focus()}
  <Relogin v-if="sessionLost"/>
 </div>
 <div v-else-if="error" class="warning">{{error}}</div>
+<CommandPalette v-if="paletteOpen&&session"/>
 <Toast/>
 </template>

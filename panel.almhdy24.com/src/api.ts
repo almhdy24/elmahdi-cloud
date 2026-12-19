@@ -70,6 +70,10 @@ export function friendly(e:unknown):string{
 }
 export const fault=ref<{detail:string}|null>(null)
 export function reportFault(e:unknown){fault.value={detail:e instanceof Error?(e.stack||e.message).slice(0,800):String(e).slice(0,800)}}
+export const paletteOpen=ref(false)
+export type Density='comfortable'|'compact'
+export const density=ref<Density>((()=>{try{return localStorage.getItem('cloud.density')==='compact'?'compact':'comfortable'}catch{return'comfortable'}})())
+export function setDensity(v:Density){density.value=v;try{localStorage.setItem('cloud.density',v)}catch{/* optional */}}
 export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
 export function bindRouter(instance:Router){router=instance}

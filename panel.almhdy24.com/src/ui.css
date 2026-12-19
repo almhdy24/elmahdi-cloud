@@ -181,3 +181,20 @@ html[dir=rtl] .flip,:root .flip{transform:scaleX(-1)}
  .scroll td[data-label=""]{margin-block-start:4px;padding-block-start:4px}
  .copy-mini{display:none}
 }
+
+/* Palette, snippets, density */
+dialog.palette{padding:0;inline-size:min(560px,94vw);max-block-size:70dvh;margin-block-start:10vh;overflow:hidden}
+dialog.palette input{inline-size:100%;border:0;border-radius:0;border-block-end:1px solid var(--line);padding:14px 16px;font-size:17px}
+dialog.palette ul{list-style:none;margin:0;padding:6px;overflow:auto;max-block-size:50dvh}
+dialog.palette li{display:flex;justify-content:space-between;gap:10px;align-items:center;min-block-size:44px;padding-inline:12px;border-radius:var(--radius-control);cursor:pointer}
+dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--accent-ink)}dialog.palette li small{color:inherit;opacity:.8}dialog.palette .none{color:var(--muted);cursor:default}
+.palette-close{display:none}
+@media(max-width:820px){dialog.palette{inline-size:100%;max-inline-size:100%;block-size:100dvh;max-block-size:100dvh;margin:0;border-radius:0}dialog.palette ul{max-block-size:none}.palette-close{display:block;inline-size:calc(100% - 24px);margin:12px}}
+.snippet-box{margin:8px 0;border:1px solid var(--line);border-radius:var(--radius-control);overflow:hidden;background:var(--surface-2)}
+.snippet-box figcaption{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 12px;background:var(--bg);border-block-end:1px solid var(--line);font-size:13px;color:var(--muted)}
+.snippet-box .lang{font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.04em}.snippet-box figcaption button{margin-inline-start:auto;min-block-size:36px;padding-inline:12px}
+.snippet-box pre{margin:0;border:0;border-radius:0;background:transparent;overflow:auto;white-space:pre;font-size:13px}.snippet-box small{padding:0 12px 6px}
+:root[data-density=compact]{--space-3:8px;--space-4:12px}
+[data-density=compact] .scroll td,[data-density=compact] .scroll th{padding-block:4px}[data-density=compact] .rows li,[data-density=compact] .res-list a{min-block-size:36px}
+[data-density=compact] .tile,[data-density=compact] .ui-card{padding:10px}
+.owner-menu .ui-seg{inline-size:100%}.owner-menu .ui-seg button{flex:1;padding-inline:8px}
