@@ -114,20 +114,33 @@ Spec: `docs/API-HARDENING.md`. Gap table: `docs/GAP-ANALYSIS.md`. Reference: `do
 | Dart SDK accounts and documents clients | done |
 | Owner `health` action feeding Overview attention | done |
 | Gap analysis and API.md | done |
-| Release zips rebuilt, checksums verified, API version 2, SDK 2.1.0 | done (second check found and fixed the SDK zip missing the new file) |
+| R2 objects removed with account deletion, failures queued (`remote_cleanup`) and retried | done |
+| Persistent rate limits (IP, person, app), real `Retry-After`; `test/budget.php` | done |
+| Idempotency keys (documents, local files, license redeem), SDK key per mutation and retries | done |
+| Per-service body limits and upload cap; owner action table; TS types vs live responses | done |
+| User search over all accounts; forced update and maintenance status; change feed; crash reports | done |
+| SDK 2.2.0: `CloudApp` (config, notices, events, crash), `changes()`, retries; every `lib/*.dart` is zipped | done |
+| Python tests and `race.php` run against a temporary `php -S` on 8789 (stopped by pid) | all pass |
+| Release zips rebuilt, SHA256 OK, panel zip equals `dist/`, API zip clean | done |
 
-Tests passing: `test/database.php`, `disk.php`, `passwords.php`, `owner.php`, `analytics.php`, `providers.php`, `sdk/dart/test/auth.dart`; `vue-tsc` and `vite build` pass. Not re-run this session (need a running server): `test/*.py`, `race.php`.
+Tests passing: all of `test/*.php` (database, disk, passwords, owner, analytics, providers, idempotency, budget, flags, crashes), `test/api.py`, `platform.py`, `storage.py`, `licenses.py`, `race.php`, `sdk/dart/test/auth.dart` and `app.dart`; `vue-tsc` and `vite build` pass. Each new test was checked to fail with its change reverted.
+
+Decisions logged: `register` is not idempotency-keyed (unique email; a stored reply would hold tokens); owner actions are protected by the project `version`; the temporary test environment had old `test-*` projects removed from `private/test/cloud/control.sqlite` to get under the 12 project cap (fixture only; a copy was kept in the session scratchpad); push was skipped (a sender needs a Firebase service account and OAuth signing that cannot be tested offline).
 
 Remaining, in priority order (all in `docs/GAP-ANALYSIS.md`):
-1. Idempotency keys on create routes (documents, files, license redeem) with `409 idempotency_mismatch`.
-2. Runtime route table with per-route body size; types-versus-JSON comparison for `api.ts`; deep reads of Licensing, Objects and Email (only Ai, Data, Identity and the gateway were read this session).
-3. Per-account login throttling; per-user AI caps; user search over all users in the console.
-4. Change feed with tombstones; export of a user's data; raise or chunk the 1 MiB file limit.
-5. FCM push, crash reports, payments hook, web SDK, quickstart snippets in the Keys page, config/events/notices clients in the SDK.
-6. Request log with request id; lazy maintenance; backup encryption; provider health.
-7. Owner password re-entry for `backup` is not required (low risk, noted).
+1. FCM push: token registry plus sender behind the provider abstraction.
+2. Per-account login throttling (needs an HTTP test that does not collide with the per-IP limit); per-user AI caps.
+3. Export of a user's data; raise or chunk the 1 MiB file limit; payments hook (issue a license for an order id, idempotent).
+4. Web SDK and quickstart snippets in the Keys page; deep read of `TransactionalMail`.
+5. Request log with request id; lazy maintenance; backup encryption; provider health.
+6. Owner password re-entry for `backup` is not required (low risk, noted).
 
 ### Manual checks for the owner (added)
+
+- [ ] Delete a test account that has R2 objects; confirm the objects disappear, or that `remote_cleanup` keeps them until R2 works again.
+- [ ] In an app, send the same create twice with one `Idempotency-Key`: one document, second reply has `Idempotent-Replay: true`.
+- [ ] Analytics shows crashes sent with `crash.write`; Accounts search finds an old user beyond the newest 100.
+- [ ] Config values `min_version` and `maintenance` give the expected `status` in the app.
 
 - [ ] On the host: `curl -I https://api.almhdy24.com/.user.ini` gives 403; headers show `X-Robots-Tag` and `Strict-Transport-Security`; `php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'`.
 - [ ] Overview shows the health row only when something is wrong (for example display_errors on).

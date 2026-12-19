@@ -99,3 +99,8 @@ await auth.deleteAccount(password);              // removes the account, its doc
 ```
 
 `CloudError.retryable` is true for 429 and 5xx. A refresh token works once; if the server rejects it the session is cleared and the app must sign in again. Test: `dart run test/auth.dart`.
+
+
+## App client, retries and sync (2.2.0)
+
+`CloudApp` (`elmahdi_cloud_app.dart`) reads config with an ETag cache and the `status` of forced update and maintenance, notices, events, and `reportCrash`. `CloudAuth` retries outages and limits with backoff and jitter (`maxAttempts`, `retryBase`); every document create, edit and delete carries one `Idempotency-Key` for all of its retries. `CloudDocuments.changes(cursor:)` returns the offline sync feed; when `reset` is true, clear the local copy and start from 0.

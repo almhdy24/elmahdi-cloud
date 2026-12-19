@@ -105,3 +105,10 @@ Runtime route table, TypeScript-versus-PHP type comparison, API header check wit
 - F11 (found by second check): the Dart SDK zip omitted the new accounts file. Fixed in `tools/package.py`.
 - Reads this pass: Gateway app routes, `Data::files`, `Ai`, `Meter`, `Identity`, `SqliteDatabase::documents`, `Budget`. Findings kept open (P2/P1, in GAP-ANALYSIS): 1 MiB file limit, equality-only queries, no idempotency keys, AI caps per app only, login throttling per IP only.
 - Still not read: `Licensing`, `Objects`, `TransactionalMail`, `ResendWebhook` bodies. Runtime route table is in `docs/API.md` (scopes, limits) without per-route body caps beyond the global 96 KiB JSON and 1 MiB file.
+
+
+## Pass 3: retries, limits and capabilities (api-hardening)
+
+No new P0 or P1 found in the deep reads of Licensing (redeem is atomic, pins and seats checked, codes hashed), Objects (every query filters by project, app and subject; `server` keys stay inside their app), Ai (size, route and budget caps, secret never logged) and ResendWebhook (HMAC with timestamp window, replay table). Fixed or added: refresh-reuse test now fails only on the logic; R2 objects removed with the account and queued on failure (never dropped); per-person and per-app ceilings and real `Retry-After`; idempotency keys (an upload key is bound to the file content, found while testing); per-service body limits; TS types made nullable where the API returns null. Verification: every new test was run with its change reverted and failed on its own assertion; the Python suites and `race.php` ran against a temporary server that was stopped by pid; release zips checked a second way (zip listing and hash of panel files against `dist/`).
+
+Open P2: S2, S3 (unchanged); login throttling per account is still per IP only.
