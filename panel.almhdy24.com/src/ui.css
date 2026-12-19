@@ -41,3 +41,7 @@ dialog.ui-sheet{padding:var(--space-4)}.ui-sheet-head{display:flex;align-items:c
 a.ui-btn{text-decoration:none}
 .codeblock{display:grid;gap:var(--space-2);justify-items:start}.codeblock pre{inline-size:100%;overflow:auto;white-space:pre}.snippet h3{margin:var(--space-4) 0 4px;font-size:16px}
 .steps{display:grid;gap:var(--space-3);padding-inline-start:1.4em;margin:0}.steps li{display:grid;gap:2px}.first-run{margin-block:var(--space-3)}
+/* Safety nets found while reading the CSS at 360px. */
+html{-webkit-text-size-adjust:100%}#shell{overflow-x:clip}main{min-inline-size:0}
+.workspace img,.workspace svg{max-inline-size:100%}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}

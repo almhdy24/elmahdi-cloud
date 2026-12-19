@@ -97,6 +97,13 @@ export async function run(work:()=>Promise<unknown>){
  try{return await work()}catch(e){error.value=e instanceof SyntaxError?'راجع صيغة JSON':(e as Error).message;throw e}
  finally{busy.value=false}
 }
+const done:Record<string,string>={
+ draft:'حُفظت المسودة. لن يراها المستخدمون حتى تنشرها.',publish:'نُشرت الإعدادات وصارت متاحة للتطبيقات.',rollback:'استُعيد الإصدار ونُشر.',
+ settings:'حُفظت إعدادات البيئة.',application:'حُفظ التطبيق.',revoke:'سُحب المفتاح وتوقف فوراً.',backup:'أُنشئت النسخة الاحتياطية.',
+ restore:'استُعيدت البيانات. شغّل البيئة عندما تتأكد.',user:'تم تحديث الحساب.',file:'حُذف الملف نهائياً.',document:'تم تحديث المستند.',
+ collection:'حُفظت بنية المجموعة.',notify:'نُشرت الرسالة.',withdraw:'سُحبت الرسالة.',license:'تم تنفيذ عملية الترخيص.','license-policy':'حُفظت شروط الترخيص.',
+ connector:'حُفظ المزوّد.','email-settings':'حُفظت إعدادات البريد.','ai-route':'حُفظ مسار AI.','disk-settings':'حُفظت ميزانية المساحة.'
+}
 export async function change(action:string,body:object={}){
  await run(async()=>{
   const r=await request(action,{...ctx,version:p.value.version,...body})
@@ -116,7 +123,7 @@ export async function change(action:string,body:object={}){
    secret.value=String(r.secret)
   }
   await refresh()
-  if(!secret.value)inform(action==='draft'?'حُفظت المسودة بانتظار النشر':'تم الحفظ')
+  if(!secret.value)inform(Object.hasOwn(done,action)?done[action]:'تم الحفظ')
  })
 }
 export async function choose(project:string,env:string,target=''){
