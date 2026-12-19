@@ -27,7 +27,7 @@ const names:Record<string,string>={account:'حساب',device:'جهاز',combined
 const states:Record<string,string>={active:'نشط',pending:'بانتظار التفعيل',expired:'منتهي',revoked:'ملغى'}
 const verbs:Record<string,string>={issue:'أصدر الترخيص',invite:'أصدر الرمز',extend:'مدّد',release:'حرّر الجهاز',cancel:'أبطل الرمز',revoke:'ألغِ الترخيص نهائياً',policy:'احفظ الشروط'}
 const actions:Record<string,string>={issue:'إصدار ترخيص',policy:'شروط الوصول',invite:'إصدار رمز بديل',cancel:'إبطال الرمز',release:'تحرير جهاز',extend:'تمديد الترخيص',revoke:'إلغاء الترخيص نهائياً'}
-const pending=computed(()=>!!current.value&&current.value.code_until*1000>Date.now())
+const pending=computed(()=>!!current.value&&(current.value.code_until||0)*1000>Date.now())
 const canInvite=computed(()=>{const l=current.value;return l&&!l.revoked&&l.status!=='expired'&&(l.mode==='account'?!l.subject:l.devices.length<l.seats)})
 function search(offset=0){ctx.search=q.value;ctx.offset=offset;return refresh()}
 async function save(password:string){
@@ -53,7 +53,7 @@ async function save(password:string){
 <template v-if="current.subject"><p>الحساب</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>
 <Grid v-if="current.seats" :rows="current.devices" :headers="['الجهاز','التفعيل']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
 <button @click="seat=row.id;op='release'">تحرير</button></Grid>
-<p v-if="pending">رمز صالح حتى {{date(current.code_until)}}</p>
+<p v-if="pending">رمز صالح حتى {{date(current.code_until||0)}}</p>
 <div v-if="!current.revoked" class="tools"><button v-if="canInvite" @click="op='invite'">{{pending?'استبدال الرمز':'إصدار رمز'}}</button>
 <button v-if="pending" @click="op='cancel'">إبطال الرمز</button><button v-if="current.expires" @click="op='extend'">تمديد</button>
 <button class="danger" @click="op='revoke'">إلغاء الترخيص</button></div>
