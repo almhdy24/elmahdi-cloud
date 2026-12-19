@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Idempotency,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -47,7 +47,7 @@ final class Gateway extends BaseController
                     'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
                 $e = new Fault('unavailable',503);
             }
-            if ($e->getCode()===429) $this->response->setHeader('Retry-After','60');
+            if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
             if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
@@ -62,12 +62,22 @@ final class Gateway extends BaseController
         if ($admin || $sent!=='') {
             Fault::check($origin!=='' && $sent===$origin,'origin',403);
             $this->response->setHeader('Access-Control-Allow-Origin',$origin)
-                ->setHeader('Access-Control-Allow-Headers','Content-Type, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match')
+                ->setHeader('Access-Control-Allow-Headers','Content-Type, Idempotency-Key, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match')
                 ->setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS')
-                ->setHeader('Access-Control-Expose-Headers','ETag')->setHeader('Access-Control-Max-Age','600');
+                ->setHeader('Access-Control-Expose-Headers','ETag, Retry-After, Idempotent-Replay')->setHeader('Access-Control-Max-Age','600');
             if ($admin) $this->response->setHeader('Access-Control-Allow-Credentials','true');
         }
         return $this->request->getMethod()==='OPTIONS';
+    }
+
+    /** Mutations accept an Idempotency-Key header. Without one the work simply runs. */
+    private function once(string $scope,string $route,array $in,callable $work): mixed
+    {
+        $key=$this->request->getHeaderLine('Idempotency-Key');
+        if ($key==='') return $work();
+        [$result,$replay]=Idempotency::run($this->projects->db,$scope,$key,$route,$in,$work);
+        if ($replay) $this->response->setHeader('Idempotent-Replay','true');
+        return $result;
     }
 
     private function limit(string $group,int $n): void
@@ -159,6 +169,7 @@ final class Gateway extends BaseController
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
             $meter->reserve('requests',$app['daily']);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
             if ($service==='events') return $meter->events($in);
             if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
                 'SELECT id,title,body,created,expires FROM notices WHERE pid=? AND app=? AND active=1 AND expires>? AND id>? ORDER BY id LIMIT 30',
@@ -192,7 +203,7 @@ final class Gateway extends BaseController
                 $licenses=new Licensing($this->projects->db,$p,$this->auth['sign']);
                 if ($part==='redeem') {
                     $this->limit('license-redeem',12);
-                    return $licenses->redeem($in,$subject,$key,$fp);
+                    return $this->once($p['id'].'/'.$slug.'/'.($subject ?? 'k'.$key),'redeem',$in,fn()=>$licenses->redeem($in,$subject,$key,$fp));
                 }
                 Fault::check($part==='check','unknown_action',404);
                 return $licenses->access($subject,$key,$fp);
@@ -222,6 +233,8 @@ final class Gateway extends BaseController
             }
             Fault::check($kind==='server' || in_array('auth',$p['services'],true),'auth_required',403);
             $subject = $kind==='server' ? 'server' : Identity::subject($db,$token);
+            // Per-person and per-app ceilings, kept in files so they survive restarts and are shared by all workers.
+            Budget::check($this->projects->root,'user',$p['id'].'/'.$slug.'/'.$subject,$subject==='server'?1200:240);
             if ($service==='ai') {
                 if ($kind==='public') {
                     Fault::check(in_array('licenses',$p['services'],true),'license_required',403);
@@ -245,7 +258,9 @@ final class Gateway extends BaseController
             if ($app['share_auth']!==$app['share_data']) $db=$this->projects->storeFor($p,$app,'data');
             if ($service==='database') {
                 $principal=$kind==='server'?'server:'.$slug:$subject;
-                return $this->projects->database($db,$principal)->documents($part,$in);
+                $documents=fn()=>$this->projects->database($db,$principal)->documents($part,$in);
+                return in_array($in['op'] ?? '',['create','edit','delete'],true)
+                    ? $this->once($p['id'].'/'.$slug.'/'.$principal,'documents/'.$part,$in,$documents) : $documents();
             }
             if (($in['op'] ?? '')==='download') {
                 $id=Fault::text($in['id'] ?? '',32);
@@ -255,7 +270,9 @@ final class Gateway extends BaseController
             if ($protected) {
                 Fault::check(($in['op'] ?? '')!=='link' && !in_array($in['public'] ?? false,[true,'1',1],true),'private_download_required',403);
             }
-            $out = Data::files($db,$subject,$in,$p['quota'],$app);
+            $out = in_array($in['op'] ?? '',['upload','update','delete'],true)
+                ? $this->once($p['id'].'/'.$slug.'/'.$subject,'files',$in,fn()=>Data::files($db,$subject,$in,$p['quota'],$app))
+                : Data::files($db,$subject,$in,$p['quota'],$app);
             if ($unified) $out['backend']=$backend;
             if (($in['op'] ?? '')==='link') {
                 $expires = time()+300;

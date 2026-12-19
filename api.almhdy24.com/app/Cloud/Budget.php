@@ -24,7 +24,8 @@ final class Budget
                 if ($row[0]<=$now) unset($rows[$key]);
             }
             $rows[$id] ??= [$now+60,0];
-            Fault::check(count($rows)<=256 && ++$rows[$id][1]<=$limit,'too_many',429);
+            if (count($rows)>256) throw new Fault('too_many',429,['retry_after'=>60]);
+            if (++$rows[$id][1]>$limit) throw new Fault('too_many',429,['retry_after'=>max(1,$rows[$id][0]-$now)]);
             $content=json_encode($rows,JSON_THROW_ON_ERROR);
             rewind($file);
             Fault::check(fwrite($file,$content)===strlen($content)
