@@ -1,0 +1,327 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+/**
+ * Builds the Plesk release packages. One repeatable script; any problem fails the build.
+ *
+ *   php tools/make-plesk-release
+ *
+ * Output (release/plesk/, gitignored): api.almhdy24.com-plesk.zip, panel.almhdy24.com-plesk.zip,
+ * SHA256SUMS, PRIVATE-credentials.txt (mode 600). Every run generates NEW secrets and a NEW owner
+ * password; deploy the API zip that was built together with the credentials file next to it.
+ */
+
+const API_HOST='api.almhdy24.com';
+const PANEL_HOST='panel.almhdy24.com';
+const PANEL_ORIGIN='https://panel.almhdy24.com';
+const API_URL='https://api.almhdy24.com/';
+const PLESK_ROOT='/home/almhdy24.com/api.almhdy24.com';   // where the API zip is extracted (outside any docroot)
+
+$root=dirname(__DIR__);
+$apiSrc=$root.'/'.API_HOST;
+$panelSrc=$root.'/'.PANEL_HOST;
+$out=$root.'/release/plesk';
+$stage=$out.'/.stage';
+
+function fail(string $m): never { fwrite(STDERR,"\nBUILD FAILED: $m\n"); exit(1); }
+function step(string $m): void { echo "==> $m\n"; }
+function sh(string $cmd,?string $cwd=null): string {
+    $p=proc_open($cmd,[1=>['pipe','w'],2=>['pipe','w']],$pipes,$cwd);
+    if(!is_resource($p)) fail("cannot run: $cmd");
+    $o=stream_get_contents($pipes[1]);$e=stream_get_contents($pipes[2]);
+    fclose($pipes[1]);fclose($pipes[2]);
+    if(proc_close($p)!==0) fail("command failed: $cmd\n".trim($o."\n".$e));
+    return $o;
+}
+function rrm(string $p): void {
+    if(!file_exists($p)&&!is_link($p)) return;
+    if(is_dir($p)&&!is_link($p)){ foreach(array_diff(scandir($p),['.','..']) as $f) rrm("$p/$f"); rmdir($p); } else unlink($p);
+}
+function mk(string $d): void { if(!is_dir($d)&&!mkdir($d,0755,true)) fail("mkdir $d"); }
+/** Copies a tree. $skip receives the relative path and returns true to leave it out. */
+function copyTree(string $from,string $to,callable $skip): int {
+    $n=0; mk($to);
+    $it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($from,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::SELF_FIRST);
+    foreach($it as $f){
+        $rel=substr($f->getPathname(),strlen($from)+1);
+        if($skip($rel,$f->isDir())) continue;
+        if($f->isLink()) fail("symlink in source: $rel");
+        if($f->isDir()) mk("$to/$rel"); else { mk(dirname("$to/$rel")); copy($f->getPathname(),"$to/$rel"); $n++; }
+    }
+    return $n;
+}
+function put(string $path,string $body,int $mode): void { mk(dirname($path)); file_put_contents($path,$body); chmod($path,$mode); }
+function files(string $dir): array {
+    $r=[]; $it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::SELF_FIRST);
+    foreach($it as $f) $r[]=substr($f->getPathname(),strlen($dir)+1);
+    sort($r,SORT_STRING); return $r;
+}
+function b64u(string $bin): string { return rtrim(strtr(base64_encode($bin),'+/','-_'),'='); }
+
+// ---------------------------------------------------------------- 0. preconditions
+step('Checking tools');
+if(PHP_VERSION_ID<80200) fail('PHP 8.2 or newer is required');
+foreach(['zip','unzip','zipinfo','node','python3','git'] as $t) if(trim((string)shell_exec('command -v '.escapeshellarg($t)))==='') fail("missing tool: $t");
+foreach(['pdo_sqlite','sqlite3','openssl','mbstring','fileinfo','curl'] as $e) if(!extension_loaded($e)) fail("PHP extension missing for the build: $e");
+foreach([$apiSrc.'/vendor/autoload.php',$apiSrc.'/vendor/codeigniter4/framework/system/Boot.php',$panelSrc.'/node_modules/vite/bin/vite.js'] as $f) if(!is_file($f)) fail("missing $f (install dependencies first)");
+$commit=trim(sh('git rev-parse --short HEAD',$root));
+$stamp=(int)trim(sh('git log -1 --format=%ct',$root));
+if($stamp<1) fail('cannot read the commit time');
+$dirty=trim(sh('git status --porcelain -- api.almhdy24.com/app api.almhdy24.com/public panel.almhdy24.com/src panel.almhdy24.com/static',$root));
+if($dirty!=='') fail("uncommitted changes in shipped sources:\n$dirty");
+
+rrm($stage); mk($stage); mk($out);
+foreach(glob($out.'/*') as $old) if(is_file($old)) unlink($old);
+
+// ---------------------------------------------------------------- 1. panel
+step('Building the panel from clean');
+rrm($panelSrc.'/dist');
+sh('node node_modules/vue-tsc/bin/vue-tsc.js --noEmit',$panelSrc);
+sh('node node_modules/vite/bin/vite.js build',$panelSrc);
+$dist=$panelSrc.'/dist';
+foreach(['index.html','.htaccess','robots.txt','404.html','404.css'] as $f) if(!is_file("$dist/$f")) fail("dist/$f missing");
+if(!is_dir("$dist/assets")) fail('dist/assets missing');
+$n=copyTree($dist,$stage.'/panel',fn($r)=>false);
+foreach(files($stage.'/panel') as $r){
+    if(preg_match('/\.(map|ts|vue|php)$/',$r)) fail("unexpected file in panel: $r");
+}
+echo "    panel files: $n\n";
+
+// ---------------------------------------------------------------- 2. API tree
+step('Staging the API tree');
+$api=$stage.'/api'; mk($api);
+$n=copyTree($apiSrc.'/app',$api.'/app',fn($r,$d)=>!$d&&(str_ends_with($r,'.md')||str_ends_with($r,'.gitkeep')||str_contains($r,'/tests/')));
+echo "    app files: $n\n";
+$n=copyTree($apiSrc.'/vendor/codeigniter4/framework/system',$api.'/system',fn($r,$d)=>!$d&&(str_ends_with($r,'.md')||str_ends_with($r,'.gitkeep'))||str_contains($r,'/tests/')||str_starts_with($r,'tests/'));
+echo "    system files: $n\n";
+// Paths: the framework lives in system/ next to app/ in the Plesk layout.
+$paths=file_get_contents($api.'/app/Config/Paths.php');
+$paths2=str_replace("__DIR__ . '/../../vendor/codeigniter4/framework/system'","__DIR__ . '/../../system'",$paths);
+if($paths===$paths2) fail('Paths.php systemDirectory line not found');
+file_put_contents($api.'/app/Config/Paths.php',$paths2);
+
+// Runtime vendor packages only (production packages from installed.json, minus the framework, which became system/).
+$installed=json_decode(file_get_contents($apiSrc.'/vendor/composer/installed.json'),true);
+$dev=$installed['dev-package-names']??[];
+mk($api.'/vendor/composer');
+$kept=[];
+foreach($installed['packages'] as $pkg){
+    $name=$pkg['name'];
+    if(in_array($name,$dev,true)||$name==='codeigniter4/framework') continue;
+    $kept[]=$name;
+    copyTree($apiSrc.'/vendor/'.$name,$api.'/vendor/'.$name,fn($r,$d)=>!$d&&(preg_match('/(^|\/)(tests?|docs?|\.github)(\/|$)/i',$r)||preg_match('/\.(md|dist|xml|yml|yaml)$|^(composer\.lock|phpunit.*|CHANGELOG.*|README.*)$/i',$r)));
+}
+echo '    vendor packages: '.implode(', ',$kept)."\n";
+foreach(['autoload.php'] as $f) copy($apiSrc.'/vendor/'.$f,$api.'/vendor/'.$f);
+foreach(['ClassLoader.php','autoload_classmap.php','autoload_namespaces.php','autoload_psr4.php','autoload_real.php','autoload_static.php','platform_check.php','LICENSE'] as $f){
+    if(is_file($apiSrc.'/vendor/composer/'.$f)) copy($apiSrc.'/vendor/composer/'.$f,$api.'/vendor/composer/'.$f);
+}
+if(is_file($apiSrc.'/vendor/composer/autoload_files.php')) copy($apiSrc.'/vendor/composer/autoload_files.php',$api.'/vendor/composer/autoload_files.php');
+// Re-point the framework namespace from vendor/codeigniter4/framework/system to system/.
+$fw=0;
+foreach(['autoload_classmap.php','autoload_psr4.php','autoload_static.php'] as $f){
+    $p=$api.'/vendor/composer/'.$f; $s=file_get_contents($p);
+    $s=str_replace(["\$vendorDir . '/codeigniter4/framework/system","__DIR__ . '/..' . '/codeigniter4/framework/system"],["\$baseDir . '/system","__DIR__ . '/../..' . '/system"],$s,$c);
+    $fw+=$c; file_put_contents($p,$s);
+}
+if($fw<100) fail("composer maps were not re-pointed ($fw replacements)");
+foreach(['autoload_classmap.php','autoload_psr4.php','autoload_static.php'] as $f) if(str_contains(file_get_contents($api.'/vendor/composer/'.$f),'codeigniter4/framework')) fail("$f still mentions the framework package");
+echo "    composer maps re-pointed: $fw\n";
+
+// public/
+mk($api.'/public');
+copy($apiSrc.'/public/index.php',$api.'/public/index.php');
+copy($apiSrc.'/public/.htaccess',$api.'/public/.htaccess');
+put($api.'/public/robots.txt',"User-agent: *\nDisallow: /\n",0644);
+put($api.'/public/.user.ini',"; Production PHP settings for Elmahdi Cloud. Denied from the web by .htaccess.\n; If the site is not at ".PLESK_ROOT.", change the error_log path.\ndisplay_errors=0\ndisplay_startup_errors=0\nlog_errors=1\nhtml_errors=0\nerror_log=".PLESK_ROOT."/writable/logs/php_errors.log\n",0644);
+if(!str_contains(file_get_contents($api.'/public/index.php'),"'/../app/Config/Paths.php'")&&!str_contains(file_get_contents($api.'/public/index.php'),"../app/Config/Paths.php")) fail('public/index.php does not load app/Config/Paths.php');
+// Root fallback for hosts where the document root cannot be changed.
+put($api.'/.htaccess',<<<'HT'
+# Fallback ONLY for hosts where the document root cannot be moved to public/.
+# Recommended layout: document root = <this folder>/public. Then this file is never reached.
+Options -Indexes
+ServerSignature Off
+
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	# Never serve the application, the framework, vendor code, data or dotfiles.
+	RewriteRule ^(app|system|vendor|writable)(/|$) - [F,L,NC]
+	RewriteRule (^|/)\. - [F,L]
+	RewriteRule \.(sqlite|sqlite-wal|sqlite-shm|backup|log|sql|bak|env)$ - [F,L,NC]
+	# Everything else is served from public/.
+	RewriteRule ^public(/|$) - [L]
+	RewriteRule ^$ public/ [L]
+	RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+	<IfModule authz_core_module>
+		Require all denied
+	</IfModule>
+</IfModule>
+HT,0644);
+
+// ---------------------------------------------------------------- 3. credentials, .env, writable
+step('Generating credentials and secrets');
+require $apiSrc.'/vendor/autoload.php';
+$alphabet='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+$password=''; for($i=0;$i<28;$i++) $password.=$alphabet[random_int(0,strlen($alphabet)-1)];
+$g2fa=new PragmaRX\Google2FA\Google2FA();
+$totp=$g2fa->generateSecretKey(32);
+$sign=bin2hex(random_bytes(32));
+$ownerFile="<?php\nreturn ".var_export(['hash'=>App\Cloud\Passwords::hash($password),'secret'=>$totp,'sign'=>$sign],true).";\n";
+$uri='otpauth://totp/Elmahdi%20Cloud:owner?secret='.$totp.'&issuer=Elmahdi%20Cloud&algorithm=SHA1&digits=6&period=30';
+
+$envKey='hex2bin:'.bin2hex(random_bytes(32));
+$env=<<<ENV
+#--------------------------------------------------------------------
+# Elmahdi Cloud API: production environment. Generated by tools/make-plesk-release ($commit).
+# Permissions: 600. Never commit, never upload anywhere else, never reuse these values.
+#--------------------------------------------------------------------
+
+#--------------------------------------------------------------------
+# Environment
+#--------------------------------------------------------------------
+CI_ENVIRONMENT = production
+
+#--------------------------------------------------------------------
+# App
+#--------------------------------------------------------------------
+app.baseURL = '%API_URL%'
+app.forceGlobalSecureRequests = true
+app.appTimezone = 'UTC'
+# Plesk runs Apache behind nginx and Apache rewrites REMOTE_ADDR to the real client (mod_remoteip),
+# so forwarded headers are NOT trusted here: rate limits use REMOTE_ADDR and cannot be spoofed.
+app.CSPEnabled = false
+
+#--------------------------------------------------------------------
+# Cookies (CodeIgniter's own; the console session cookie __Host-ec is set by the owner code:
+# Secure, HttpOnly, SameSite=Strict, valid because panel and API share the registrable domain)
+#--------------------------------------------------------------------
+cookie.secure = true
+cookie.httponly = true
+cookie.samesite = 'Strict'
+cookie.path = '/'
+
+#--------------------------------------------------------------------
+# Encryption
+#--------------------------------------------------------------------
+encryption.key = $envKey
+
+#--------------------------------------------------------------------
+# Logging: errors and above go to writable/logs. Responses never contain stack traces.
+#--------------------------------------------------------------------
+logger.threshold = 4
+
+#--------------------------------------------------------------------
+# Fixed by the code (not configurable here):
+#   CORS origin          = %PANEL_ORIGIN% (Gateway::owner)
+#   data directory       = writable/cloud (owner.php, control.sqlite, one sqlite per environment)
+#   owner credentials    = writable/cloud/owner.php (password hash, TOTP secret, signing key)
+#   limits and quotas    = see docs/DEPLOY-PLESK.md "Defaults for one owner"
+#--------------------------------------------------------------------
+ENV;
+$env=str_replace(['%API_URL%','%PANEL_ORIGIN%'],[API_URL,PANEL_ORIGIN],$env);
+if(preg_match('/CHANGE_ME|REPLACE_ME|TODO|xxxxxx/i',$env)) fail('placeholder left in .env');
+foreach(explode("\n",$env) as $line){
+    $line=trim($line);
+    if($line===''||$line[0]==='#') continue;
+    if(!preg_match('/^[A-Za-z0-9_.]+\s*=\s*(.*)$/',$line,$m)) fail("malformed .env line: $line");
+    $v=trim($m[1]);
+    if($v==='') fail("empty .env value: $line");
+}
+put($api.'/.env',$env."\n",0600);
+
+// writable skeleton (no logs, no backups, no cache); cloud/ holds the credential file and an EMPTY initialised control database.
+foreach(['cache','logs','session','uploads','debugbar','cloud'] as $d){
+    mk($api.'/writable/'.$d); put($api.'/writable/'.$d.'/index.html',"<!DOCTYPE html>\n<html><head><title>403 Forbidden</title></head><body><p>Directory access is forbidden.</p></body></html>\n",0640);
+}
+put($api.'/writable/index.html',"<!DOCTYPE html>\n<html><head><title>403 Forbidden</title></head><body><p>Directory access is forbidden.</p></body></html>\n",0640);
+copy($apiSrc.'/writable/.htaccess',$api.'/writable/.htaccess');
+put($api.'/writable/cloud/owner.php',$ownerFile,0640);
+$db=App\Cloud\Store::init($api.'/writable/cloud/control.sqlite','control');
+(new App\Cloud\Platform($db,$sign))->install();
+$db=null; gc_collect_cycles();
+foreach(glob($api.'/writable/cloud/control.sqlite-*') as $x) fail("sqlite side file left behind: $x");
+$ctl=new PDO('sqlite:'.$api.'/writable/cloud/control.sqlite');
+$projects=(int)$ctl->query('SELECT COUNT(*) FROM projects')->fetchColumn();
+$ctl=null;
+if($projects!==0) fail("control database must start with zero projects, found $projects");
+
+// ---------------------------------------------------------------- 4. permissions
+step('Setting permissions');
+foreach([$stage.'/panel',$api] as $base){
+    $isApi=$base===$api;
+    foreach(files($base) as $rel){
+        $p="$base/$rel";
+        $inWritable=$isApi&&(str_starts_with($rel,'writable/')||$rel==='writable');
+        if(is_dir($p)) chmod($p,$inWritable?0750:0755);
+        else {
+            $mode=$inWritable?0640:0644;
+            if($isApi&&$rel==='.env') $mode=0600;
+            chmod($p,$mode);
+        }
+        touch($p,$stamp);
+    }
+    chmod($base,$isApi?0755:0755); touch($base,$stamp);
+}
+chmod($api.'/writable',0750);
+$chk=files($api); // no executable bits anywhere
+foreach($chk as $rel) if(is_file("$api/$rel")&&(fileperms("$api/$rel")&0111)) fail("executable bit: $rel");
+
+// ---------------------------------------------------------------- 5. lint
+step('php -l on every PHP file of the staged API tree');
+$php=0;
+foreach(files($api) as $rel){
+    if(!str_ends_with($rel,'.php')) continue;
+    $o=[];$rc=0; exec('php -l '.escapeshellarg("$api/$rel").' 2>&1',$o,$rc);
+    if($rc!==0) fail("php -l failed for $rel: ".implode(' ',$o));
+    $php++;
+}
+echo "    linted: $php files\n";
+
+// ---------------------------------------------------------------- 6. zips (modes are stored: no zip -X)
+step('Creating the zips');
+function makeZip(string $dir,string $zip): void {
+    $list=[]; foreach(files($dir) as $rel) $list[]=is_dir("$dir/$rel")?$rel.'/':$rel;
+    $tmp=$zip.'.list'; file_put_contents($tmp,implode("\n",$list)."\n");
+    $p=proc_open('zip -q -@ '.escapeshellarg($zip).' < '.escapeshellarg($tmp),[1=>['pipe','w'],2=>['pipe','w']],$pipes,$dir);
+    $o=stream_get_contents($pipes[1]).stream_get_contents($pipes[2]); $rc=proc_close($p);
+    unlink($tmp);
+    if($rc!==0) fail("zip failed: $o");
+    chmod($zip,0644);
+}
+$apiZip=$out.'/'.API_HOST.'-plesk.zip'; $panelZip=$out.'/'.PANEL_HOST.'-plesk.zip';
+makeZip($api,$apiZip); makeZip($stage.'/panel',$panelZip);
+sh('unzip -tq '.escapeshellarg($apiZip)); sh('unzip -tq '.escapeshellarg($panelZip));
+
+// ---------------------------------------------------------------- 7. credentials and checksums
+step('Writing credentials and checksums');
+$cred="Elmahdi Cloud: PRIVATE owner credentials (built $commit, ".gmdate('Y-m-d H:i:s')." UTC)\n"
+ ."Keep this file offline. Never upload it. It belongs to the API zip built in the same run.\n\n"
+ ."Console:        ".PANEL_ORIGIN."/\n"
+ ."Owner password: $password\n"
+ ."TOTP secret:    $totp  (SHA1, 6 digits, 30 s)\n"
+ ."otpauth URI:    $uri\n";
+file_put_contents($out.'/PRIVATE-credentials.txt',$cred); chmod($out.'/PRIVATE-credentials.txt',0600);
+$sums='';
+foreach([API_HOST.'-plesk.zip',PANEL_HOST.'-plesk.zip'] as $z) $sums.=hash_file('sha256',$out.'/'.$z)."  $z\n";
+file_put_contents($out.'/SHA256SUMS',$sums); chmod($out.'/SHA256SUMS',0644);
+// Handed to the verifier through a private file, never through argv.
+file_put_contents($stage.'/.build.json',json_encode(['password'=>$password,'totp'=>$totp,'commit'=>$commit,'stamp'=>$stamp]));
+chmod($stage.'/.build.json',0600);
+
+// ---------------------------------------------------------------- 8. independent verification
+step('Running tools/verify-plesk-release');
+$rc=0; passthru('python3 '.escapeshellarg($root.'/tools/verify-plesk-release'),$rc);
+if($rc!==0) fail('verification failed');
+
+// ---------------------------------------------------------------- 9. summary
+rrm($stage);
+echo "\nNon-secret settings written to .env:\n";
+foreach(explode("\n",$env) as $line){
+    $t=trim($line); if($t===''||$t[0]==='#'||str_starts_with($t,'encryption.key')) continue; echo "  $t\n";
+}
+echo "  encryption.key = (random, 256 bit, hidden)\n";
+echo "\nPRIVATE (shown once; also in release/plesk/PRIVATE-credentials.txt, mode 600):\n  Owner password: $password\n  TOTP secret:    $totp\n  otpauth URI:    $uri\n";
+echo "\nSHA256SUMS:\n$sums";
+echo "\nDone. Files in release/plesk/\n";

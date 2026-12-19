@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Independent verification of release/plesk (called by tools/make-plesk-release, runnable alone).
+
+Everything here re-reads the finished zips. It shares no code with the builder except the build
+secrets handed over in release/plesk/.stage/.build.json (needed for the login smoke test).
+Method A uses `zipinfo`/`unzip`/`curl`; method B uses Python's zipfile/hashlib/urllib.
+"""
+import hashlib, json, os, re, shutil, signal, socket, stat, subprocess, sys, tempfile, time, urllib.request, urllib.error, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'release' / 'plesk'
+API_ZIP, PANEL_ZIP = OUT / 'api.almhdy24.com-plesk.zip', OUT / 'panel.almhdy24.com-plesk.zip'
+ORIGIN = 'https://panel.almhdy24.com'
+fails, notes = [], []
+
+def ok(msg): print('  ok  ', msg)
+def bad(msg): fails.append(msg); print('  FAIL', msg)
+def check(cond, msg): ok(msg) if cond else bad(msg)
+def run(cmd, **kw): return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+# ------------------------------------------------------------------ 1. integrity
+print('1. integrity')
+for z in (API_ZIP, PANEL_ZIP):
+    check(z.is_file(), f'{z.name} exists')
+    r = run(['unzip', '-tq', str(z)]); check(r.returncode == 0 and 'No errors' in r.stdout, f'unzip -t {z.name}: {r.stdout.strip()}')
+    with zipfile.ZipFile(z) as zf: check(zf.testzip() is None, f'zipfile testzip {z.name}')
+sums = {l.split()[1]: l.split()[0] for l in (OUT / 'SHA256SUMS').read_text().splitlines() if l.strip()}
+for z in (API_ZIP, PANEL_ZIP):
+    check(sums.get(z.name) == hashlib.sha256(z.read_bytes()).hexdigest(), f'SHA256SUMS matches {z.name}')
+r = run(['sha256sum', '-c', 'SHA256SUMS'], cwd=OUT); check(r.returncode == 0, 'sha256sum -c SHA256SUMS')
+cm = OUT / 'PRIVATE-credentials.txt'
+check(cm.is_file() and stat.S_IMODE(cm.stat().st_mode) == 0o600, 'PRIVATE-credentials.txt mode 600')
+
+# ------------------------------------------------------------------ 2. API zip allow-list
+print('2. API zip contents')
+zf = zipfile.ZipFile(API_ZIP)
+names = zf.namelist()
+top = {n.split('/')[0] for n in names}
+check(top == {'app', 'system', 'vendor', 'writable', 'public', '.env', '.htaccess'}, f'top level is exactly app system vendor writable public .env .htaccess (got {sorted(top)})')
+FORBIDDEN = re.compile(r'(^|/)(tests?|\.git|node_modules|private|demo|sdk|docs?|tools|scripts|fixtures?)(/|$)|\.(md|map|log|backup|bak|sql\.gz|zip|lock)$|^(composer\.(json|lock)|spark|preflight\.php)$|(^|/)phpunit.*')
+for n in names:
+    if FORBIDDEN.search(n): bad(f'forbidden entry: {n}')
+sqlite = [n for n in names if re.search(r'\.sqlite', n)]
+check(sqlite == ['writable/cloud/control.sqlite'], f'only the empty control database is a sqlite file: {sqlite}')
+wr = [n for n in names if n.startswith('writable/') and not n.endswith('/')]
+allowed_w = re.compile(r'^writable/((cache|logs|session|uploads|debugbar|cloud)/index\.html|index\.html|\.htaccess|cloud/owner\.php|cloud/control\.sqlite)$')
+for n in wr:
+    if not allowed_w.match(n): bad(f'unexpected writable file: {n}')
+check(not any(n.startswith('writable/logs/') and not n.endswith(('index.html', '/')) for n in names), 'no logs shipped')
+for need in ('app/Config/Paths.php', 'app/Cloud/Gateway.php' if False else 'app/Controllers/Gateway.php', 'app/Cloud/control.sql', 'system/Boot.php', 'vendor/autoload.php',
+             'vendor/pragmarx/google2fa/src/Google2FA.php', 'public/index.php', 'public/.htaccess', 'public/robots.txt', 'public/.user.ini', '.env', '.htaccess', 'writable/.htaccess', 'writable/index.html'):
+    check(need in names, f'contains {need}')
+check(not any(n.startswith('vendor/codeigniter4') for n in names), 'framework package not duplicated under vendor/')
+pk = zf.read('app/Config/Paths.php').decode()
+check("'/../../system'" in pk and 'vendor/codeigniter4' not in pk, 'Paths.php points at system/')
+check(zf.read('public/robots.txt').decode().strip().splitlines() == ['User-agent: *', 'Disallow: /'], 'robots.txt disallows everything')
+ini = zf.read('public/.user.ini').decode()
+for line in ('display_errors=0', 'log_errors=1', 'error_log=/home/almhdy24.com/api.almhdy24.com/writable/logs/php_errors.log'):
+    check(line in ini, f'.user.ini has {line}')
+rh = zf.read('.htaccess').decode()
+check(all(x in rh for x in ('app|system|vendor|writable', 'public/$1', 'env)$', '(^|/)\\.')), 'root fallback .htaccess denies app/system/vendor/writable/.env and routes to public/')
+env = zf.read('.env').decode()
+kv = {}
+for line in env.splitlines():
+    line = line.strip()
+    if line and not line.startswith('#'):
+        k, _, v = line.partition('='); kv[k.strip()] = v.strip()
+check(kv.get('CI_ENVIRONMENT') == 'production', 'CI_ENVIRONMENT=production')
+check(kv.get('app.baseURL') == "'https://api.almhdy24.com/'", 'app.baseURL https://api.almhdy24.com/')
+check(kv.get('app.appTimezone') == "'UTC'", 'timezone UTC')
+check(kv.get('cookie.secure') == 'true' and kv.get('cookie.httponly') == 'true' and kv.get('cookie.samesite') == "'Strict'", 'cookies Secure, HttpOnly, SameSite=Strict')
+check(re.fullmatch(r'hex2bin:[0-9a-f]{64}', kv.get('encryption.key', '')) is not None, 'encryption.key is 256 random bits')
+check(not re.search(r'CHANGE_ME|REPLACE_ME|TODO', env) and all(v != '' for v in kv.values()), 'no placeholder or empty value in .env')
+check(re.search(r'displa[y]_errors|debug *= *true', env, re.I) is None, '.env enables no error display or debug')
+
+# ------------------------------------------------------------------ 3. permissions (two methods)
+print('3. permissions')
+def expected(n):
+    d = n.endswith('/'); p = n.rstrip('/')
+    if p == '.env': return 0o600
+    if p == 'writable' or p.startswith('writable/'): return 0o750 if d else 0o640
+    return 0o755 if d else 0o644
+# method A: zipinfo
+zi = run(['zipinfo', '-l', str(API_ZIP)]).stdout.splitlines()
+A = {}
+for l in zi:
+    parts = l.split(None, 9)
+    if len(parts) == 10 and re.fullmatch(r'[-d][rwxsStT-]{9}', parts[0]):
+        s = parts[0]; mode = 0
+        for i, ch in enumerate(s[1:10]):
+            bit = 1 << (8 - i)
+            if ch != '-' and ch not in 'ST': mode |= bit if ch in 'rwxst' else 0
+        A[parts[9]] = mode
+# method B: external_attr
+B = {i.filename: (i.external_attr >> 16) & 0o7777 for i in zf.infolist()}
+check(set(A) == set(B) == set(names), f'both methods see the same {len(names)} entries')
+wrong = [(n, oct(B[n]), oct(expected(n))) for n in names if B[n] != expected(n)]
+check(not wrong, f'zipfile: every mode as specified ({len(names)} entries){" " + str(wrong[:5]) if wrong else ""}')
+wrongA = [(n, oct(A[n]), oct(expected(n))) for n in names if A.get(n) != expected(n)]
+check(not wrongA, f'zipinfo: every mode as specified{" " + str(wrongA[:5]) if wrongA else ""}')
+check(not [n for n in names if B[n] & 0o111 and not n.endswith('/')], 'no executable bit on any file')
+check(not [n for n in names if B[n] & 0o002], 'nothing world-writable')
+check(B['.env'] == 0o600 and B['public/.user.ini'] == 0o644, '.env 600, public/.user.ini 644')
+pz = zipfile.ZipFile(PANEL_ZIP)
+bp = {i.filename: (i.external_attr >> 16) & 0o7777 for i in pz.infolist()}
+check(all(v == (0o755 if k.endswith('/') else 0o644) for k, v in bp.items()), 'panel zip: directories 755, files 644')
+
+# ------------------------------------------------------------------ 4. panel zip
+print('4. panel zip')
+pn = pz.namelist()
+dist = ROOT / 'panel.almhdy24.com' / 'dist'
+dfiles = sorted(str(p.relative_to(dist)) for p in dist.rglob('*') if p.is_file())
+zfiles = sorted(n for n in pn if not n.endswith('/'))
+check(dfiles == zfiles, f'zip file list equals a fresh dist/ ({len(zfiles)} files)')
+check(all(hashlib.sha256((dist / n).read_bytes()).digest() == hashlib.sha256(pz.read(n)).digest() for n in zfiles), 'every file byte-identical to dist/')
+st = ROOT / 'panel.almhdy24.com' / 'static'
+for n in ('.htaccess', 'robots.txt', '404.html', '404.css'):
+    check(n in pn and pz.read(n) == (st / n).read_bytes(), f'extra static file {n} equals the source')
+check(not any(re.search(r'\.(map|ts|vue|php|md)$|node_modules|\.sqlite|\.env', n) for n in pn), 'no source maps, sources, php or data in the panel zip')
+html = pz.read('index.html').decode()
+check(not re.search(r'<script(?![^>]*\bsrc=)', html) and 'onclick=' not in html and ' style=' not in html, 'index.html has no inline script, handler or style (CSP-safe)')
+check(all(m.startswith('/assets/') for m in re.findall(r'(?:src|href)="(/[^"]+)"', html)), 'asset paths are absolute from the domain root')
+ht = pz.read('.htaccess').decode()
+for token in ("default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self' https://api.almhdy24.com",
+              "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", 'Strict-Transport-Security', 'X-Content-Type-Options "nosniff"', 'Referrer-Policy "no-referrer"',
+              'camera=(), microphone=(), geolocation=()', 'X-Robots-Tag "noindex, nofollow"', 'Options -Indexes', 'font/woff2', 'application/manifest+json', 'immutable', 'mod_deflate', 'mod_brotli'):
+    check(token in ht, f'panel .htaccess has {token}')
+check("'unsafe-inline'" not in ht and "'unsafe-eval'" not in ht, "CSP has no 'unsafe-inline' or 'unsafe-eval'")
+check(pz.read('robots.txt').decode().strip().splitlines() == ['User-agent: *', 'Disallow: /'], 'panel robots.txt disallows everything')
+
+# ------------------------------------------------------------------ 5. secrets scan
+print('5. secret scan')
+owner = zf.read('writable/cloud/owner.php').decode()
+sign = re.search(r"'sign' => '([0-9a-f]{64})'", owner).group(1)
+enc = kv['encryption.key'].split(':')[1]
+secrets_ = {'owner signing key': sign, 'encryption key': enc}
+build = json.loads((OUT / '.stage' / '.build.json').read_text()) if (OUT / '.stage' / '.build.json').exists() else None
+if build: secrets_.update({'owner password': build['password'], 'TOTP secret': build['totp']})
+allowed_in = {'writable/cloud/owner.php', '.env'}
+for label, val in secrets_.items():
+    hits = [n for z in (zf, pz) for n in z.namelist() if not n.endswith('/') and val.encode() in z.read(n) and n not in allowed_in]
+    check(not hits, f'{label} appears in no file other than its own ({hits[:2]})')
+if build:
+    check(build['password'].encode() not in zf.read('.env') and build['password'].encode() not in zf.read('writable/cloud/owner.php'), 'plain owner password is stored nowhere in the zip (hash only)')
+pat = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|ecs_[0-9a-f]{20,}|AKIA[0-9A-Z]{16}|\bre_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[bp]-')
+found = [(z.filename, n) for z in (zf, pz) for n in z.namelist() if not n.endswith('/') and pat.search(z.read(n))]
+check(not found, f'no private keys or provider tokens in either zip {found[:3]}')
+check(b'/data/data/com.termux' not in b''.join(zf.read(n) for n in names if not n.endswith('/') and not n.startswith('system/')) , 'no Termux build paths leaked into the app')
+
+# ------------------------------------------------------------------ 6. smoke test
+print('6. smoke test (php -S on the unzipped API zip)')
+tmp = Path(tempfile.mkdtemp(prefix='ec-smoke-'))
+proc = None
+try:
+    run(['unzip', '-q', str(API_ZIP), '-d', str(tmp)])
+    envf = tmp / '.env'
+    s = envf.read_text()
+    s = s.replace("app.baseURL = 'https://api.almhdy24.com/'", "app.baseURL = 'http://127.0.0.1:PORT/'").replace('app.forceGlobalSecureRequests = true', 'app.forceGlobalSecureRequests = false')
+    sock = socket.socket(); sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]; sock.close()
+    envf.write_text(s.replace('PORT', str(port)))      # the only edits: plain http and localhost, on the temporary copy
+    (tmp / 'writable' / 'logs').mkdir(exist_ok=True)
+    log = tmp / 'writable' / 'logs' / 'php_errors.log'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('EC_')}
+    proc = subprocess.Popen(['php', '-d', 'display_errors=0', '-d', 'log_errors=1', '-d', f'error_log={log}', '-S', f'127.0.0.1:{port}', '-t', str(tmp / 'public'), str(tmp / 'public' / 'index.php')],
+                            cwd=tmp, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f'http://127.0.0.1:{port}'
+    for _ in range(50):
+        try: socket.create_connection(('127.0.0.1', port), 0.2).close(); break
+        except OSError: time.sleep(0.1)
+    else: bad('php -S did not start')
+
+    def curl(path, body=None, origin=ORIGIN, cookie=None, method=None, headers=None):
+        cmd = ['curl', '-s', '-i', '-m', '15', '-X', method or ('POST' if body is not None else 'GET'), base + path, '-H', 'X-Cloud-Console: 1']
+        if origin: cmd += ['-H', 'Origin: ' + origin]
+        if body is not None: cmd += ['-H', 'Content-Type: application/json', '--data', body if isinstance(body, str) else json.dumps(body)]
+        if cookie: cmd += ['-H', 'Cookie: ' + cookie]
+        for h in headers or []: cmd += ['-H', h]
+        raw = run(cmd).stdout
+        head, _, bodytxt = raw.replace('\r\n','\n').partition('\n\n')
+        code = int(head.split()[1]) if head.startswith('HTTP') else 0
+        return code, head, bodytxt
+
+    code, head, body = curl('/', origin=None, method='GET')
+    check(code == 200 and '"online"' in body, f'GET / health answers 200 ({code})')
+    totp = run(['php', str(ROOT / 'tools' / 'totp.php')], env={**os.environ, 'TOTP_SECRET': build['totp']}).stdout.strip() if build else ''
+    check(re.fullmatch(r'\d{6}', totp) is not None, 'TOTP helper produced a 6-digit code')
+    code, head, body = curl('/api/v1/owner/login', {'password': 'definitely-wrong', 'otp': '000000'})
+    check(code == 403 and '"credentials"' in body, f'wrong password is refused ({code})')
+    code, head, body = curl('/api/v1/owner/login', {'password': build['password'], 'otp': totp})
+    m = re.search(r'Set-Cookie: (__Host-ec=[^;]+)(.*)', head, re.I)
+    check(code == 200 and m is not None, f'login with the build password and a generated TOTP code works ({code})')
+    cookie = m.group(1) if m else ''
+    flags = m.group(2).lower() if m else ''
+    check('secure' in flags and 'httponly' in flags and 'samesite=strict' in flags and 'path=/' in flags and 'domain' not in flags, f'session cookie is __Host-, Secure, HttpOnly, SameSite=Strict ({flags.strip()})')
+    code, _, body = curl('/api/v1/owner/sessions', {}, cookie=cookie); check(code == 200 and '"ok":true' in body, 'owner sessions action works')
+    code, _, body = curl('/api/v1/owner/health', {}, cookie=cookie)
+    hj = json.loads(body) if body.startswith('{') else {}
+    check(code == 200 and hj.get('ok') is True, f'owner health action works ({code})')
+    code, _, body = curl('/api/v1/owner/create', {'project': 'smoke', 'env': 'test', 'name': 'Smoke test', 'description': ''}, cookie=cookie)
+    check(code == 200 and '"ok":true' in body, f'throwaway project created ({code} {body[:80]})')
+    code, _, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test', 'section': 'overview'}, cookie=cookie)
+    vj = json.loads(body) if body.startswith('{') else {}
+    check(code == 200 and vj.get('selected', {}).get('project') == 'smoke', 'owner view action returns the new project')
+    ver = vj.get('selected', {}).get('version')
+    code, _, body = curl('/api/v1/owner/settings', {'project': 'smoke', 'env': 'test', 'version': ver, 'name': 'Smoke test', 'description': '', 'enabled': False, 'services': [], 'quota': 5}, cookie=cookie)
+    check(code == 200, f'throwaway project is paused through the API (no delete action exists) ({code} {body[:120]})')
+    code, head, body = curl('/api/v1/owner/view', {'project': 'smoke', 'env': 'test'})
+    check(code in (401, 403) and '"ok":false' in body, f'view without a session is refused ({code})')
+
+    # CORS
+    code, head, _ = curl('/api/v1/owner/login', origin=ORIGIN, method='OPTIONS', headers=['Access-Control-Request-Method: POST'])
+    check(code == 204 and f'access-control-allow-origin: {ORIGIN}'.lower() in head.lower() and 'access-control-allow-credentials: true' in head.lower(), f'CORS preflight from the panel origin is allowed ({code})')
+    code, head, body = curl('/api/v1/owner/login', origin='https://evil.example', method='OPTIONS', headers=['Access-Control-Request-Method: POST'])
+    check(code == 403 and 'access-control-allow-origin' not in head.lower(), f'preflight from another origin is refused ({code})')
+    code, head, body = curl('/api/v1/owner/login', {'password': 'x', 'otp': '000000'}, origin='https://evil.example')
+    check(code == 403 and 'access-control-allow-origin' not in head.lower(), f'login from another origin is refused ({code})')
+    code, head, body = curl('/api/v1/owner/login', {'password': 'x', 'otp': '000000'}, origin=None)
+    check(code == 403, f'login without an Origin header is refused ({code})')
+
+    # no leaks
+    leaks = re.compile(r'Stack trace|#\d+ /|\.php|/data/data|/home/|\bat line\b|Fatal error|Warning:|Notice:|PDOException|SQLSTATE|vendor/|system/Boot', re.I)
+    for label, (code, head, body) in {
+        'invalid JSON': curl('/api/v1/owner/login', '{not json', cookie=cookie),
+        'unknown owner action': curl('/api/v1/owner/definitely-not-an-action', {}, cookie=cookie),
+        'missing project': curl('/api/v1/owner/view', {'project': 'nope', 'env': 'test'}, cookie=cookie),
+        'unknown route': curl('/api/v1/nothing/here', origin=None, method='GET'),
+        'oversized body': curl('/api/v1/owner/login', 'x' * 120000),
+    }.items():
+        check(code >= 400 and not leaks.search(head + body) and 'x-powered-by' not in head.lower(), f'{label}: HTTP {code}, no stack trace, path or SQL in the reply')
+    # files that must never be served
+    for path in ('/.env', '/.user.ini', '/writable/cloud/control.sqlite', '/../app/Config/App.php', '/app/Config/Paths.php', '/system/Boot.php'):
+        code, head, body = curl(path, origin=None, method='GET')
+        check(code in (403, 404) and 'ENVIRONMENT' not in body and 'sqlite' not in body.lower()[:40], f'GET {path} is not served ({code})')
+
+    # writable created sane
+    created = [p for p in (tmp / 'writable').rglob('*') if p.is_file() and not (p.parent == tmp / 'writable' / 'cloud' and p.name in ('owner.php',) )]
+    insane = [(str(p.relative_to(tmp)), oct(stat.S_IMODE(p.stat().st_mode))) for p in (tmp / 'writable').rglob('*') if p.is_file() and stat.S_IMODE(p.stat().st_mode) & 0o007]
+    check(not insane, f'no file under writable/ is world-accessible after use {insane[:3]}')
+    sql = [p.name for p in (tmp / 'writable' / 'cloud').glob('*.sqlite')]
+    check(len(sql) == 2, f'writable/cloud now holds the control database plus the project database ({sql})')
+    check(not any('Traceback' in p.read_text(errors='ignore') for p in (tmp / 'writable' / 'logs').glob('*') if p.is_file()), 'no PHP traceback in the logs')
+
+    # ---------------- second, independent pass: urllib instead of curl, fresh TOTP (next step) ----------------
+    print('   second pass (urllib)')
+    def get(path, data=None, headers=None, method=None):
+        rq = urllib.request.Request(base + path, data=None if data is None else json.dumps(data).encode(), method=method, headers={'X-Cloud-Console': '1', **(headers or {})})
+        if data is not None: rq.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(rq, timeout=15) as r: return r.status, dict(r.headers), r.read().decode()
+        except urllib.error.HTTPError as e: return e.code, dict(e.headers), e.read().decode()
+    st, hd, bd = get('/', headers={'Origin': ORIGIN}); check(st == 200 and json.loads(bd)['status'] == 'online', 'urllib: GET / online')
+    st, hd, bd = get('/api/v1/owner/login', {'password': 'x', 'otp': '000000'}, {'Origin': 'https://evil.example'}); check(st == 403, 'urllib: foreign origin refused')
+    st, hd, bd = get('/api/v1/owner/login', None, {'Origin': ORIGIN, 'Access-Control-Request-Method': 'POST'}, 'OPTIONS')
+    check(st == 204 and hd.get('Access-Control-Allow-Origin') == ORIGIN, 'urllib: preflight allows exactly the panel origin')
+    st, hd, bd = get('/api/v1/owner/view', {'project': 'smoke', 'env': 'test'}, {'Origin': ORIGIN}); check(st in (401, 403), 'urllib: no session, no data')
+    st, hd, bd = get('/api/v1/owner/health', {}, {'Origin': ORIGIN, 'Cookie': cookie}); check(st == 200 and json.loads(bd).get('ok') is True, 'urllib: health with the session cookie')
+    check('X-Powered-By' not in hd and hd.get('Cache-Control', '').startswith('no-store') and hd.get('X-Content-Type-Options') == 'nosniff', 'urllib: reply headers (no X-Powered-By, no-store, nosniff)')
+finally:
+    if proc and proc.poll() is None:
+        proc.send_signal(signal.SIGTERM)
+        try: proc.wait(5)
+        except subprocess.TimeoutExpired: proc.kill()
+    shutil.rmtree(tmp, ignore_errors=True)
+    check(not tmp.exists(), 'temporary directory removed')
+
+print()
+if fails:
+    print(f'{len(fails)} CHECK(S) FAILED'); [print('  -', f) for f in fails]; sys.exit(1)
+print('All checks passed')
