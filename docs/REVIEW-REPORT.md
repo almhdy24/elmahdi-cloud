@@ -12,10 +12,10 @@ Baseline note: `ui-redesign` and `main` point at the same commit, so `main...HEA
 ## Findings
 | ID | Sev | Area | Where | What is wrong | Evidence | Fix | Status |
 |----|-----|------|-------|---------------|----------|-----|--------|
-| R1 | P2 | Messages | `panel/src/messages.ts` | Console-relevant codes have no Arabic text: `not_found`, `project_limit`, `backup_failed`, `restore_failed`, `checksum_mismatch`, `backup_exists`, `unknown_action`. The user sees the generic "تعذر تنفيذ الطلب" plus the raw code. | Python regex diff of PHP codes against `messages.ts`/`api.ts` keys; `api.ts:74-75` shows the fallback. | Add the Arabic strings. | open |
-| R2 | P2 | Panel headers | `panel/static/.htaccess` | No `noindex` (no `X-Robots-Tag`, no robots.txt). The API `robots.txt` is `Disallow:` (allow all). | `.htaccess` read; `static/` has no robots.txt. | Add `Header set X-Robots-Tag "noindex, nofollow"`. | open |
-| R3 | P2 | Hosting | repo | No `.user.ini` is shipped. The API forces `display_errors=0` only through `Config/Boot/production.php`, which loads when `CI_ENVIRONMENT` is unset or `production`. That default holds, but a host that sets `CI_ENVIRONMENT=development` would show traces. | `Boot.php:233-237` defaults to `production`; `production.php:15`. | Owner check on the host (below). | open |
-| R4 | P2 | Usage UI | `Usage.vue` `trend` | With an empty history, `Math.min()` is `Infinity` and the sparkline points become `NaN`. Partial scans are never written to history, so a first scan that is always partial gives no history. | Code read (`Usage.vue:19-23`). | Guard `values.length` before computing. | open |
+| R1 | P2 | Messages | `panel/src/messages.ts` | Console-relevant codes have no Arabic text: `not_found`, `project_limit`, `backup_failed`, `restore_failed`, `checksum_mismatch`, `backup_exists`, `unknown_action`. The user sees the generic "تعذر تنفيذ الطلب" plus the raw code. | Python regex diff of PHP codes against `messages.ts`/`api.ts` keys; `api.ts:74-75` shows the fallback. | Add the Arabic strings. | fixed 8d444ab |
+| R2 | P2 | Panel headers | `panel/static/.htaccess` | No `noindex` (no `X-Robots-Tag`, no robots.txt). The API `robots.txt` is `Disallow:` (allow all). | `.htaccess` read; `static/` has no robots.txt. | Add `X-Robots-Tag`, robots.txt. | fixed b18a926 (panel and API) |
+| R3 | P2 | Hosting | repo | No `.user.ini` is shipped. The API forces `display_errors=0` only through `Config/Boot/production.php`, which loads when `CI_ENVIRONMENT` is unset or `production`. That default holds, but a host that sets `CI_ENVIRONMENT=development` would show traces. | `Boot.php:233-237` defaults to `production`; `production.php:15`. | Shipped `public/.user.ini` (display_errors=0, log_errors=1) denied by `.htaccess`; in-code forcing kept. | fixed b18a926; host check still needed |
+| R4 | P2 | Usage UI | `Usage.vue` `trend` | With an empty history, `Math.min()` is `Infinity` and the sparkline points become `NaN`. Partial scans are never written to history, so a first scan that is always partial gives no history. | Code read (`Usage.vue:19-23`). | None needed: `Usage.vue:68` wraps the sparkline and `trend` in `v-if="history.length"`, so `trend` is not evaluated when empty. | withdrawn (false positive, found in pass 2) |
 | R5 | P2 | Tooling | `panel/package.json` | In this Termux shell `npm run check` fails with `vue-tsc: not found` (exit 127) although `node_modules/.bin/vue-tsc` exists. Running the same tools through `node` works. | `npm run check` exit 127; `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit` exit 0. | Environment quirk. Run through `node` here. | open |
 
 ## Verified OK (with two methods each)
@@ -63,3 +63,32 @@ Baseline note: `ui-redesign` and `main` point at the same commit, so `main...HEA
 None. No P0 or P1 findings.
 
 Final re-run: `vue-tsc --noEmit` exit 0; `vite build` "built in 5.74s", exit 0; `php test/disk.php` and `php test/database.php` printed PASS.
+
+
+## Pass 2: API (branch `api-hardening`, in progress)
+
+### Owner action table (from `Gateway::owner`, `Owner::handle`, `Projects::handle`; static read)
+All actions: POST only, `X-Cloud-Console: 1` required, IP limit 120/min. Any request carrying `password`, and `login`, also gets 10/min plus a persisted `Budget` of 30 on `owner-credentials`. Every action except `login` needs a live session (`session` 401). No action returns a secret except the one-time key and code values of `issue`, `rotate`, `application` and `license`.
+
+| Action | Session | Password re-entry | Audit row | Note |
+|---|---|---|---|---|
+| login | no | yes (plus TOTP) | no | Finding S1 |
+| sessions, view, disk | yes | no | no (read) | |
+| logout, logout-all, disconnect-session | yes | no | no | Finding S1 |
+| issue, rotate, restore, license, license-policy, application, ai-route, connector, email-settings | yes | yes | yes | |
+| revoke | yes | no | yes | Revoking is reversible by issuing a new key |
+| backup | yes | no | yes | Replaces the single backup file. Finding S2 |
+| create, draft, publish, rollback, notify, withdraw, settings, collection, document, file, user | yes | no | yes | Includes deletes. Finding S3 |
+| disk-settings | yes | no | yes (own row) | Own `version` check |
+
+- S1 (P2): login success and failure, logout and logout-all leave no audit row, so Activity cannot show failed logins. The spec asks for security events. Open.
+- S2 (P2): `backup` silently overwrites the only backup file. Open.
+- S3 (P2): destructive deletes of documents, files and users, and `settings` (which can disable an environment and wipe tokens), need only a session. The UI adds typed confirmation in prod. For one owner behind TOTP this is acceptable. Open.
+
+### Fixed in this pass
+- F1 (P1 per the hardening spec): restore replaced the live data file with no way back. It now first snapshots the live file to `<id>.prerestore.backup` (one slot) and the integrity-checks it. Commit 876355c. Evidence: `test/database.php` asserts the safety copy has the same document count and revision sum as live data before restore; the test fails when the change is reverted and passes with it.
+- F2: password hashing now goes through `Passwords` (Argon2id when this PHP has it, otherwise bcrypt cost 12), rehashes on login, and an unknown account runs a decoy `password_verify`, which removes a timing difference. Commit a5c3eb0. Evidence: `test/passwords.php` passes; its rehash assertion fails when `Identity.php` is reverted. This PHP build has no Argon2id, so the host's availability is unknown. The owner password hash in `owner.php` is not rehashed automatically; re-run `tools/init.php` or change it by hand to upgrade it.
+- F3: Arabic messages, noindex, robots.txt, HSTS, `.user.ini` (see findings R1 to R3).
+
+### Not done yet in pass 2
+Runtime route table, TypeScript-versus-PHP type comparison, API header check with `curl -I` (the local PHP server ignores `.htaccess`, so the new rules are unproven until the host), deep read of Licensing, Objects, Ai, Email and the Dart SDK, `composer audit` (owner command: `cd api.almhdy24.com && composer audit`; panel: `cd panel.almhdy24.com && npm audit --omit=dev`). See `docs/HANDOFF.md` for the ordered remainder.

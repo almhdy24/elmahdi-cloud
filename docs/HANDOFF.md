@@ -96,3 +96,26 @@ Read AGENTS.md, docs/HANDOFF.md, docs/UI-REDESIGN.md and docs/DISK-USAGE.md comp
 ```
 You are the verifier. Read CLAUDE.md, AGENTS.md, docs/HANDOFF.md and docs/REVIEW-CHECKLIST.md completely. Review the ui-redesign branch against main in this order: security, logic, structure and ordering, personal-use fit, hosting compatibility. Static review first (git diff, grep, php -l, npm run check, npm run build, targeted PHPUnit). Do not run Playwright, browsers, emulators or any heavy tool; put browser-only checks in the report as owner manual checks. Write docs/REVIEW-REPORT.md in the format from the checklist. Then fix P0 and P1 findings in separate small commits, each re-verified, without refactoring beyond the findings. Do not deploy. Do not ask for approval on minor things; decide, proceed and report. Double check the Double check: re-verify every claim you mark as verified with a second independent method before reporting done.
 ```
+
+
+## API hardening branch (`api-hardening`), status
+
+Spec: the "API hardening and completeness" text the owner pasted (it was not saved as `docs/API-HARDENING.md`). Decisions: did not run `npm ci` because it would remove `node_modules` while the owner's Vite dev server on 8787 is running; ran `vue-tsc` and `vite` through `node` instead (`npm run` cannot find `vue-tsc` in this shell).
+
+| Step | Status | Commit |
+|---|---|---|
+| Console P2s from pass 1 (messages, noindex, robots, `.user.ini`, HSTS) | done | 8d444ab, b18a926 |
+| Restore safety copy + test | done | 876355c |
+| Password hashing, rehash, decoy + test | done | a5c3eb0 |
+| Pass 2 owner action table | done (REVIEW-REPORT) | |
+
+Remaining, in priority order:
+1. Runtime route table, types-versus-JSON check, deep reads (Licensing, Objects, Ai, Email, SDK).
+2. Audit rows for login, logout and failed logins; show them in Activity (S1).
+3. Uniform error envelope with `message_key`; request id header and structured redacted request log.
+4. Idempotency keys, refresh-token rotation with reuse detection, password reset and account deletion checks.
+5. Lazy maintenance, health route, backup encryption option.
+6. `docs/GAP-ANALYSIS.md`, then P0 and P1 capabilities (change feed, push, crash reports, user admin search).
+7. Rebuild release zips and `SHA256SUMS`, bump the API version constant once, update README/API.md/VERIFICATION.md.
+
+Owner manual checks added: on the host, confirm `.user.ini` is denied (`curl -I https://api.../.user.ini` gives 403) and that `X-Robots-Tag` and `Strict-Transport-Security` headers appear; confirm `php -r 'var_dump(defined("PASSWORD_ARGON2ID"));'` on the host.
