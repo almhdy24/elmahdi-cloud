@@ -102,7 +102,7 @@ final class Projects
             $out['keys'] = $this->db->rows('SELECT k.id,k.kind,k.scopes,k.created,k.revoked,a.app FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? ORDER BY k.revoked IS NULL DESC,k.created DESC LIMIT 100',[$id]);
         } elseif ($section === 'recovery') {
             $out['keys_active']=$this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'];
-            $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? ORDER BY id DESC LIMIT 40',[$id]);
+            $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? OR pid IS NULL ORDER BY id DESC LIMIT 40',[$id]);
             $path = $dataPath.'.backup';
             $out['backup'] = is_file($path) ? ['created'=>filemtime($path),'bytes'=>filesize($path),'digest'=>hash_file('sha256',$path)] : null;
         } elseif (in_array($section,['database','auth','storage'],true)) {

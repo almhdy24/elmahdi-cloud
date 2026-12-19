@@ -100,18 +100,19 @@ You are the verifier. Read CLAUDE.md, AGENTS.md, docs/HANDOFF.md and docs/REVIEW
 
 ## API hardening branch (`api-hardening`), status
 
-Spec: the "API hardening and completeness" text the owner pasted (it was not saved as `docs/API-HARDENING.md`). Decisions: did not run `npm ci` because it would remove `node_modules` while the owner's Vite dev server on 8787 is running; ran `vue-tsc` and `vite` through `node` instead (`npm run` cannot find `vue-tsc` in this shell).
+Spec: `docs/API-HARDENING.md`. Decisions: did not run `npm ci` because it would remove `node_modules` while the owner's Vite dev server on 8787 is running; ran `vue-tsc` and `vite` through `node` instead (`npm run` cannot find `vue-tsc` in this shell).
 
 | Step | Status | Commit |
 |---|---|---|
 | Console P2s from pass 1 (messages, noindex, robots, `.user.ini`, HSTS) | done | 8d444ab, b18a926 |
 | Restore safety copy + test | done | 876355c |
 | Password hashing, rehash, decoy + test | done | a5c3eb0 |
-| Pass 2 owner action table | done (REVIEW-REPORT) | |
+| Pass 2 owner action table | done (REVIEW-REPORT) | 168be0e |
+| Owner security events in audit and Activity (S1) | done | see git log |
 
 Remaining, in priority order:
 1. Runtime route table, types-versus-JSON check, deep reads (Licensing, Objects, Ai, Email, SDK).
-2. Audit rows for login, logout and failed logins; show them in Activity (S1).
+2. (done) Owner audit rows for login, failed login and logout, shown in Activity.
 3. Uniform error envelope with `message_key`; request id header and structured redacted request log.
 4. Idempotency keys, refresh-token rotation with reuse detection, password reset and account deletion checks.
 5. Lazy maintenance, health route, backup encryption option.

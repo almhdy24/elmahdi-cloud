@@ -141,7 +141,9 @@ const actions:Record<string,string>={
  document:'تغيّر مستند',license:'نُفّذت عملية ترخيص','license-policy':'تغيّرت شروط الترخيص',
  backup:'أُنشئت نسخة احتياطية',restore:'استُعيدت بيانات نسخة احتياطية',connector:'تغيّرت إعدادات المزوّد',
  'email-settings':'حُفظت إعدادات البريد','ai-route':'حُفظ مسار AI',notify:'نُشرت رسالة',withdraw:'سُحبت رسالة',
- 'disk-settings':'تغيّرت ميزانية القرص'
+ 'disk-settings':'تغيّرت ميزانية القرص',
+ 'owner-login':'تسجيل دخول المالك','owner-login-failed':'محاولة دخول فاشلة',
+ 'owner-logout':'تسجيل خروج المالك','owner-logout-all':'خروج من كل الأجهزة','owner-disconnect-session':'فصل جلسة مالك'
 }
 export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
 const states:Record<string,string>={ready:'جاهز',pending:'قيد المعالجة',failed:'فشل',active:'نشط',disabled:'متوقف',deleted:'محذوف'}

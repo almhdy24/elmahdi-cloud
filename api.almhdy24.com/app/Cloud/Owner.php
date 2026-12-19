@@ -26,7 +26,27 @@ final class Owner
         Fault::check(is_string($password) && !str_contains($password, "\0") && strlen($password) <= 72 && password_verify($password, $this->auth['hash']), 'credentials', 403);
     }
 
+    /** Owner-level events carry no project (pid NULL) and appear in every project's Activity. */
+    private function record(string $action): void
+    {
+        $now = time();
+        $this->db->query('INSERT INTO audit(pid,action,created) VALUES(NULL,?,?)', [$action,$now]);
+        $this->db->query('DELETE FROM audit WHERE pid IS NULL AND created<?', [$now-90*86400]);
+    }
+
     public function handle(string $action, array $in): ?array
+    {
+        try {
+            $out = $this->dispatch($action,$in);
+        } catch (Fault $e) {
+            if ($action === 'login' && $e->getCode() === 403) $this->record('owner-login-failed');
+            throw $e;
+        }
+        if (in_array($action,['login','logout','logout-all','disconnect-session'],true)) $this->record('owner-'.$action);
+        return $out;
+    }
+
+    private function dispatch(string $action, array $in): ?array
     {
         $now = time();
         $digest = hash('sha256', (string)($_COOKIE[$this->cookie] ?? ''));

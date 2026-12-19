@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+use App\Cloud\{Store,Fault,Owner,Projects};
+require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
+if (PHP_SAPI!=='cli') exit;
+umask(0077);
+function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
+$root=sys_get_temp_dir().'/own'.bin2hex(random_bytes(4)).'/';mkdir($root,0700);
+$control=Store::init($root.'control','control');
+$auth=['hash'=>\App\Cloud\Passwords::hash('correct-owner-password'),'secret'=>'JBSWY3DPEHPK3PXP','sign'=>bin2hex(random_bytes(32))];
+$owner=new Owner($control,$auth,true);
+$actions=fn()=>array_column($control->rows('SELECT action FROM audit WHERE pid IS NULL ORDER BY id'),'action');
+try { $owner->handle('login',['password'=>'wrong','otp'=>'000000']); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials'); }
+verify($actions()===['owner-login-failed']);
+// A live session lets logout be recorded.
+$token='t'.bin2hex(random_bytes(8));$_COOKIE['ec_preview']=$token;
+$control->query('INSERT INTO sessions VALUES(?,?,?,?,?)',[hash('sha256',$token),time(),time(),time()+3600,3600]);
+@$owner->handle('logout',[]);
+verify($actions()===['owner-login-failed','owner-logout']);
+verify($control->one('SELECT count(*) n FROM sessions')['n']===0);
+// Unauthenticated calls (401) leave no row.
+try { $owner->handle('sessions',[]); verify(false); } catch (Fault $e) { verify($e->getMessage()==='session'); }
+verify(count($actions())===2);
+// Old owner events are pruned.
+$control->query('INSERT INTO audit(pid,action,created) VALUES(NULL,?,?)',['owner-login',time()-100*86400]);
+try { $owner->handle('login',['password'=>'wrong','otp'=>'000000']); } catch (Fault) {}
+verify(!in_array('owner-login',$actions(),true));
+array_map('unlink',glob($root.'*'));rmdir($root);
+echo "PASS owner audit: failed login, logout, no row for 401, 90-day prune\n";

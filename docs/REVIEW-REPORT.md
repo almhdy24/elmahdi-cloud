@@ -72,16 +72,16 @@ All actions: POST only, `X-Cloud-Console: 1` required, IP limit 120/min. Any req
 
 | Action | Session | Password re-entry | Audit row | Note |
 |---|---|---|---|---|
-| login | no | yes (plus TOTP) | no | Finding S1 |
+| login | no | yes (plus TOTP) | no | Finding S1 (fixed) |
 | sessions, view, disk | yes | no | no (read) | |
-| logout, logout-all, disconnect-session | yes | no | no | Finding S1 |
+| logout, logout-all, disconnect-session | yes | no | no | Finding S1 (fixed) |
 | issue, rotate, restore, license, license-policy, application, ai-route, connector, email-settings | yes | yes | yes | |
 | revoke | yes | no | yes | Revoking is reversible by issuing a new key |
 | backup | yes | no | yes | Replaces the single backup file. Finding S2 |
 | create, draft, publish, rollback, notify, withdraw, settings, collection, document, file, user | yes | no | yes | Includes deletes. Finding S3 |
 | disk-settings | yes | no | yes (own row) | Own `version` check |
 
-- S1 (P2): login success and failure, logout and logout-all leave no audit row, so Activity cannot show failed logins. The spec asks for security events. Open.
+- S1 (P2, fixed): owner login, failed login, logout, logout-all and disconnect-session now write audit rows with no project (kept 90 days, shown in every project's Activity with Arabic labels). `test/owner.php` passes and fails when `Owner.php` is reverted.
 - S2 (P2): `backup` silently overwrites the only backup file. Open.
 - S3 (P2): destructive deletes of documents, files and users, and `settings` (which can disable an environment and wipe tokens), need only a session. The UI adds typed confirmation in prod. For one owner behind TOTP this is acceptable. Open.
 
