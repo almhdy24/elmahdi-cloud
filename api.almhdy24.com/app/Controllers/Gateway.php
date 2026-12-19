@@ -13,7 +13,7 @@ final class Gateway extends BaseController
 
     public function health()
     {
-        return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'1','status'=>'online']);
+        return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'2','status'=>'online']);
     }
 
     public function missing()

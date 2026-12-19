@@ -43,7 +43,7 @@ for app in ('api.almhdy24.com','panel.almhdy24.com'):
     print(app,len(names),'files',target.stat().st_size,'bytes')
 sdk=out/'elmahdi-cloud-dart.zip'
 with ZipFile(sdk,'w',ZIP_DEFLATED) as z:
-    for name in ['lib/elmahdi_cloud.dart','README.md','pubspec.yaml']:
+    for name in ['lib/elmahdi_cloud.dart','lib/elmahdi_cloud_auth.dart','README.md','pubspec.yaml']:
         z.write(root/'sdk/dart'/name,'elmahdi_cloud/'+name)
 with ZipFile(sdk) as z:assert z.testzip() is None
 checks.append(hashlib.sha256(sdk.read_bytes()).hexdigest()+'  '+sdk.name)
