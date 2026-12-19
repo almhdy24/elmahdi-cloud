@@ -108,17 +108,23 @@ let timer=0,epoch=0
 export function inform(message:string,tone:'ok'|'danger'='ok'){toast.value=message;toastTone.value=tone;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
 export function clear(){session.value=false;sessionLost.value=false;refreshing.value=false;error.value='';errorCode.value='';epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
+/** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */
+const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_many',502:'unavailable',503:'unavailable',504:'unavailable'}
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
  catch{throw Error('تعذّر الاتصال بالخادم. تحقّق من الشبكة.')}
- const result=await res.json().catch(()=>({code:'HTTP '+res.status}))
+ const raw:unknown=await res.json().catch(()=>null)
+ const result=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Dict&{ok?:boolean;code?:string;details?:{retry_after?:number}}
  if(res.status===401&&session.value)sessionLost.value=true
- if(!result.ok){
-  errorCode.value=errors[result.code]?'':String(result.code||'')
-  throw Error(errors[result.code]||'تعذر تنفيذ الطلب')
+ if(result.ok!==true){
+  const code=String(result.code||statusCodes[res.status]||'')
+  errorCode.value=errors[code]?'':code
+  const wait=Math.round(Number(res.headers.get('Retry-After')||result.details?.retry_after))
+  if(code==='too_many'&&wait>0&&wait<=3600)throw Error('طلبات كثيرة. أعد المحاولة بعد '+wait+' ثانية.')
+  throw Error(errors[code]||'تعذر تنفيذ الطلب')
  }
- return result
+ return result as T
 }
 export async function refresh(){
  const id=++epoch
@@ -131,7 +137,7 @@ export async function refresh(){
   const normal=normalizeView(result);ctx.project=normal.selected.project||ctx.project;ctx.env=normal.selected.env||ctx.env;view.value=normal;loadedKey=viewKey()
   lastRefresh.value=Date.now()
   try{localStorage.setItem('cloud.last',JSON.stringify({project:ctx.project,env:ctx.env}))}catch{}
- }catch(e){if(id===epoch){if(loadedKey!==viewKey())view.value=undefined;error.value=(e as Error).message}}
+ }catch(e){if(id===epoch){if(loadedKey!==viewKey())view.value=undefined;error.value=friendly(e)}}
  finally{if(id===epoch){loading.value=false;refreshing.value=false}}
 }
 export async function run(work:()=>Promise<unknown>){

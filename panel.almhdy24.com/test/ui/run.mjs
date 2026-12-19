@@ -63,6 +63,41 @@ eq(f.qtyBytes(20971520,0),'⁦20 MiB⁩ · بدون حد','bytes no limit')
 eq(f.qtyBytes(20971520,1073741824),'⁦20 MiB / 1 GiB⁩','bytes with limit')
 eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
 eq(f.bytesText(NaN),'0 B','nan bytes')
+
+// request(): every failure shape ends as Arabic text, never a raw exception
+const arabic=/[؀-ۿ]/
+const reply=(status,body,headers={})=>async()=>({status,headers:{get:k=>headers[k]??null},json:async()=>{if(body===SyntaxError)throw new SyntaxError('Unexpected token <');return body}})
+async function failure(fetcher,{signedIn=false}={}){
+ globalThis.fetch=fetcher;api.session.value=signedIn;api.sessionLost.value=false
+ try{await api.request('view');return {ok:true}}catch(e){return {message:e.message,lost:api.sessionLost.value,code:api.errorCode.value}}
+}
+{
+ let r=await failure(async()=>{throw new TypeError('Failed to fetch')});cases++;if(!arabic.test(r.message))fail('network failure not Arabic: '+r.message)
+ r=await failure(reply(401,{ok:false,code:'session'}),{signedIn:true});cases++;if(!r.lost||!arabic.test(r.message))fail('401 mid-session: '+JSON.stringify(r))
+ r=await failure(reply(401,{ok:false,code:'credentials'}));cases++;if(r.lost)fail('401 on login must not flag a lost session')
+ r=await failure(reply(409,{ok:false,code:'stale'}));cases++;if(r.message!==(await load('/messages.ts')).errors.stale)fail('409 stale message: '+r.message)
+ r=await failure(reply(429,{ok:false,code:'too_many',details:{retry_after:9}},{'Retry-After':'12'}));cases++;if(!/12/.test(r.message)||!arabic.test(r.message))fail('429 Retry-After: '+r.message)
+ r=await failure(reply(429,{ok:false,code:'too_many'}));cases++;if(!arabic.test(r.message)||/NaN/.test(r.message))fail('429 without header: '+r.message)
+ r=await failure(reply(503,SyntaxError));cases++;if(!arabic.test(r.message)||r.code)fail('503 with an HTML body: '+JSON.stringify(r))
+ r=await failure(reply(502,SyntaxError));cases++;if(!arabic.test(r.message))fail('502 proxy page: '+r.message)
+ r=await failure(reply(200,SyntaxError));cases++;if(r.ok||!arabic.test(r.message))fail('malformed JSON on 200 must fail in Arabic: '+JSON.stringify(r))
+ r=await failure(reply(200,null));cases++;if(r.ok||!arabic.test(r.message))fail('JSON null on 200: '+JSON.stringify(r))
+ r=await failure(reply(500,{ok:false,code:'brand_new_code'}));cases++;if(!arabic.test(r.message))fail('unknown code: '+r.message)
+ // refresh() stores only Arabic in error
+ globalThis.fetch=reply(200,null);api.view.value=undefined;api.ctx.project='demo';api.ctx.env='test';api.ctx.section='overview';await api.refresh();cases++
+ if(!arabic.test(api.error.value))fail('refresh error not Arabic: '+api.error.value)
+}
+// Every error code the PHP can raise on an owner route has an Arabic message
+{
+ const {errors}=await load('/messages.ts');const apiSrc=readFileSync(join(here,'../../src/api.ts'),'utf8')
+ const walk=d=>readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(d,e.name)):e.name.endsWith('.php')?[join(d,e.name)]:[])
+ const php=join(here,'../../../api.almhdy24.com/app/Cloud')
+ const appOnly=new Set(['idempotency_mismatch','in_progress','invalid_idempotency_key','invalid_password','unauthorized','invalid_code','mail_not_configured','invalid_mail','mail_disabled','recipient_suppressed','request_conflict','invalid_webhook','invalid_event','invalid_events','event_limit','daily_limit','ai_budget','json_required','license_required','private_download_required','registration','registration_closed','server_only','denied','installation_required','invalid_backend','backend_denied','storage_disabled','unsupported_type','upload_failed','unknown_route','prompt','invalid_subject','invalid_invite','claimed','permanent','device','already_bound','hardware_mismatch','stack','quota','all','mail','resend','current','disable','edit','type','whsec_','invalid_prompt','invalid_crash','invalid_platform'])
+ const seen=new Map()
+ for(const f of walk(php))for(const m of readFileSync(f,'utf8').matchAll(/(?:Fault::check\([^;\n]*?,|new Fault\()\s*'([a-z_]+)'\s*(?:,\s*\d+\s*)?\)/g))seen.set(m[1],f)
+ for(const [c,f] of seen)if(!appOnly.has(c)&&!errors[c]&&!apiSrc.includes("'"+c+"'"))fail('error code without an Arabic message: '+c+' ('+f.split('/').pop()+')')
+ cases++
+}
 await server.close()
 console.log(cases+' checks, '+failures+' failures')
 process.exit(failures?1:0)
