@@ -26,8 +26,8 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
-| 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | this phase | Panel check and build passed. Route and session behavior awaits manual checks. |
-| 3 | Tokens, shell, scope bar, accessibility | todo | | |
+| 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
+| 3 | Tokens, shell, scope bar, accessibility | passed | this phase | Check and build passed. Visual and keyboard checks remain manual. |
 | 4 | Overview status page + attention rules | todo | | |
 | 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | todo | | |
 | 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | todo | | |
@@ -40,6 +40,8 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 - Phase 1. Imported the handoff archive and initialized main locally because this workspace had no Git repository. Recovery computes the current digest on demand only.
 
 - Phase 2. Use named scoped links throughout. Keep data mounted for same-scope refresh only. Block navigation until a one-time value has been acknowledged.
+
+- Phase 3. Kept the Security and Recovery links until Activity replaces them. Use the existing Environment list instead of creating missing environments.
 
 ### Deviations from the spec (Codex appends; say why)
 
