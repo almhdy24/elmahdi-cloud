@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Cloud;
+
+/** Private R2 storage. Metadata and quotas are outside restorable app snapshots. */
+final class Objects
+{
+    public function __construct(private Store $db, private Connectors $vault, private ProviderHttp $http) {}
+
+    private function transfer(array $config,array $app,string $method,string $id,string $body=''): string
+    {
+        $url='https://'.$config['account'].'.r2.cloudflarestorage.com/'.$config['bucket'].'/ec/'.
+            $app['pid'].'/'.$app['slug'].'/'.$id;
+        return $this->http->send($url,$method,$body,[
+            'x-amz-content-sha256: '.hash('sha256',$body),'Content-Type: application/octet-stream',
+        ],$config['secret']);
+    }
+
+    public function put(array $app,string $subject,string $name,string $body): array
+    {
+        $name=Fault::text($name,140);
+        $bytes=strlen($body);
+        Fault::check($bytes>0 && $bytes<=1048576,'too_large',413);
+        $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($body);
+        Fault::check(in_array($mime,['image/jpeg','image/png','image/webp','application/pdf','text/plain'],true),'unsupported_type',415);
+        $config=$this->vault->read($app['pid'],'r2');
+        $id=bin2hex(random_bytes(16));
+        $this->db->atomic(function () use ($app,$subject,$id,$bytes,$mime,$name,$body) {
+            $used=$this->db->one('SELECT coalesce(sum(bytes),0) n,count(*) c FROM remote_files WHERE pid=? AND app=?',[$app['pid'],$app['slug']]);
+            Fault::check($used['n']+$bytes<=$app['storage_mb']*1048576 && $used['c']<5000,'quota',409);
+            $this->db->query('INSERT INTO remote_files VALUES(?,?,?,?,?,?,?,?,?,?)',
+                [$id,$app['pid'],$app['slug'],$subject,$name,$mime,$bytes,hash('sha256',$body),'pending',time()]);
+        });
+        // A timeout can mean the object exists. Keep the reservation until cleanup.
+        $this->transfer($config,$app,'PUT',$id,$body);
+        $this->db->query("UPDATE remote_files SET state='ready' WHERE id=?",[$id]);
+        return ['id'=>$id,'bytes'=>$bytes];
+    }
+
+    public function handle(array $app,string $subject,array $in): array
+    {
+        $op=$in['op']??'';
+        if ($op==='upload') {
+            $f=$_FILES['file']??null;
+            Fault::check($f && $f['error']===UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']),'upload_failed');
+            Fault::check(filesize($f['tmp_name'])<=1048576,'too_large',413);
+            return $this->put($app,$subject,$f['name'],file_get_contents($f['tmp_name']));
+        }
+        $where='pid=? AND app=?';
+        $args=[$app['pid'],$app['slug']];
+        if ($subject!=='server') { $where.=' AND subject=?'; $args[]=$subject; }
+        if ($op==='list') {
+            $args[]=Fault::text($in['after']??'',32,true);
+            $rows=$this->db->rows("SELECT id,name,mime,bytes,state,created FROM remote_files WHERE $where AND id>? ORDER BY id LIMIT 51",$args);
+            return ['files'=>array_slice($rows,0,50),'next'=>count($rows)>50?$rows[49]['id']:null];
+        }
+        $id=Fault::text($in['id']??'',32);
+        $row=$this->db->one("SELECT * FROM remote_files WHERE $where AND id=?",[...$args,$id]);
+        Fault::check($row,'not_found',404);
+        $config=$this->vault->read($app['pid'],'r2');
+        if ($op==='delete') {
+            Fault::check($row['state']==='ready' || $row['created']<time()-60,'busy',409);
+            $this->transfer($config,$app,'DELETE',$id);
+            $this->db->query('DELETE FROM remote_files WHERE id=?',[$id]);
+            return ['id'=>$id];
+        }
+        Fault::check($op==='download' && $row['state']==='ready','not_found',404);
+        $body=$this->transfer($config,$app,'GET',$id);
+        Fault::check(hash_equals($row['checksum'],hash('sha256',$body)),'checksum_mismatch',502);
+        return ['mime'=>$row['mime'],'name'=>$row['name'],'body'=>$body];
+    }
+}

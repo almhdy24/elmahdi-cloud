@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Cloud;
+
+use PragmaRX\Google2FA\Google2FA;
+
+final class Owner
+{
+    private string $cookie;
+
+    public function __construct(private Store $db, private array $auth, private bool $local)
+    {
+        $this->cookie = $local ? 'ec_preview' : '__Host-ec';
+    }
+
+    private function set(string $value, int $expires): void
+    {
+        setcookie($this->cookie, $value, ['path'=>'/', 'secure'=>!$this->local,
+            'httponly'=>true, 'samesite'=>'Strict','expires'=>$expires]);
+    }
+
+    public function password(array $in): void
+    {
+        $password = $in['password'] ?? null;
+        Fault::check(is_string($password) && !str_contains($password, "\0") && strlen($password) <= 72 && password_verify($password, $this->auth['hash']), 'credentials', 403);
+    }
+
+    public function handle(string $action, array $in): ?array
+    {
+        $now = time();
+        $digest = hash('sha256', (string)($_COOKIE[$this->cookie] ?? ''));
+        if ($action === 'login') {
+            $this->password($in);
+            $step = $this->db->one('SELECT step FROM owner WHERE id=1')['step'];
+            $otp = $in['otp'] ?? '';
+            Fault::check(is_string($otp) && preg_match('/^[0-9]{6}$/D', $otp), 'credentials', 403);
+            $next = (new Google2FA())->verifyKeyNewer($this->auth['secret'], $otp, $step, 1);
+            Fault::check(is_int($next), 'credentials', 403);
+            $token = bin2hex(random_bytes(32));
+            $remember = ($in['remember'] ?? false) === true;
+            $expires = $now + ($remember ? 2592000 : 43200);
+            $this->db->atomic(function () use ($next,$digest,$now,$token,$expires,$remember) {
+                Fault::check($this->db->query('UPDATE owner SET step=? WHERE id=1 AND step<?', [$next,$next])->rowCount(), 'credentials', 403);
+                $this->db->query('DELETE FROM sessions WHERE expires<=? OR digest=?', [$now,$digest]);
+                $this->db->query('INSERT INTO sessions VALUES(?,?,?,?,?)',
+                    [hash('sha256',$token),$now,$now,$expires,$remember ? 604800 : 3600]);
+            });
+            $this->set($token, $remember ? $expires : 0);
+            return ['expires'=>$expires];
+        }
+        $row = $this->db->one('SELECT * FROM sessions WHERE digest=?', [$digest]);
+        Fault::check($row && $row['expires'] > $now && $row['seen'] + $row['idle'] > $now, 'session', 401);
+        if ($action==='sessions') {
+            $rows=$this->db->rows('SELECT digest,created,seen,expires FROM sessions WHERE expires>? AND seen+idle>CAST(? AS INTEGER) ORDER BY seen DESC LIMIT 50',[$now,$now]);
+            foreach ($rows as &$session) {
+                $session['current']=hash_equals($digest,$session['digest']);
+                $session['id']=hash('sha256',$session['digest']);
+                unset($session['digest']);
+            }
+            return ['sessions'=>$rows];
+        }
+        if ($action==='disconnect-session') {
+            $id=Fault::text($in['id'] ?? '',64);
+            foreach ($this->db->rows('SELECT digest FROM sessions WHERE expires>?',[$now]) as $other) {
+                if ($other['digest']!==$digest && hash_equals($id,hash('sha256',$other['digest']))) {
+                    $this->db->query('DELETE FROM sessions WHERE digest=?',[$other['digest']]);
+                    return [];
+                }
+            }
+            throw new Fault('not_found',404);
+        }
+        if (in_array($action, ['logout','logout-all'], true)) {
+            if ($action === 'logout-all') $this->db->query('DELETE FROM sessions');
+            else $this->db->query('DELETE FROM sessions WHERE digest=?', [$digest]);
+            $this->set('', 1);
+            return [];
+        }
+        if ($row['seen'] < $now-60) $this->db->query('UPDATE sessions SET seen=? WHERE digest=?', [$now,$digest]);
+        if (in_array($action, ['issue','rotate','restore','license','license-policy','application','ai-route','connector','email-settings'], true)) $this->password($in);
+        return null;
+    }
+}

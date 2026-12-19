@@ -1,0 +1,12 @@
+/private/
+/release/
+/test/*.log
+/test/*.png
+**/.env
+/api.almhdy24.com/vendor/
+/api.almhdy24.com/writable/
+/sdk/dart/.dart_tool/
+/test/race-*/
+
+panel.almhdy24.com/node_modules/
+panel.almhdy24.com/dist/

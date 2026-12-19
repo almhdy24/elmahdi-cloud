@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Cloud;
+
+final class Flags
+{
+    public static function compile(mixed $list): string
+    {
+        Fault::check(is_array($list) && array_is_list($list) && count($list)<=100, 'invalid_flags');
+        $seen = [];
+        foreach ($list as $item) {
+            $key = $item['key'] ?? '';
+            Fault::check(is_string($key) && preg_match('/^[a-z][a-z0-9_]{0,63}$/D',$key)
+                && !isset($seen[$key]) && !preg_match('/password|secret|private_key|api_key|access_token/', $key), 'invalid_key');
+            $seen[$key] = true;
+            $type = $item['type'] ?? '';
+            $rules = $item['rules'] ?? [];
+            Fault::check(!array_diff(array_keys($item),['key','type','default','rules'])
+                && is_array($rules) && array_is_list($rules) && count($rules)<=10 && array_key_exists('default',$item));
+            self::typed($type, $item['default']);
+            foreach ($rules as $rule) {
+                Fault::check(is_array($rule) && array_key_exists('value',$rule)
+                    && !array_diff(array_keys($rule),['value','platform','app','min','max','percent']), 'invalid_rule');
+                self::typed($type, $rule['value']);
+                if (isset($rule['app'])) Fault::slug($rule['app']);
+                self::platform($rule['platform'] ?? '');
+                foreach (['min','max'] as $v) self::version($rule[$v] ?? '');
+                $n = $rule['percent'] ?? 100;
+                Fault::check(is_int($n) && $n>=0 && $n<=100, 'invalid_rule');
+            }
+        }
+        $body = json_encode($list, JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        Fault::check(strlen($body)<=32768, 'too_large');
+        return $body;
+    }
+
+    private static function typed(mixed $type, mixed $v): void
+    {
+        Fault::check(match ($type) {
+            'boolean'=>is_bool($v), 'string'=>is_string($v), 'number'=>is_float($v)||is_int($v),
+            'json'=>is_array($v)||is_object($v), default=>false
+        }, 'invalid_type');
+    }
+
+    private static function platform(mixed $v): void
+    {
+        Fault::check(in_array($v, ['','android','ios','web','windows','linux','macos','server','other'],true),'invalid_platform');
+    }
+
+    private static function version(mixed $v): void
+    {
+        Fault::check(is_string($v) && (!$v || preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v)), 'invalid_version');
+    }
+
+    public static function resolve(string $id, string $body, array $context): object
+    {
+        $platform = $context['platform'] ?? '';
+        $version = $context['version'] ?? '';
+        $install = Fault::text($context['installation'] ?? '',96,true);
+        self::platform($platform);
+        self::version($version);
+        $out = [];
+        foreach (json_decode($body,false,32,JSON_THROW_ON_ERROR) as $flag) {
+            $out[$flag->key] = $flag->default;
+            foreach ($flag->rules ?? [] as $r) {
+                if (isset($r->app) && $r->app!==($context['app']??'')) continue;
+                if (!empty($r->platform) && $platform!==$r->platform) continue;
+                if (!empty($r->min) && (!$version || version_compare($version,$r->min,'<'))) continue;
+                if (!empty($r->max) && (!$version || version_compare($version,$r->max,'>'))) continue;
+                if (($r->percent ?? 100)<100 && (!$install || hexdec(substr(hash('sha256',"$id/$flag->key/$install"),0,6))%100 >= $r->percent)) continue;
+                $out[$flag->key] = $r->value;
+                break;
+            }
+        }
+        return (object)$out;
+    }
+}

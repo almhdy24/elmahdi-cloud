@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Cloud;
+
+use PDO;
+
+final class Store
+{
+    private PDO $db;
+    public function __construct(public readonly string $path, bool $create = false)
+    {
+        Fault::check($create ? !file_exists($path) : is_file($path), 'store_missing', 503);
+        $this->db = new PDO('sqlite:'.$path, null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+        $this->db->exec('PRAGMA busy_timeout=750; PRAGMA foreign_keys=ON; PRAGMA max_page_count=10240');
+        if (!$create) {
+            Fault::check($this->one('PRAGMA user_version')['user_version'] === 1, 'invalid_store', 503);
+        }
+    }
+
+    public static function init(string $path, string $schema): self
+    {
+        $store = new self($path, true);
+        $store->atomic(fn() => $store->db->exec(file_get_contents(__DIR__.'/'.$schema.'.sql')));
+        chmod($path, 0600);
+        return $store;
+    }
+
+    public function query(string $sql, array $values = []): \PDOStatement
+    {
+        $s = $this->db->prepare($sql);
+        $s->execute($values);
+        return $s;
+    }
+
+    public function rows(string $sql, array $values = []): array
+    {
+        return $this->query($sql, $values)->fetchAll();
+    }
+
+    public function one(string $sql, array $values = []): ?array
+    {
+        return $this->query($sql, $values)->fetch() ?: null;
+    }
+
+    public function atomic(callable $work): mixed
+    {
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            $out = $work();
+            $this->db->exec('COMMIT');
+            return $out;
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    public function snapshot(string $to): void
+    {
+        Fault::check(!file_exists($to), 'backup_exists', 409);
+        $this->query('VACUUM INTO ?', [$to]);
+        chmod($to, 0600);
+        $test = new self($to);
+        Fault::check($test->one('PRAGMA integrity_check')['integrity_check'] === 'ok', 'backup_failed', 503);
+    }
+}

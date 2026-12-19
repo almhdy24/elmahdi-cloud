@@ -1,0 +1,298 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Cloud;
+
+final class Projects
+{
+    public const SCOPES = ['config.read','auth.start','documents.read','documents.write','files.read','files.write','licenses.use'];
+
+    public function __construct(public Store $db, public string $root,private string $secret = '') {}
+
+    public function platform(): Platform
+    {
+        return new Platform($this->db,$this->secret);
+    }
+
+    // Authentication may be shared while documents remain private.
+    public function location(array $p,?array $app,string $area): string
+    {
+        $shared=$area==='auth' ? 'share_auth' : 'share_data';
+        return $this->root.$p['id'].($app && !$app[$shared]?'_'.$app['slug']:'');
+    }
+
+    public function storeFor(array $p,?array $app,string $area): Store
+    {
+        return new Store($this->location($p,$app,$area).'.sqlite');
+    }
+
+    public function database(Store $store,?string $subject): DatabaseAdapter
+    {
+        return new SqliteDatabase($store,$subject);
+    }
+
+    public function find(string $project, string $env): array
+    {
+        $row = $this->db->one('SELECT * FROM projects WHERE project=? AND env=?', [Fault::slug($project), Fault::slug($env)]);
+        Fault::check($row, 'unknown_project',404);
+        $row['services'] = json_decode($row['services'],true);
+        return $row;
+    }
+
+    public function open(array $p): Store
+    {
+        return new Store($this->root.$p['id'].'.sqlite');
+    }
+
+    public function authorize(array $p, string $key, string $service, string $scope, array $app): string
+    {
+        $extra=in_array($service,['events','notices','ai','mail'],true);
+        $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
+        Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
+        Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
+        $row = $this->db->one('SELECT kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
+        Fault::check($row && in_array($scope,json_decode($row['scopes'],true),true),'denied',403);
+        return $row['kind'];
+    }
+
+    private static function digest(string $app,string $key): string
+    {
+        return hash('sha256',"app/".$app."\0".$key);
+    }
+
+    private function target(array $p,array $in): ?array
+    {
+        return empty($in['target']) ? null : $this->platform()->app($p['id'],Fault::slug($in['target']),false);
+    }
+
+    public function published(array $p): string
+    {
+        return $this->db->one('SELECT body FROM releases WHERE pid=? AND revision=?',[$p['id'],$p['revision']])['body'] ?? '[]';
+    }
+
+    private function view(array $p, array $in): array
+    {
+        $id = $p['id'];
+        $target=$this->target($p,$in);
+        $authPath=$this->location($p,$target,'auth');
+        $dataPath=$this->location($p,$target,'data');
+        unset($p['id'],$p['type'],$p['client'],$p['origin']);
+        $p['registration']=!in_array('closed_registration',$p['services'],true);
+        $out = ['projects'=>$this->db->rows('SELECT project,env,name FROM projects ORDER BY project,env'),'selected'=>$p];
+        $section = $in['section'] ?? 'config';
+        $report=$section==='analytics' && isset($in['report']);
+        $out+=$this->platform()->view($id,$report?'analytics-report':$section);
+        if ($report) {
+            Fault::check(is_array($in['report']));
+            $out['report']=Analytics::report($this->db,$p+['id'=>$id],$in['report']);
+        }
+        if ($section==='licenses' && in_array('licenses',$p['services'],true)) {
+            $out+=(new Licensing($this->db,$p+['id'=>$id],$this->secret))->view(new Store($authPath.'.sqlite'),$in);
+        } elseif ($section === 'config') {
+            $out['published'] = $this->published($p+['id'=>$id]);
+            $out['history'] = $this->db->rows('SELECT revision,reason,created FROM releases WHERE pid=? ORDER BY revision DESC LIMIT 40',[$id]);
+        } elseif ($section === 'keys') {
+            $out['keys'] = $this->db->rows('SELECT k.id,k.kind,k.scopes,k.created,k.revoked,a.app FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? ORDER BY k.revoked IS NULL DESC,k.created DESC LIMIT 100',[$id]);
+        } elseif ($section === 'recovery') {
+            $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? ORDER BY id DESC LIMIT 40',[$id]);
+            $path = $dataPath.'.backup';
+            $out['backup'] = is_file($path) ? ['created'=>filemtime($path),'bytes'=>filesize($path)] : null;
+        } elseif (in_array($section,['database','auth','storage'],true)) {
+            $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
+            $out['bytes'] = filesize($store->path);
+            if ($section==='database') {
+                $database=$this->database($store,null);
+                $out['collections']=$database->collections();
+                if (!empty($in['collection'])) $out += $database->documents($in['collection'],['op'=>'list','after'=>$in['after'] ?? '']);
+            } elseif ($section==='auth') {
+                $out['users'] = $store->rows('SELECT id,email,name,active,verified,created FROM users ORDER BY created DESC LIMIT 100');
+            } else {
+                $out += Data::files($store,'server',['op'=>'list','after'=>$in['after']??'']);
+                $out['local_usage']=StoragePolicy::localUsage($store,$target);
+                $out['used'] = $store->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
+            }
+        }
+        return $out;
+    }
+
+    private function details(array $in): array
+    {
+        return [Fault::text($in['name']??'',90),Fault::text($in['description']??'',512,true)];
+    }
+
+    public function handle(string $action,array $in): array
+    {
+        $this->platform()->install();
+        $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects ORDER BY rowid LIMIT 1');
+        $project = Fault::slug($in['project'] ?? $first['project'] ?? '');
+        $env = Fault::slug($in['env'] ?? $first['env'] ?? 'prod');
+        if ($action==='view') return $this->view($this->find($project,$env),$in);
+        return $this->db->atomic(function () use ($action,$in,$project,$env) {
+            $result = [];
+            if ($action==='create') {
+                Fault::check(!$this->db->one('SELECT id FROM projects WHERE project=? AND env=?',[$project,$env]),'duplicate',409);
+                Fault::check($this->db->one('SELECT count(*) n FROM projects')['n'] < 12,'project_limit');
+                $id = bin2hex(random_bytes(16));
+                $columns=$this->db->one("SELECT 1 FROM pragma_table_info('projects') WHERE name='type'");
+                $args=[$id,$project,$env,...$this->details($in)];
+                if ($columns) $this->db->query("INSERT INTO projects(id,project,env,name,description,type) VALUES(?,?,?,?,?,'other')",$args);
+                else $this->db->query('INSERT INTO projects(id,project,env,name,description) VALUES(?,?,?,?,?)',$args);
+                Store::init($this->root.$id.'.sqlite','project');
+            } else {
+                $p = $this->find($project,$env);
+                $id = $p['id'];
+                Fault::check($p['version']===($in['version'] ?? null),'stale',409);
+                $result = $this->apply($action,$p,$in);
+                $this->db->query('UPDATE projects SET version=version+1 WHERE id=?',[$id]);
+            }
+            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$id,$action,time()]);
+            return $result;
+        });
+    }
+
+    private function apply(string $a,array $p,array $in): array
+    {
+        $id = $p['id'];
+        $target=$this->target($p,$in);
+        switch ($a) {
+            case 'application':
+                $slug=Fault::slug($in['app']??'');
+                $this->platform()->saveApp($id,$slug,$in);
+                if (!empty($in['edit'])) return [];
+                $app=$this->platform()->app($id,$slug,false);
+                $scopes=array_values(array_diff($app['scopes'],['mail.send']));
+                $issued=$scopes ? $this->apply('issue',$p,['app'=>$slug,'kind'=>'public','scopes'=>$scopes]) : [];
+                if (!$app['share_data']) Store::init($this->location($p,$app,'data').'.sqlite','project');
+                return $issued;
+            case 'email-settings':
+            case 'ai-route':
+            case 'connector':
+            case 'notify':
+            case 'withdraw':
+                return $this->platform()->change($id,$a,$in);
+            case 'license':
+            case 'license-policy':
+                Fault::check(in_array('licenses',$p['services'],true) && $this->secret!=='','disabled',403);
+                if ($a==='license') return (new Licensing($this->db,$p,$this->secret))->manage($in,$this->storeFor($p,$target,'auth'));
+                $guards=$in['guards'] ?? null;
+                Fault::check(is_array($guards) && array_is_list($guards) && !array_diff($guards,['database','storage']));
+                $services=array_diff($p['services'],['require_database','require_storage']);
+                foreach (array_unique($guards) as $guard) $services[]='require_'.$guard;
+                $this->db->query('UPDATE projects SET services=? WHERE id=?',[json_encode(array_values($services)),$id]);
+                break;
+            case 'settings':
+                $quota = filter_var($in['quota'] ?? '',FILTER_VALIDATE_INT);
+                $services = $in['services'] ?? null;
+                if (is_array($services)) {
+                    foreach ($services as $name) Fault::check(is_string($name));
+                }
+                Fault::check(is_bool($in['enabled'] ?? null) && is_array($services) && array_is_list($services)
+                    && !array_diff($services,['config','auth','database','storage','licenses']) && count($services)<=5 && $quota>=1 && $quota<=20);
+                $registration=$in['registration'] ?? !in_array('closed_registration',$p['services'],true);
+                Fault::check(is_bool($registration));
+                if (!$registration) $services[]='closed_registration';
+                $guards=array_intersect($p['services'],['require_database','require_storage']);
+                $licensed=in_array('licenses',$services,true);
+                Fault::check(!$guards || $licensed,'remove_guards',409);
+                if ($licensed && !in_array('licenses',$p['services'],true)) Licensing::install($this->db);
+                $details=$this->details($in);
+                Fault::check($this->open($p)->one('SELECT sum(bytes) n FROM files')['n'] <= $quota*1048576,'below_usage');
+                if (in_array('auth',$p['services'],true) && !in_array('auth',$services,true)) {
+                    $stores=[null,...$this->db->rows('SELECT slug,share_auth FROM apps WHERE pid=? AND share_auth=0',[$id])];
+                    foreach ($stores as $app) {
+                        $store=$this->storeFor($p,$app,'auth');
+                        $store->atomic(function () use ($store) {
+                            $store->query('DELETE FROM tokens');
+                            $store->query('DELETE FROM challenges');
+                        });
+                    }
+                }
+                $services=array_values(array_unique(array_merge($services,$guards)));
+                $this->db->query('UPDATE projects SET name=?, description=?, enabled=?, services=?, quota=? WHERE id=?',
+                    [...$details,(int)$in['enabled'],json_encode($services),$quota,$id]);
+                break;
+            case 'issue':
+            case 'rotate':
+            case 'revoke':
+                if ($a!=='issue') {
+                    $old = $this->db->one('SELECT * FROM keys WHERE pid=? AND id=? AND revoked IS NULL',[$id,Fault::text($in['key_id'] ?? '',16)]);
+                    Fault::check($old,'unknown_key',404);
+                    $this->db->query('UPDATE keys SET revoked=? WHERE id=?',[time(),$old['id']]);
+                    if ($a==='revoke') break;
+                }
+                $binding=isset($old)?($this->db->one('SELECT app FROM app_keys WHERE kid=?',[$old['id']])['app']??''):($in['app']??'');
+                Fault::check(is_string($binding));
+                $bound=$this->platform()->app($id,$binding,false);
+                $kind = $old['kind'] ?? ($in['kind'] ?? '');
+                $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
+                Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
+                    && !array_diff($scopes,$bound['scopes'])
+                    && !($kind==='public' && in_array('mail.send',$scopes,true)) && !($kind==='server' && array_intersect(['auth.start','licenses.use'],$scopes)), 'invalid_scope');
+                Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
+                $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
+                $kid=bin2hex(random_bytes(8));
+                $this->db->query('INSERT INTO keys VALUES(?,?,?,?,?,?,NULL)',[$kid,$id,self::digest($binding,$secret),json_encode($scopes),$kind,time()]);
+                $this->db->query('INSERT INTO app_keys VALUES(?,?,?)',[$kid,$id,$binding]);
+                return ['secret'=>$secret];
+            case 'draft':
+                $this->db->query('UPDATE projects SET draft=? WHERE id=?',[Flags::compile($in['draft'] ?? null),$id]);
+                break;
+            case 'publish':
+            case 'rollback':
+                $body = $a==='publish' ? $p['draft'] : ($this->db->one('SELECT body FROM releases WHERE pid=? AND revision=?',[$id,(int)($in['revision'] ?? 0)])['body'] ?? null);
+                Fault::check($body!==null,'unknown_revision');
+                $this->db->query('INSERT INTO releases VALUES(?,?,?,?,?)',[$id,$p['revision']+1,$body,Fault::text($in['reason'] ?? '',180),time()]);
+                $this->db->query('UPDATE projects SET revision=revision+1,draft=? WHERE id=?',[$body,$id]);
+                break;
+            case 'backup':
+            case 'restore':
+                $path = $this->location($p,$target,'data');
+                $temp = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
+                try {
+                    if ($a==='backup') {
+                        $this->storeFor($p,$target,'data')->snapshot($temp);
+                        $hash = hash_file('sha256',$temp);
+                        Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
+                        return ['digest'=>$hash];
+                    }
+                    Fault::check(!$p['enabled'],'pause_first',409);
+                    Fault::check(is_file($path.'.backup') && hash_equals(hash_file('sha256',$path.'.backup'),(string)($in['digest'] ?? '')),'wrong_digest');
+                    (new Store($path.'.backup'))->snapshot($temp);
+                    $restored = new Store($temp);
+                    Fault::check($restored->one('SELECT sum(bytes) n FROM files')['n'] <= $p['quota']*1048576,'below_usage');
+                    // Restoring application data must not reset passwords or lift suspensions.
+                    if (is_file($path.'.sqlite')) {
+                        $restored->query('ATTACH DATABASE ? AS live',[$path.'.sqlite']);
+                        $restored->query('UPDATE main.users SET
+                            active=COALESCE((SELECT active FROM live.users u WHERE u.id=main.users.id),0),
+                            password=COALESCE((SELECT password FROM live.users u WHERE u.id=main.users.id),password),
+                            verified=COALESCE((SELECT verified FROM live.users u WHERE u.id=main.users.id),0)');
+                        // A client holding a pre-restore revision must reload before editing.
+                        $restored->query('UPDATE main.documents SET revision=max(revision,coalesce(
+                            (SELECT revision FROM live.documents d WHERE d.id=main.documents.id),0))+1');
+                        $restored->query('DETACH DATABASE live');
+                    } else {
+                        $restored->query('UPDATE users SET active=0,verified=0');
+                    }
+                    $restored->query('DELETE FROM tokens');
+                    $restored->query('DELETE FROM challenges');
+                    unset($restored);
+                    Fault::check(rename($temp,$path.'.sqlite'),'restore_failed',503);
+                } finally {
+                    if (is_file($temp)) unlink($temp);
+                }
+                break;
+            case 'collection':
+                return $this->database($this->storeFor($p,$target,'data'),null)->define($in);
+            case 'document':
+                return $this->database($this->storeFor($p,$target,'data'),null)->documents(Fault::slug($in['collection'] ?? ''),$in);
+            case 'file':
+                return Data::files($this->storeFor($p,$target,'data'),'server',$in,$p['quota']);
+            case 'user':
+                Identity::manage($this->storeFor($p,$target,'auth'),$in);
+                break;
+            default: throw new Fault('unknown_action',404);
+        }
+        return [];
+    }
+}

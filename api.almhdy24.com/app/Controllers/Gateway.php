@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Controllers;
+
+use App\Cloud\{Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+
+final class Gateway extends BaseController
+{
+    private bool $local = false;
+    private Projects $projects;
+    private array $auth;
+
+    public function health()
+    {
+        return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'1','status'=>'online']);
+    }
+
+    public function missing()
+    {
+        return $this->response->setStatusCode(404)->setJSON(['code'=>'not_found']);
+    }
+
+    private function run(callable $work, bool $exclusive = false)
+    {
+        umask(0077);
+        $this->response->setHeader('Cache-Control','no-store')->setHeader('X-Content-Type-Options','nosniff')
+            ->setHeader('Vary','Origin')->setHeader('Referrer-Policy','no-referrer');
+        try {
+            $this->local = PHP_SAPI==='cli-server' && ($_SERVER['REMOTE_ADDR'] ?? '')==='127.0.0.1'
+                && in_array(getenv('EC_PREVIEW'),['local','test'],true);
+            $root = $this->local ? ROOTPATH.'../private/'.getenv('EC_PREVIEW').'/cloud/' : WRITEPATH.'cloud/';
+            Fault::check(is_file($root.'owner.php'),'not_initialized',503);
+            $lock = fopen($root.'gate.lock','c');
+            Fault::check($lock && flock($lock,($exclusive ? LOCK_EX : LOCK_SH)|LOCK_NB),'busy',503);
+            if ($this->local) {
+                Fault::check($_SERVER['HTTP_HOST']===('127.0.0.1:'.$_SERVER['SERVER_PORT']), 'origin',403);
+            }
+            $this->auth = require $root.'owner.php';
+            $this->projects = new Projects(new Store($root.'control.sqlite'),$root,$this->auth['sign']);
+            $out = $work();
+            return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
+        } catch (\Throwable $e) {
+            if ($e instanceof \PDOException && str_contains($e->getMessage(),'database is locked')) $e = new Fault('busy',503);
+            if (!$e instanceof Fault) {
+                log_message('error','Cloud failure {type} at {file} line {line}',[
+                    'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
+                $e = new Fault('unavailable',503);
+            }
+            if ($e->getCode()===429) $this->response->setHeader('Retry-After','60');
+            if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
+            return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage()]);
+        } finally {
+            if (isset($lock) && is_resource($lock)) fclose($lock);
+        }
+    }
+
+    private function cors(string $origin, bool $admin): bool
+    {
+        $sent = $this->request->getHeaderLine('Origin');
+        if ($admin || $sent!=='') {
+            Fault::check($origin!=='' && $sent===$origin,'origin',403);
+            $this->response->setHeader('Access-Control-Allow-Origin',$origin)
+                ->setHeader('Access-Control-Allow-Headers','Content-Type, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match')
+                ->setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+                ->setHeader('Access-Control-Expose-Headers','ETag')->setHeader('Access-Control-Max-Age','600');
+            if ($admin) $this->response->setHeader('Access-Control-Allow-Credentials','true');
+        }
+        return $this->request->getMethod()==='OPTIONS';
+    }
+
+    private function limit(string $group,int $n): void
+    {
+        Budget::check($this->projects->root,$group,$this->request->getIPAddress(),$n);
+    }
+
+    private function input(): array
+    {
+        Fault::check(strtolower(trim(explode(';',$this->request->getHeaderLine('Content-Type'))[0]))==='application/json','json_required',415);
+        $body = (string)$this->request->getBody();
+        Fault::check(strlen($body)<=98304,'too_large',413);
+        $in = json_decode($body,true,32);
+        Fault::check(is_array($in) && str_starts_with(ltrim($body),'{'),'invalid_json',400);
+        // Retain the distinction between JSON objects and lists in config and documents.
+        $raw = json_decode($body,false,32);
+        if (isset($raw->data)) $in['data'] = $raw->data;
+        if (is_array($raw->draft ?? null)) {
+            foreach ($raw->draft as $i=>$flag) {
+                if (isset($flag->default)) $in['draft'][$i]['default'] = $flag->default;
+                if (is_array($flag->rules ?? null)) foreach ($flag->rules as $j=>$rule) {
+                    if (isset($rule->value)) $in['draft'][$i]['rules'][$j]['value']=$rule->value;
+                }
+            }
+        }
+        return $in;
+    }
+
+    public function owner(string $action)
+    {
+        return $this->run(function () use ($action) {
+            if ($this->cors($this->local?'http://127.0.0.1:8787':'https://panel.almhdy24.com',true)) return $this->response->setStatusCode(204);
+            Fault::check($this->request->getHeaderLine('X-Cloud-Console')==='1','request',403);
+            $this->limit('owner',120);
+            $in = $this->input();
+            if ($action==='login' || isset($in['password'])) {
+                $this->limit('credentials',10);
+                Budget::check($this->projects->root,'owner-credentials','all',30);
+            }
+            $owner = new Owner($this->projects->db,$this->auth,$this->local);
+            return $owner->handle($action,$in) ?? $this->projects->handle($action,$in);
+        },$action==='restore');
+    }
+
+    public function webhook(string $project,string $env)
+    {
+        return $this->run(function () use ($project,$env) {
+            $this->limit('webhook',90);
+            $p=$this->projects->find($project,$env);
+            Fault::check($this->projects->platform()->installed(),'not_found',404);
+            $db=$this->projects->db;
+            $vault=new Connectors($db,$this->auth['sign']);
+            return (new ResendWebhook($db,$vault))->receive($p['id'],(string)$this->request->getBody(),
+                $this->request->getHeaderLine('svix-id'),$this->request->getHeaderLine('svix-timestamp'),
+                $this->request->getHeaderLine('svix-signature'));
+        });
+    }
+
+    public function appClient(string $project,string $env,string $slug,string $service,string $part='')
+    {
+        return $this->run(function () use ($project,$env,$service,$part,$slug) {
+            $p = $this->projects->find($project,$env);
+            $registry=$this->projects->platform();
+            $app=$registry->app($p['id'],$slug);
+            if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
+            $this->limit('public',120);
+            $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
+            $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
+                ($upload ? ['op'=>'upload']+$this->request->getPost() : $this->input());
+            $read = in_array($in['op'] ?? '',['list','get','link','download'],true);
+            $unified=$service==='app-storage';
+            if ($unified) {
+                $backend=StoragePolicy::resolve($app,$in);
+                $service=$backend==='r2'?'objects':'storage';
+                if ($service==='objects') Fault::check(empty($in['public']) && empty($in['folder']) &&
+                    !in_array($in['op']??'',['link','update'],true),'unsupported_operation');
+            } elseif (in_array($service,['storage','objects'],true)) {
+                StoragePolicy::resolve($app,['backend'=>$service==='objects'?'r2':'local']);
+            }
+            $scope = match($service) {
+                'objects'=>$read?'objects.read':'objects.write','notices'=>'notices.read','events'=>'events.write',
+                'mail'=>'mail.send','ai'=>'ai.use','flags'=>'flags.read',
+                'licenses'=>'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
+                'storage'=>$read?'files.read':'files.write',
+                'database'=>$read?'documents.read':'documents.write'
+            };
+            $kind = $this->projects->authorize($p,$this->request->getHeaderLine('X-Project-Key'),$service,$scope,$app);
+            if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
+            if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
+            $meter=new Meter($this->projects->db,$app);
+            $meter->reserve('requests',$app['daily']);
+            if ($service==='events') return $meter->events($in);
+            if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
+                'SELECT id,title,body,created,expires FROM notices WHERE pid=? AND app=? AND active=1 AND expires>? AND id>? ORDER BY id LIMIT 30',
+                [$p['id'],$slug,time(),max(0,(int)($in['after']??0))])];
+            if ($service==='config'||$service==='flags') {
+                $in['app']=$slug;
+                $in['platform']=$app['platform'];
+                $data = ['revision'=>$p['revision'],'values'=>Flags::resolve($p['id'],$this->projects->published($p),$in)];
+                if ($service==='flags') $data['values']=(object)array_filter((array)$data['values'],'is_bool');
+                $etag = '"'.hash('sha256',json_encode($data)).'"';
+                $this->response->setHeader('ETag',$etag)->setHeader('Cache-Control','private, max-age=60')->setHeader('Vary','Origin, X-Project-Key');
+                return $this->request->getHeaderLine('If-None-Match')===$etag ? $this->response->setStatusCode(304) : $data;
+            }
+            $vault=new Connectors($this->projects->db,$this->auth['sign']);
+            $transport=new ProviderHttp();
+            if ($service==='mail') {
+                Fault::check($kind==='server','server_only',403);
+                return (new TransactionalMail($this->projects->db,$vault,$transport,$this->auth['sign']))->send($app,$in);
+            }
+            $db = $this->projects->storeFor($p,$app,'auth');
+            $key=$this->request->getHeaderLine('X-Installation-Key');
+            $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
+            $token = $this->request->getHeaderLine('Authorization');
+            $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
+            if ($service==='licenses') {
+                Fault::check($kind==='public','denied',403);
+                if ($token!=='') Fault::check(in_array('auth',$p['services'],true),'auth_required',403);
+                $subject=$token===''?null:Identity::subject($db,$token);
+                Fault::check($key==='' || preg_match('/^[a-f0-9]{64}$/D',$key),'installation_required');
+                Fault::check($fp==='' || preg_match('/^[a-f0-9]{64}$/D',$fp),'fingerprint_required');
+                $licenses=new Licensing($this->projects->db,$p,$this->auth['sign']);
+                if ($part==='redeem') {
+                    $this->limit('license-redeem',12);
+                    return $licenses->redeem($in,$subject,$key,$fp);
+                }
+                Fault::check($part==='check','unknown_action',404);
+                return $licenses->access($subject,$key,$fp);
+            }
+            if ($service==='auth') {
+                $this->limit('identity',12);
+                if ($part==='register') {
+                    Fault::check(!in_array('closed_registration',$p['services'],true),'registration_closed',403);
+                    Budget::check($this->projects->root,'registration',$p['id'],15);
+                }
+                if (in_array($part,['request-reset','request-verification'],true)) {
+                    $email=strtolower(Fault::text($in['email'] ?? '',254));
+                    Budget::check($this->projects->root,'mail',$email,2);
+                    Budget::check($this->projects->root,'mail-total','all',6);
+                }
+                $mailer=null;
+                if (in_array($part,['request-reset','request-verification'],true)) {
+                    $mail=new TransactionalMail($this->projects->db,$vault,$transport,$this->auth['sign']);
+                    $mailer=static fn($email,$purpose,$code)=>$mail->send($app,[
+                        'request_id'=>bin2hex(random_bytes(16)),'to'=>$email,'code'=>$code],$purpose);
+                }
+                return Identity::handle($db,$part,$in,$token,$mailer);
+            }
+            Fault::check($kind==='server' || in_array('auth',$p['services'],true),'auth_required',403);
+            $subject = $kind==='server' ? 'server' : Identity::subject($db,$token);
+            if ($service==='ai') {
+                if ($kind==='public') {
+                    Fault::check(in_array('licenses',$p['services'],true),'license_required',403);
+                    $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp);
+                    Fault::check(in_array('ai',$access['features'],true),'license_required',403);
+                }
+                $this->limit('ai',10);
+                return (new Ai($this->projects->db,$vault,$transport))->generate($app,$in);
+            }
+            $objects=$service==='objects';
+            if ($objects) $service='storage';
+            $protected=in_array('require_'.$service,$p['services'],true);
+            if ($kind!=='server' && $protected) {
+                $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp);
+                Fault::check(in_array($service,$access['features'],true),'license_required',403);
+            }
+            if ($objects) {
+                $result=(new Objects($this->projects->db,$vault,$transport))->handle($app,$subject,$in);
+                return isset($result['body'])?$this->fileResponse($result):($unified?['backend'=>$backend]+$result:$result);
+            }
+            if ($app['share_auth']!==$app['share_data']) $db=$this->projects->storeFor($p,$app,'data');
+            if ($service==='database') {
+                $principal=$kind==='server'?'server:'.$slug:$subject;
+                return $this->projects->database($db,$principal)->documents($part,$in);
+            }
+            if (($in['op'] ?? '')==='download') {
+                $id=Fault::text($in['id'] ?? '',32);
+                $row=$db->one("SELECT name,mime,body FROM files WHERE id=? AND (subject=? OR ?='server')",[$id,$subject,$subject]);
+                return $this->fileResponse($row);
+            }
+            if ($protected) {
+                Fault::check(($in['op'] ?? '')!=='link' && !in_array($in['public'] ?? false,[true,'1',1],true),'private_download_required',403);
+            }
+            $out = Data::files($db,$subject,$in,$p['quota'],$app);
+            if ($unified) $out['backend']=$backend;
+            if (($in['op'] ?? '')==='link') {
+                $expires = time()+300;
+                $out['query'] = '?expires='.$expires.'&sig='.hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$out['id'].'/'.$expires,$this->auth['sign']);
+            }
+            return $out;
+        });
+    }
+
+    public function download(string $project,string $env,string $id,string $slug)
+    {
+        return $this->run(function () use ($project,$env,$id,$slug) {
+            $this->limit('download',45);
+            $p = $this->projects->find($project,$env);
+            Fault::check($p['enabled'] && in_array('storage',$p['services'],true),'disabled',403);
+            Fault::check(!in_array('require_storage',$p['services'],true),'private_download_required',403);
+            $expires = (int)$this->request->getGet('expires');
+            $sig = hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$id.'/'.$expires,$this->auth['sign']);
+            $signed = $expires>=time() && hash_equals($sig,(string)$this->request->getGet('sig'));
+            $app=$this->projects->platform()->app($p['id'],$slug);
+            StoragePolicy::resolve($app,['backend'=>'local']);
+            Fault::check(in_array('files.read',$app['scopes'],true),'denied',403);
+            (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
+            $row = $this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND (public=1 OR CAST(? AS INTEGER)=1)',[$id,(int)$signed]);
+            return $this->fileResponse($row);
+        });
+    }
+
+    private function fileResponse(?array $row)
+    {
+        Fault::check($row,'not_found',404);
+        return $this->response->setHeader('Content-Disposition',"attachment; filename*=UTF-8''".rawurlencode($row['name']))
+            ->setHeader('Content-Security-Policy',"default-src 'none'; sandbox")->setContentType($row['mime'])->setBody($row['body']);
+    }
+}

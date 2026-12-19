@@ -1,0 +1,77 @@
+# Handoff
+
+Flow: **Codex implements** (this document, `UI-REDESIGN.md`, `DISK-USAGE.md`) then **Claude Code verifies** (`REVIEW-CHECKLIST.md`). One owner, personal use. Nothing is deployed to production.
+
+## State before this task (Codex's last report, 19 Dec 2026)
+
+- All 16 console sections migrated to Vue 3 + TypeScript + Vite. Legacy settings and unregistered routes removed.
+- Per-app storage selection, quotas and SDK support. Central email service (Resend and SMTP adapters). Database isolation, schema validation, indexes, revision protection. Analytics dashboard with date filters, event details and AI cost estimates.
+- Passed: desktop and mobile browser tests, database concurrency tests, API integration tests, Dart analysis, release package verification.
+- Release files in `release/`: `api.almhdy24.com.zip`, `panel.almhdy24.com.zip`, `elmahdi-cloud-dart.zip`.
+- **Still unverified**: live provider integrations, and production hosting compatibility. Crash Reporting is deferred.
+
+New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 FastCGI, `open_basedir`, a long `disable_functions` list, and **`display_errors` on**.
+
+## Task for Codex
+
+1. Create branch `ui-redesign` from the current main.
+2. Implement the phases of `docs/UI-REDESIGN.md` in order. Phase 6.8 and `docs/DISK-USAGE.md` include the new Usage page and the `owner/disk` and `owner/disk-settings` actions.
+3. After each phase: `npm run check && npm run build` (panel), `php -l` on touched PHP and the targeted tests for it, then commit and update the table below.
+4. Do not run browsers or Playwright. Put anything that needs one in "Manual checks for the owner".
+5. Do not deploy, do not touch production, do not commit secrets or SQLite files.
+6. At the end, rebuild the release zips, write the summary section below, and stop. Do not review your own work beyond the checks above; Claude Code does that.
+
+### Phase status (Codex updates this)
+
+| Phase | Scope | Status | Commit | Notes |
+|---|---|---|---|---|
+| 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | todo | | |
+| 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | todo | | |
+| 3 | Tokens, shell, scope bar, accessibility | todo | | |
+| 4 | Overview status page + attention rules | todo | | |
+| 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | todo | | |
+| 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | todo | | |
+| 7 | Prettier formatting commit (optional) | todo | | |
+
+If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
+
+### Decisions log (Codex appends one line per non-obvious decision)
+
+- 
+
+### Deviations from the spec (Codex appends; say why)
+
+- 
+
+### Manual checks for the owner (browser or real host needed)
+
+- [ ] Reload on `#/p/<project>/prod/config` keeps project and environment.
+- [ ] Prod band visible; test environment has no band; switching test/prod keeps the section.
+- [ ] Delete-file, revoke-license, restore and log-out-everywhere dialogs show red confirm with a specific verb.
+- [ ] Creating a key: Esc and backdrop do not close the dialog until "نسخت المفتاح" is ticked; copy works; closing clears it.
+- [ ] After disabling a user, the search text and scroll position remain.
+- [ ] Let the session expire with a form open: re-login dialog appears and the form content stays.
+- [ ] Phone (360px): bottom tabs, scope sheet, dialogs as bottom sheets with the keyboard open, no horizontal scroll.
+- [ ] Usage page numbers roughly match Plesk's disk usage; budget edit works; warning rows appear at the thresholds.
+
+### Summary (Codex fills at the end)
+
+- 
+
+## Task for Claude Code
+
+Follow `docs/REVIEW-CHECKLIST.md`. Write `docs/REVIEW-REPORT.md`, fix P0 and P1 in small commits, re-verify each.
+
+## Prompts to paste
+
+**Codex** (from the repo root):
+
+```
+Read AGENTS.md, docs/HANDOFF.md, docs/UI-REDESIGN.md and docs/DISK-USAGE.md completely, then implement the phases in order on a new branch named ui-redesign. Start with phases 1 and 2. After each phase run only: npm run check and npm run build inside panel.almhdy24.com, php -l on touched PHP files, and the targeted tests for the area you changed. Commit per phase and update the phase table in docs/HANDOFF.md. Do not run browsers, Playwright or any heavy tool. Do not deploy and do not touch production. Keep Dialog, Grid, Scopes and api.ts changes backward compatible. Be economical: do not re-read unchanged files and do not print large outputs. Do not ask for approval on minor things; decide, proceed, log the decision in docs/HANDOFF.md. When done, rebuild the release zips and fill the Summary section. Double check the Double check: before reporting any step as verified, re-verify it by a second method.
+```
+
+**Claude Code** (after Codex finishes):
+
+```
+You are the verifier. Read CLAUDE.md, AGENTS.md, docs/HANDOFF.md and docs/REVIEW-CHECKLIST.md completely. Review the ui-redesign branch against main in this order: security, logic, structure and ordering, personal-use fit, hosting compatibility. Static review first (git diff, grep, php -l, npm run check, npm run build, targeted PHPUnit). Do not run Playwright, browsers, emulators or any heavy tool; put browser-only checks in the report as owner manual checks. Write docs/REVIEW-REPORT.md in the format from the checklist. Then fix P0 and P1 findings in separate small commits, each re-verified, without refactoring beyond the findings. Do not deploy. Do not ask for approval on minor things; decide, proceed and report. Double check the Double check: re-verify every claim you mark as verified with a second independent method before reporting done.
+```

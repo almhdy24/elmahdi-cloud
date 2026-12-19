@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import Grid from '../components/Grid.vue'
+import Dialog from '../components/Dialog.vue'
+import {ref,computed} from 'vue'
+import {useRoute} from 'vue-router'
+import {data,service,ctx,change,refresh,date,type License} from '../api'
+const route=useRoute()
+const active=service('licenses')
+const user=active&&service('auth')?data.value.users.find(u=>u.id===route.query.user)?.id:''
+const fresh=(subject='')=>({label:'',subject,mode:subject?'account':'device',hardware:'off',fingerprint:'',features:'pro',seats:1,days:30})
+const f=ref(fresh(user)),op=ref(user?'issue':''),current=ref<License>(),seat=ref(''),days=ref(30),q=ref(ctx.search)
+const guards=ref(['database','storage'].filter(s=>service('require_'+s)))
+const names:Record<string,string>={account:'حساب',device:'جهاز',combined:'حساب وجهاز'}
+const states:Record<string,string>={active:'نشط',pending:'بانتظار التفعيل',expired:'منتهي',revoked:'ملغى'}
+const actions:Record<string,string>={issue:'إصدار ترخيص',policy:'شروط الوصول',invite:'إصدار رمز بديل',cancel:'إبطال الرمز',release:'تحرير جهاز',extend:'تمديد الترخيص',revoke:'إلغاء الترخيص نهائياً'}
+const pending=computed(()=>!!current.value&&current.value.code_until*1000>Date.now())
+const canInvite=computed(()=>{const l=current.value;return l&&!l.revoked&&l.status!=='expired'&&(l.mode==='account'?!l.subject:l.devices.length<l.seats)})
+function search(offset=0){ctx.search=q.value;ctx.offset=offset;return refresh()}
+async function save(password:string){
+ const v=f.value
+ if(op.value==='policy')return change('license-policy',{password,guards:guards.value})
+ if(op.value==='issue')return change('license',{...v,op:'issue',password,subject:v.mode==='device'?'':v.subject,
+  hardware:v.mode==='account'?'off':v.hardware,fingerprint:v.hardware==='pinned'&&v.mode!=='account'?v.fingerprint:'',
+  seats:v.mode==='account'?0:v.hardware==='pinned'?1:v.seats,features:v.features.split(/[,،]/).map(s=>s.trim())})
+ return change('license',{op:op.value,password,id:current.value?.id,seat:seat.value,days:days.value})
+}
+</script>
+<template>
+<div class="empty" v-if="!active">فعّل Licenses من <RouterLink to="/settings">إعدادات Project</RouterLink> ثم أضف <code>licenses.use</code>.</div>
+<template v-else>
+<form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="الاسم أو معرّف الترخيص أو الحساب" aria-label="بحث في التراخيص" maxlength="80">
+<button>بحث</button><button type="button" @click="op='policy'">شروط الوصول</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();op='issue'">إصدار ترخيص</button></form>
+<p class="hint">التراخيص على مستوى Environment. يحدّد اختيار App قائمة الحسابات المتاحة للربط.</p>
+<Grid :rows="data.licenses" :headers="['الترخيص','الربط','المزايا','الأجهزة','الحالة','الانتهاء']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'دائم']" v-slot="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">إدارة</button></Grid>
+<div class="tools"><button v-if="ctx.offset" @click="search(ctx.offset-25)">السابق</button><button v-if="data.more" @click="search(ctx.offset+25)">التالي</button></div>
+<h2>آخر العمليات</h2><Grid :rows="data.events" :headers="['الترخيص','العملية','التوقيت']" :cells="r=>[r.label,r.action,date(r.created)]"/>
+<Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
+<p>{{names[current.mode]}} · {{states[current.status]}} · {{current.hardware}}</p><pre>{{current.id}}</pre>
+<template v-if="current.subject"><p>الحساب</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>
+<Grid v-if="current.seats" :rows="current.devices" :headers="['الجهاز','التفعيل']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
+<button @click="seat=row.id;op='release'">تحرير</button></Grid>
+<p v-if="pending">رمز صالح حتى {{date(current.code_until)}}</p>
+<div v-if="!current.revoked" class="tools"><button v-if="canInvite" @click="op='invite'">{{pending?'استبدال الرمز':'إصدار رمز'}}</button>
+<button v-if="pending" @click="op='cancel'">إبطال الرمز</button><button v-if="current.expires" @click="op='extend'">تمديد</button>
+<button class="danger" @click="op='revoke'">إلغاء الترخيص</button></div>
+</Dialog>
+<Dialog v-else-if="op" :title="actions[op]" password :submit="save" @close="op=''">
+<template v-if="op==='issue'">
+<label>اسم الترخيص<input required name="label" v-model.trim="f.label" maxlength="80"></label>
+<label>الربط<select name="mode" v-model="f.mode"><option v-for="(title,key) in names" :key="key" :value="key" :disabled="key!=='device'&&!service('auth')">{{title}}</option></select></label>
+<label v-if="f.mode!=='device'">الحساب<select v-model="f.subject" name="subject"><option value="">أول حساب يستخدم الرمز</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}} {{u.verified?'':' · غير مؤكد'}}</option></select></label>
+<template v-if="f.mode!=='account'"><label>Hardware ID<select v-model="f.hardware" name="hardware"><option value="off">بدون بصمة</option><option value="required">ربط عند التفعيل</option><option value="pinned">بصمة محددة مسبقاً</option></select></label>
+<label v-if="f.hardware==='pinned'">SHA-256 فقط<input name="fingerprint" class="mono" v-model.trim="f.fingerprint" required pattern="[a-f0-9]{64}"></label>
+<label v-else>عدد الأجهزة<input v-model.number="f.seats" type="number" required min="1" max="25"></label>
+<small>كل رمز يُفعّل جهازاً واحداً.</small></template>
+<label>المزايا<input dir="ltr" name="features" v-model="f.features" required></label><small>مثال · <code>pro, database, storage, ai</code></small>
+<label>المدة بالأيام · صفر للدائم<input name="days" type="number" required min="0" max="3650" v-model.number="f.days"></label></template>
+<template v-else-if="op==='policy'"><p>اشترط ترخيصاً بالميزة المقابلة لكل خدمة. يشمل Storage كلا النوعين.</p><label v-for="key in ['database','storage']" :key="key" class="check"><input type="checkbox" v-model="guards" :value="key">{{key}}</label></template>
+<template v-else><p>{{current?.label}}</p>
+<label v-if="op==='extend'">أيام إضافية<input type="number" v-model.number="days" required min="1" max="3650"></label>
+<p v-else class="warning">{{op==='revoke'?'سيتوقف الوصول لكل الأجهزة المرتبطة.':'سيُبطل أي رمز معلّق لهذا الترخيص.'}}</p></template>
+</Dialog></template>
+</template>

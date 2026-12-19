@@ -1,0 +1,88 @@
+import {ref, shallowRef, computed, reactive} from 'vue'
+import {errors} from './messages'
+export const local=location.hostname==='127.0.0.1'
+export const api=(local?'http://127.0.0.1:8788':'https://api.almhdy24.com')+'/api/v1/'
+export type Dict=Record<string,unknown>
+export interface Project {project:string;env:string;name:string;enabled:number;services:string[];version:number;revision:number;draft:string;description:string;quota:number;registration:boolean}
+export interface App {slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
+export interface Usage {app:string;metric:string;day:string;count:number;cost:number;failures:number;units_in:number;units_out:number}
+export interface License {id:string;label:string;subject:string;features:string[];mode:string;status:string;seats:number;expires:number;revoked:number;devices:{id:string;name:string;created:number}[];code_until:number;hardware:string}
+export interface Metrics {requests:number;events:number;ai:number;cost:number;failures:number;input:number;output:number}
+export interface Report {event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
+export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:string}>
+export interface MailConfig {app:string;provider:string;sender:string;per_minute:number;retries:number;templates:Templates}
+export interface View {
+ templates:Templates;email_settings:MailConfig[];suppressed:number
+ deliveries:{app:string;purpose:string;provider:string;status:string;attempts:number;created:number;updated:number}[]
+ mail_usage:{app:string;status:string;total:number}[]
+ report:Report
+ selected:Project;projects:Project[];apps:App[];allowed_scopes:string[]
+ history:{revision:number;reason:string;created:number}[];published:string
+ users:{id:string;name:string;email:string;active:number;verified:number;created:number}[]
+ keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number}[]
+ usage:Usage[];audit:{action:string;created:number}[];logs:View['audit'];keys_active:number
+ providers:{service:string;enabled:number;settings:Record<string,string>;updated:number}[]
+ routes:{app:string;alias:string;model:string;provider:string;price_in:number;price_out:number;max_output:number;enabled:number}[]
+ remote:{app:string;bytes:number;files:number}[]
+ notices:{id:number;title:string;body:string;app:string;active:number;expires:number}[]
+ objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
+ licenses:License[];more:boolean;events:{label:string;action:string;created:number}[]
+ local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number};bytes:number;used:number
+ files:{id:string;name:string;public:number;folder:string;bytes:number}[]
+ collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string
+}
+export const titles:Record<string,string>={overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
+Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
+export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''), secret=ref(''),secretTitle=ref('')
+export const view=shallowRef<View>(), p=computed(()=>view.value!.selected), data=computed(()=>view.value!)
+export const ctx=reactive({project:'',env:'',target:'',section:'overview',collection:'',after:'',search:'',offset:0})
+export const date=(time:number)=>time?new Date(time*1000).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):'—'
+export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
+export const service=(key:string)=>p.value.services.includes(key)
+let timer=0,epoch=0
+export function inform(message:string){toast.value=message;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
+export function clear(){session.value=false;epoch++;secret.value='';view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
+export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
+export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
+ let res:Response
+ try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
+ catch{throw Error('تعذّر الاتصال بالخادم. تحقّق من الشبكة.')}
+ const result=await res.json().catch(()=>({code:'HTTP '+res.status}))
+ if(res.status===401)clear()
+ if(!result.ok)throw Error(errors[result.code]||result.code||'تعذر تنفيذ الطلب')
+ return result
+}
+export async function refresh(){
+ const id=++epoch
+ loading.value=true;error.value=''
+ try{
+  const result=await request<View>('view',{...ctx,report:ctx.section==='analytics'?{}:undefined,project:ctx.project||undefined,env:ctx.env||undefined})
+  if(id!==epoch)return
+  ctx.project=result.selected.project;ctx.env=result.selected.env;view.value=result
+ }catch(e){if(id===epoch){view.value=undefined;error.value=(e as Error).message}}
+ finally{if(id===epoch)loading.value=false}
+}
+export async function run(work:()=>Promise<unknown>){
+ if(busy.value)return
+ busy.value=true;error.value=''
+ try{return await work()}catch(e){error.value=e instanceof SyntaxError?'راجع صيغة JSON':(e as Error).message;throw e}
+ finally{busy.value=false}
+}
+export async function change(action:string,body:object={}){
+ await run(async()=>{
+  const r=await request(action,{...ctx,version:p.value.version,...body})
+  if(action==='create'){Object.assign(ctx,{project:(body as Project).project,env:(body as Project).env,target:''});resetPage()}
+  if(r.secret||r.digest){
+   secretTitle.value=r.digest?'بصمة الاستعادة':r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ المفتاح الآن'
+   secret.value=String(r.secret||r.digest)
+  }
+  await refresh()
+  if(!secret.value)inform(action==='draft'?'حُفظت المسودة بانتظار النشر':'تم الحفظ')
+ })
+}
+export async function choose(project:string,env:string,target=''){
+ if(busy.value)return
+ Object.assign(ctx,{project,env,target});resetPage();await refresh()
+}
+export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
+
