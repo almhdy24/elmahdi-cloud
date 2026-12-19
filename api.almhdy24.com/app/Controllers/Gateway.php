@@ -155,7 +155,7 @@ final class Gateway extends BaseController
             $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
                 ($upload ? ['op'=>'upload']+$this->request->getPost() : $this->input(self::BODY_LIMITS[$service] ?? self::BODY_DEFAULT));
             if ($upload) Fault::check((int)$this->request->getHeaderLine('Content-Length')<=self::UPLOAD_LIMIT,'too_large',413);
-            $read = in_array($in['op'] ?? '',['list','get','link','download'],true);
+            $read = in_array($in['op'] ?? '',['list','get','changes','link','download'],true);
             $unified=$service==='app-storage';
             if ($unified) {
                 $backend=StoragePolicy::resolve($app,$in);

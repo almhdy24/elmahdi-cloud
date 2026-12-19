@@ -13,7 +13,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | Route | Methods | Scope | Notes |
 |---|---|---|---|
 | `config`, `flags`, `notices` | GET | `config.read`, `flags.read`, `notices.read` | ETag and `If-None-Match` for config and flags |
-| `database/{collection}` | GET, POST | `documents.read` / `documents.write` | ops `create edit delete list get`; page size 1 to 20; document at most 12288 bytes; edit and delete need `revision`; `stale` 409 returns `details.revision` and `details.current` |
+| `database/{collection}` | GET, POST | `documents.read` / `documents.write` | ops `create edit delete list get changes`; `changes` (scope `documents.read`) takes `after` (sequence, 0 first) and `limit` (1 to 100) and returns `changes` (latest state per document: `{seq,id,deleted,revision,data}` or a tombstone `{seq,id,deleted:true}`), `cursor`, `more` and `reset` (cursor older than the 30 days tombstones are kept: start again from 0); a person only sees their own documents; page size 1 to 20; document at most 12288 bytes; edit and delete need `revision`; `stale` 409 returns `details.revision` and `details.current` |
 | `auth/{op}` | POST | `auth.start` | ops: `register login refresh logout logout-all me profile sessions revoke request-verification verify request-reset reset delete-account`; 12 requests per minute per IP |
 | `licenses/redeem`, `licenses/check` | POST | `licenses.use` | public key only |
 | `app-storage`, `storage`, `objects` | POST | `files.*`, `objects.*` | local files at most 1 MiB, types jpeg, png, webp, pdf, plain text |

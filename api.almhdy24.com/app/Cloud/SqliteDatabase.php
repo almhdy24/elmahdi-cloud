@@ -101,12 +101,55 @@ final class SqliteDatabase implements DatabaseAdapter
         });
     }
 
+    private bool $feed=false;
+
+    /** Forward-only and idempotent: older databases gain the change feed on first use. */
+    private function ensureChanges(): void
+    {
+        if ($this->feed) return;
+        $this->db->query('CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,collection TEXT NOT NULL,id TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL)');
+        $this->db->query('CREATE INDEX IF NOT EXISTS change_feed ON changes(collection,subject,seq)');
+        $this->feed=true;
+    }
+
+    private function record(string $collection,string $id,?string $subject): void
+    {
+        if ($subject===null) return;
+        $this->db->query('INSERT INTO changes(collection,id,subject,created) VALUES(?,?,?,?)',[$collection,$id,$subject,time()]);
+        // Tombstones are kept 30 days. A client that was away longer is told to start over.
+        $this->db->query('DELETE FROM changes WHERE created<?',[time()-30*86400]);
+    }
+
+    /** Offline sync: what changed after a sequence number, deletions as tombstones, one entry per document. */
+    private function changes(string $name,array $in,mixed $version): array
+    {
+        $after=filter_var($in['after']??0,FILTER_VALIDATE_INT);
+        $limit=filter_var($in['limit']??50,FILTER_VALIDATE_INT);
+        Fault::check($after!==false && $after>=0 && $limit>=1 && $limit<=100,'invalid_limit');
+        $scope=$this->subject!==null?' AND c.subject=?':'';
+        $args=$this->subject!==null?[$name,$this->subject]:[$name];
+        $oldest=$this->db->one('SELECT min(seq) n FROM changes')['n'];
+        $reset=$after>0 && $oldest!==null && $after<$oldest-1;
+        $rows=$this->db->rows("SELECT c.seq,c.id,d.revision,d.data FROM changes c LEFT JOIN documents d ON d.id=c.id AND d.collection=c.collection
+            WHERE c.collection=?$scope AND c.seq>? AND c.seq=(SELECT max(seq) FROM changes x WHERE x.collection=c.collection AND x.id=c.id)
+            ORDER BY c.seq LIMIT ".($limit+1),[...$args,$after]);
+        $more=count($rows)>$limit;
+        $rows=array_slice($rows,0,$limit);
+        $out=[];
+        foreach ($rows as $r) {
+            $out[]=$r['revision']===null?['seq'=>$r['seq'],'id'=>$r['id'],'deleted'=>true]
+                :['seq'=>$r['seq'],'id'=>$r['id'],'deleted'=>false,'revision'=>$r['revision'],'data'=>json_decode($r['data'])];
+        }
+        // Sequence numbers are per database, so a client keeps the last seq it saw. An empty page keeps its cursor.
+        return ['changes'=>$out,'cursor'=>$out?end($out)['seq']:$after,'more'=>$more,'reset'=>(bool)$reset,'schema_version'=>$version];
+    }
+
     public function documents(string $collection,array $in): array
     {
         $name=Fault::slug($collection);
         $op=$in['op']??'';
-        Fault::check(in_array($op,['create','edit','delete','list','get'],true),'invalid_operation');
-        $read=in_array($op,['list','get'],true);
+        Fault::check(in_array($op,['create','edit','delete','list','get','changes'],true),'invalid_operation');
+        $read=in_array($op,['list','get','changes'],true);
         $work=function () use ($name,$in,$op,$read) {
             $row=$this->current($name);
             Fault::check($row,'unknown_collection',404);
@@ -118,11 +161,13 @@ final class SqliteDatabase implements DatabaseAdapter
                 $where.=' AND subject=?';
                 $params[]=$this->subject;
             }
-            if ($op!=='create' && $op!=='list') {
+            if (!in_array($op,['create','list','changes'],true)) {
                 $id=Fault::text($in['id']??'',32);
                 $where.=' AND id=?';
                 $params[]=$id;
             }
+            if ($op!=='list' && $op!=='get') $this->ensureChanges();
+            if ($op==='changes') return $this->changes($name,$in,$row['version']);
             if ($read) {
                 $limit=filter_var($in['limit']??20,FILTER_VALIDATE_INT);
                 Fault::check($limit>=1 && $limit<=20,'invalid_limit');
@@ -167,10 +212,12 @@ final class SqliteDatabase implements DatabaseAdapter
             if ($op==='create') {
                 $id=bin2hex(random_bytes(16));
                 $this->db->query('INSERT INTO documents(id,collection,subject,data,updated) VALUES(?,?,?,?,?)',[$id,$name,$this->subject??'server',$body,time()]);
+                $this->record($name,$id,$this->subject??'server');
                 return ['id'=>$id,'revision'=>1,'schema_version'=>$row['version']];
             }
             $revision=filter_var($in['revision']??0,FILTER_VALIDATE_INT);
             Fault::check($revision>0,'stale',409);
+            $owner=$this->db->one("SELECT subject FROM documents WHERE $where",$params)['subject'] ?? null;
             $sql=$op==='edit'?'UPDATE documents SET data=?,updated=?,revision=revision+1':'DELETE FROM documents';
             $args=$op==='edit'?[$body,time()]:[];
             if (!$this->db->query("$sql WHERE $where AND revision=?",[...$args,...$params,$revision])->rowCount()) {
@@ -178,6 +225,7 @@ final class SqliteDatabase implements DatabaseAdapter
                 $now=$this->db->one("SELECT revision,data FROM documents WHERE $where",$params);
                 throw new Fault('stale',409,$now?['revision'=>$now['revision'],'current'=>json_decode($now['data'])]:[]);
             }
+            $this->record($name,$id,$owner);
             return ['id'=>$id,'revision'=>$op==='edit'?$revision+1:null,'schema_version'=>$row['version']];
         };
         return $read?$work():$this->write($work);

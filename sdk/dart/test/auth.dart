@@ -33,6 +33,7 @@ Future<void> main() async {
         if (request.headers['Authorization'] != 'Bearer a$serverGeneration') return json({'ok': false, 'code': 'unauthorized'}, 401);
         if (body['op'] == 'create') return json({'ok': true, 'id': 'd1', 'revision': 1});
         if (body['op'] == 'edit') return json({'ok': false, 'code': 'stale', 'message_key': 'stale', 'details': {'revision': 4, 'current': {'t': 'z'}}}, 409);
+        if (body['op'] == 'changes') return json({'ok': true, 'changes': [{'seq': 5, 'id': 'd1', 'deleted': false, 'revision': 2, 'data': {'t': 'x'}}, {'seq': 6, 'id': 'd2', 'deleted': true}], 'cursor': 6, 'more': false, 'reset': false});
         return json({'ok': true, 'documents': [{'id': 'd1', 'revision': 1, 'data': {'t': 'x'}}], 'next': null});
       case 'auth/delete-account':
         return json({'ok': true});
@@ -83,6 +84,8 @@ Future<void> main() async {
   auth.session = CloudSession('u1', 'a$serverGeneration', 'r$serverGeneration', now + 900);
   await auth.deleteAccount('a-long-enough-pass');
   check(auth.session == null && log.contains('auth/delete-account'), 'deleteAccount clears the session');
+  final feed = await notes.changes(cursor: 4);
+  check(feed.cursor == 6 && !feed.more && feed.changes[0].document!.revision == 2 && feed.changes[1].deleted && feed.changes[1].document == null, 'changes feed');
   // Retries: a mutation keeps one idempotency key across attempts; reads retry without one; conflicts never retry.
   final keys = <String?>[];
   var failures = 2, attempts = 0;

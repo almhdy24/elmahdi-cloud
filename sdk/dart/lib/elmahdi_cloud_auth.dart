@@ -251,4 +251,32 @@ final class CloudDocuments {
 
   Future<void> delete(String id, int revision) =>
       _op({'op': 'delete', 'id': id, 'revision': revision});
+
+  /// Offline sync. Pass the [cursor] of the previous call (0 the first time). Each entry is the latest state of one
+  /// document, or a tombstone. Repeat while [more]; when [reset] is true the cursor is too old: drop local copies
+  /// and start again from 0.
+  Future<CloudChanges> changes({int cursor = 0, int limit = 50}) async {
+    final r = await _op({'op': 'changes', 'after': cursor, 'limit': limit});
+    return CloudChanges(
+        (r['changes'] as List).cast<Map<String, dynamic>>().map((c) => CloudChange(
+            c['id'] as String, c['deleted'] == true,
+            c['deleted'] == true ? null : CloudDocument(c['id'] as String, c['revision'] as int, Map<String, dynamic>.from(c['data'] as Map)))).toList(),
+        r['cursor'] as int,
+        r['more'] == true,
+        r['reset'] == true);
+  }
+}
+
+final class CloudChange {
+  final String id;
+  final bool deleted;
+  final CloudDocument? document;
+  const CloudChange(this.id, this.deleted, this.document);
+}
+
+final class CloudChanges {
+  final List<CloudChange> changes;
+  final int cursor;
+  final bool more, reset;
+  const CloudChanges(this.changes, this.cursor, this.more, this.reset);
 }

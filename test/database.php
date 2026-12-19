@@ -115,7 +115,29 @@ verify($listed===[$digests[3],$digests[2],$digests[1]]);
 rejects('wrong_digest',fn()=>$change('restore',['digest'=>$digests[0]]));
 $change('restore',['digest'=>$digests[1]]);
 verify(is_file(preg_replace('/\.sqlite$/','',$store->path).'.prerestore.backup'));
-echo "PASS account-only sharing, tenant boundaries, schema history, type checks, per-user uniqueness, indexed filters, pagination, race, restore\n";
+// Change feed: one entry per document after a cursor, deletions as tombstones, nothing from other people.
+// The restore above replaced the file, so use fresh handles.
+$store=new Store($store->path);
+$alice=$projects->database($store,'alice');
+$bob=$projects->database($store,'bob');
+$owner=$projects->database($store,null);
+$cursor=$alice->documents('notes',['op'=>'changes'])['cursor'];
+$mk=fn($c)=>['op'=>'create','data'=>(object)['code'=>$c,'done'=>false]];
+$feedDoc=$alice->documents('notes',$mk('feed-1'))['id'];
+$bob->documents('notes',$mk('feed-bob'));
+$alice->documents('notes',['op'=>'edit','id'=>$feedDoc,'revision'=>1,'data'=>(object)['code'=>'feed-1','done'=>true]]);
+$feed=$alice->documents('notes',['op'=>'changes','after'=>$cursor]);
+verify(count($feed['changes'])===1 && $feed['changes'][0]['id']===$feedDoc && $feed['changes'][0]['revision']===2
+    && $feed['changes'][0]['data']->done===true && !$feed['changes'][0]['deleted'] && !$feed['more'] && !$feed['reset']);
+$alice->documents('notes',['op'=>'delete','id'=>$feedDoc,'revision'=>2]);
+$gone=$alice->documents('notes',['op'=>'changes','after'=>$feed['cursor']]);
+verify(count($gone['changes'])===1 && $gone['changes'][0]['deleted']===true && !isset($gone['changes'][0]['data']));
+verify($alice->documents('notes',['op'=>'changes','after'=>$gone['cursor']])['changes']===[]);
+verify(count($owner->documents('notes',['op'=>'changes','after'=>$cursor])['changes'])===2);   // the tombstone and bob's document
+rejects('invalid_limit',fn()=>$alice->documents('notes',['op'=>'changes','limit'=>101]));
+$store->query('DELETE FROM changes WHERE seq<=?',[$cursor]);
+verify($alice->documents('notes',['op'=>'changes','after'=>max(1,$cursor-5)])['reset']===true);
+echo "PASS change feed, account-only sharing, tenant boundaries, schema history, type checks, per-user uniqueness, indexed filters, pagination, race, restore\n";
 } finally {
     foreach (glob($root.'*') as $f) unlink($f);
     rmdir($root);
