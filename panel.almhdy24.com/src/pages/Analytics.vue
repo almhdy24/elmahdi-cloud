@@ -5,7 +5,7 @@ import {computed,ref,watch} from 'vue'
 import {data,ctx,usd,request,run,busy,choose,type Metrics,type View} from '../api'
 const report=ref(data.value.report)
 const from=ref(report.value.from),to=ref(report.value.to),app=ref(''),search=ref('')
-watch(()=>data.value.report,value=>{
+watch(()=>data.value?.report,value=>{
  if(value&&report.value.from===value.from&&report.value.to===value.to&&!report.value.app)report.value=value
 })
 const blank=():Metrics=>({requests:0,events:0,ai:0,failures:0,cost:0,input:0,output:0})

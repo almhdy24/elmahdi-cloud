@@ -37,7 +37,7 @@ for app in ('api.almhdy24.com','panel.almhdy24.com'):
         else:
             assert 'index.html' in names and '.htaccess' in names
             assert not any(f.endswith(('.php','.ts','.vue','.map')) or 'node_modules' in f for f in names)
-            for page in ['Overview','Login','Apps','Keys','Licenses','Config','Database','Analytics','Email','Notifications','Providers','Resources','Ai','Settings','Security']:
+            for page in ['Overview','Login','Apps','Keys','Licenses','Config','Database','Analytics','Email','Notifications','Providers','Resources','Ai','Settings','Activity','Usage']:
                 assert any(f.startswith('assets/'+page+'-') and f.endswith('.js') for f in names),page
     checks.append(hashlib.sha256(target.read_bytes()).hexdigest()+'  '+target.name)
     print(app,len(names),'files',target.stat().st_size,'bytes')

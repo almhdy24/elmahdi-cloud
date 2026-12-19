@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed,ref,onMounted} from 'vue'
 import {data,p,ctx,link,service,usd,formatBytes,isolate,titles} from '../api'
+import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
+const disk=ref<Partial<Snapshot>>()
+onMounted(async()=>{try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}})
 const ratio=(n:number,d:number)=>d?n*100/d:0
 const quota=computed(()=>p.value.quota*1048576)
 const local=computed(()=>ratio(data.value.used,quota.value))
@@ -24,10 +27,15 @@ const attention=computed(()=>{
  const add=(level:string,title:string,note:string,section:string,label:string)=>rows.push({level,title,note,section,label})
  const backup=data.value.backup
  if(!p.value.enabled)add('حرج','البيئة متوقفة','لا يمكن للتطبيقات الوصول إلى الخدمات.','settings','إدارة البيئة')
- if(!backup||Date.now()/1000-backup.created>604800)add('تنبيه',backup?'النسخة الاحتياطية قديمة':'لا توجد نسخة احتياطية لهذا النطاق','أنشئ نسخة قبل تغيير البيانات.','recovery','النسخ')
+ if(!backup||Date.now()/1000-backup.created>604800)add('تنبيه',backup?'النسخة الاحتياطية قديمة':'لا توجد نسخة احتياطية لهذا النطاق','أنشئ نسخة قبل تغيير البيانات.','activity','النسخ')
  if(local.value>=80)add(local.value>=95?'حرج':'تنبيه','التخزين المحلي وصل إلى '+Math.round(local.value)+'%','راجع الملفات المتبقية قبل بلوغ الحد.','storage','الملفات')
  if(p.value.registration&&service('auth'))add('معلومة','التسجيل مفتوح','يمكن للمستخدمين إنشاء حسابات جديدة.','settings','الإعدادات')
  if(pending.value)add('معلومة','مسودة إعدادات غير منشورة','لا تظهر التغييرات للعملاء بعد.','config','مراجعة')
+ const settings=disk.value?.settings
+ if(settings?.budget_mb&&disk.value?.total_bytes!==undefined){
+  const value=percent(disk.value.total_bytes,settings.budget_mb*mib)
+  if(value>=settings.warn_pct)add(value>=settings.crit_pct?'حرج':'تنبيه','المساحة الكلية وصلت إلى '+Math.round(value)+'%','بحسب آخر قياس للمنصة والاستخدام اليدوي.','usage','المساحة')
+ }
  return rows
 })
 const services=computed(()=>[
@@ -46,7 +54,7 @@ const services=computed(()=>[
 <section class="surface" v-if="attention.length"><h2>يحتاج انتباهك</h2>
  <ul class="rows attention"><li v-for="r in attention" :key="r.title">
   <strong :class="r.level==='حرج'?'danger':r.level==='تنبيه'?'warn-text':'info-text'">{{r.level}}</strong>
-  <div>{{r.title}}<small>{{r.note}}</small></div><RouterLink :to="link(r.section)">{{r.label}}</RouterLink>
+  <div>{{r.title}}<small>{{r.note}}</small></div><RouterLink :to="link(r.section,r.section==='activity'?{tab:'backups'}:{})" >{{r.label}}</RouterLink>
  </li></ul>
 </section><p v-else>لا شيء يحتاج انتباهك</p>
 <h2>اليوم · UTC</h2>
@@ -57,7 +65,7 @@ const services=computed(()=>[
  </section>
 </div>
 <div class="panes">
- <section class="surface"><h2>آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('recovery')">كل السجل</RouterLink></section>
+ <section class="surface"><h2>آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('activity')">كل السجل</RouterLink></section>
  <section class="surface"><h2>الخدمات</h2><ul class="rows">
   <li v-for="[key,detail] in services" :key="key"><RouterLink :to="link(key)">{{titles[key]}}</RouterLink>
    <span>{{service(key)?'مفعّلة':'متوقفة'}}<small>{{detail}}</small></span></li>

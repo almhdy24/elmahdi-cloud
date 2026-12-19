@@ -7,6 +7,11 @@ import Scopes from '../components/Scopes.vue'
 import {ref,computed,watch} from 'vue'
 import {change,data,date,scopesFor,isProd,typedFor} from '../api'
 const action=ref(''),kind=ref('public'),app=ref(data.value.apps[0]?.slug||''),id=ref(''),scopes=ref<string[]>([]),filter=ref('')
+const presets=computed(()=>kind.value==='public'?[
+ {label:'إعدادات فقط',scopes:['config.read']},
+ {label:'تطبيق مع حسابات',scopes:['config.read','auth.start','documents.read','documents.write','files.read','files.write']}
+]:[{label:'قراءة المستندات',scopes:['documents.read']},{label:'إرسال البريد',scopes:['mail.send']},{label:'طلبات AI',scopes:['ai.use']}])
+const descriptions={'config.read':'جلب القيم المنشورة','auth.start':'إنشاء الحسابات وتسجيل الدخول','mail.send':'إرسال رسائل من الخادم','files.write':'رفع الملفات المحلية وحذفها','objects.write':'رفع ملفات R2 وحذفها','ai.use':'استخدام المسارات المحددة'}
 const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public'?s!=='mail.send':!['licenses.use','auth.start'].includes(s)))
 watch([app,kind],()=>scopes.value=[])
 function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[]}
@@ -21,6 +26,6 @@ if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 <template v-if="action==='issue'"><label>App<select v-model="app" required><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
 <label>نوع المفتاح<select v-model="kind"><option value="public">Public</option><option value="server">Server</option></select></label>
 <p v-if="kind==='server'" class="warning">احفظه على الخادم فقط. يمنح وصولاً مباشراً للبيانات ضمن صلاحياته.</p>
-<Scopes :options="available" v-model="scopes"/></template>
+<Scopes :presets="presets" :descriptions="descriptions" :options="available" v-model="scopes"/></template>
 <p v-else>سيتوقف المفتاح <bdi>{{id}}</bdi> فوراً.</p></Dialog>
 </template>

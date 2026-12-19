@@ -29,8 +29,8 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
 | 3 | Tokens, shell, scope bar, accessibility | passed | bfa9bdc | Check and build passed. Visual and keyboard checks remain manual. |
 | 4 | Overview status page + attention rules | passed | 4d8ebb5 | Check, build, PHP lint and overview metadata fixture passed. |
-| 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | this phase | Check and build passed. Device checks remain manual. |
-| 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | todo | | |
+| 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | 856e7b0 | Check and build passed. Device checks remain manual. |
+| 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | this phase | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
 | 7 | Prettier formatting commit (optional) | todo | | |
 
 If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
@@ -47,11 +47,15 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 
 - Phase 5. Activity tab points to Recovery until phase 6 merges the routes. Kept the existing responsive table rules.
 
+- Phase 6. Change the workspace after confirmed navigation so cancelled lazy routes keep the current page. Keep navigation mounted between sections. Usage measures managed directories only, caches results, and records complete UTC days on demand. The owner enters external usage and budget in MiB.
+
 ### Deviations from the spec (Codex appends; say why)
 
 - Phase 1. Registration can precede verification, so the warning states who can register without promising verification.
 
 - Phase 4. The original View did not include backup, published config, storage usage or collection count on Overview.
+
+- Phase 6. No safe provider probe or user/file search API exists. Search is labelled as local to the current page (100 users or 50 files). R2 totals come from tracked metadata. No external provider calls or live host tests.
 
 ### Manual checks for the owner (browser or real host needed)
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {link} from '../api'
+import CopyValue from '../components/CopyValue.vue'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
@@ -22,7 +23,7 @@ function edit(row:typeof rows.value[number]){
 <label>Account ID<input required dir="ltr" v-model.trim="f.account"></label><label>Bucket<input required dir="ltr" v-model.trim="f.bucket"></label>
 <label>Access Key ID<input dir="ltr" type="password" autocomplete="new-password" :required="!!f.secret" v-model.trim="f.access"></label></template>
 <label v-if="f.service==='resend'">From<input required type="email" v-model.trim="f.from"></label>
-<template v-if="f.service==='resend-webhook'"><p>Webhook URL</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/webhooks/resend</pre></template>
+<template v-if="f.service==='resend-webhook'"><p>Webhook URL</p><CopyValue label="نسخ Webhook URL" :value="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/webhooks/resend'" /></template>
 <label>{{f.service==='r2'?'Secret Access Key':f.service==='resend-webhook'?'Signing Secret':'API Key'}}<input type="password" dir="ltr" v-model.trim="f.secret" autocomplete="new-password" :required="!!f.access||!data.providers.some(r=>r.service===f.service)"></label>
 </Dialog>
 </template>

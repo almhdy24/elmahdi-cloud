@@ -3,6 +3,7 @@ import {ref} from 'vue'
 const props=defineProps<{value:string;label:string;message?:string}>()
 const field=ref<HTMLTextAreaElement>(),feedback=ref('')
 async function copy(text:string){
+ if(field.value)field.value.value=text
  try{await navigator.clipboard.writeText(text);feedback.value='تم النسخ'}
  catch{
   if(field.value){field.value.value=text;field.value.focus();field.value.select()}

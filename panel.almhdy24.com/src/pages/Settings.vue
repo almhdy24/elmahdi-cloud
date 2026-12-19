@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import {p,change,busy,typedFor,isProd} from '../api'
+import {view,p,change,busy,typedFor,isProd} from '../api'
 import Dialog from '../components/Dialog.vue'
 
 const options:Record<string,string>={auth:'Authentication',config:'Remote Config · Flags',database:'Database',storage:'Storage',licenses:'Licenses'}
@@ -34,7 +34,7 @@ const changes=computed(()=>{
  return rows
 })
 function sync(){original.value=read();f.value=read()}
-watch(()=>p.value?.version,()=>{if(!dirty.value)sync()})
+watch(()=>view.value?.selected.version,version=>{if(version!==undefined&&!dirty.value)sync()})
 async function save(){
  await change('settings',next.value)
  mode.value=undefined

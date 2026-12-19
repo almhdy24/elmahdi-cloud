@@ -32,7 +32,7 @@ export interface View {
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string
 }
-export const titles:Record<string,string>={overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
+export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'Apps',config:'Remote Config · Feature Flags',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',licenses:'Licenses',email:'Email',notifications:'Notifications',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API Keys',security:'الأمان والجلسات',recovery:'Backups · Logs',settings:'إعدادات Project'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في Schema.',invalid_document:'تحقق من تطابق جميع الحقول مع Schema.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن Schema.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ Collection جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع Allowed Backends.',invalid_storage_default:'اختر Default Storage من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة Android صالحاً.',invalid_bundle:'أدخل معرّف حزمة iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
 export const sessionLost=ref(false),refreshing=ref(false),dialogCount=ref(0),errorCode=ref(''),lastRefresh=ref(0)
 let router:Router
@@ -51,6 +51,8 @@ export function lastContext(){
 export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''), secret=ref(''),secretTitle=ref('')
 export const view=shallowRef<View>(), p=computed(()=>view.value!.selected), data=computed(()=>view.value!)
 export const ctx=reactive({project:'',env:'',target:'',section:'overview',collection:'',after:'',search:'',offset:0})
+let loadedKey=''
+const viewKey=()=>[ctx.project,ctx.env,ctx.target,ctx.section].join('/')
 export const typedFor=()=>ctx.project+'/'+ctx.env
 export const isProd=computed(()=>ctx.env==='prod')
 export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
@@ -76,16 +78,16 @@ export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
 }
 export async function refresh(){
  const id=++epoch
- loading.value=!view.value
- refreshing.value=!!view.value
+ loading.value=!view.value||loadedKey!==viewKey()
+ refreshing.value=!loading.value
  error.value='';errorCode.value=''
  try{
-  const result=await request<View>('view',{...ctx,report:ctx.section==='analytics'?{}:undefined,project:ctx.project||undefined,env:ctx.env||undefined})
+  const result=await request<View>('view',{...ctx,section:ctx.section==='activity'?'recovery':ctx.section,report:ctx.section==='analytics'?{}:undefined,project:ctx.project||undefined,env:ctx.env||undefined})
   if(id!==epoch)return
-  ctx.project=result.selected.project;ctx.env=result.selected.env;view.value=result
+  ctx.project=result.selected.project;ctx.env=result.selected.env;view.value=result;loadedKey=viewKey()
   lastRefresh.value=Date.now()
   try{localStorage.setItem('cloud.last',JSON.stringify({project:ctx.project,env:ctx.env}))}catch{}
- }catch(e){if(id===epoch){error.value=(e as Error).message}}
+ }catch(e){if(id===epoch){if(loadedKey!==viewKey())view.value=undefined;error.value=(e as Error).message}}
  finally{if(id===epoch){loading.value=false;refreshing.value=false}}
 }
 export async function run(work:()=>Promise<unknown>){
@@ -142,3 +144,5 @@ const actions:Record<string,string>={
  'disk-settings':'تغيّرت ميزانية القرص'
 }
 export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
+const states:Record<string,string>={ready:'جاهز',pending:'قيد المعالجة',failed:'فشل',active:'نشط',disabled:'متوقف',deleted:'محذوف'}
+export function formatState(value:string){return Object.hasOwn(states,value)?states[value]:value}

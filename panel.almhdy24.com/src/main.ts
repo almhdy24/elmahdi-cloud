@@ -8,7 +8,7 @@ import './style.css'
 const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue')
 const pages:Record<string,string>={
  overview:'Overview',config:'Config',apps:'Apps',keys:'Keys',licenses:'Licenses',database:'Database',
- auth:'Resources',storage:'Resources',objects:'Resources',recovery:'Resources',security:'Security',
+ auth:'Resources',storage:'Resources',objects:'Resources',activity:'Activity',usage:'Usage',
  settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications'
 }
 const router=createRouter({history:createWebHashHistory(),routes:[
@@ -16,12 +16,14 @@ const router=createRouter({history:createWebHashHistory(),routes:[
  ...Object.entries(pages).map(([name,page])=>({
   path:'/p/:project/:env/'+name,component:modules['./pages/'+page+'.vue'],name
  })),
+ ...['security','recovery'].map(section=>({path:'/p/:project/:env/'+section,redirect:(to:import('vue-router').RouteLocationGeneric)=>({name:'activity',params:to.params,query:{...to.query,tab:section==='security'?'sessions':'backups'}})})),
  {path:'/:section',name:'shortcut',component:{template:''}},
  {path:'/:pathMatch(.*)*',redirect:'/overview'}
 ]})
 bindRouter(router)
 router.beforeEach(async to=>{
- if(secret.value||sessionLost.value)return false
+ if(sessionLost.value)return false
+ if(secret.value)return false
  forgetSecret()
  if(to.path==='/login')return session.value?'/overview':true
  if(!session.value){
@@ -32,7 +34,9 @@ router.beforeEach(async to=>{
   }
  }
  if(to.name==='shortcut'){
-  const name=Object.hasOwn(pages,String(to.params.section))?String(to.params.section):'overview'
+  const shortcut=String(to.params.section)
+  const tab=shortcut==='security'?'sessions':shortcut==='recovery'?'backups':''
+  const name=tab?'activity':Object.hasOwn(pages,shortcut)?shortcut:'overview'
   let params=lastContext()
   if(!params){
    loading.value=true
@@ -42,22 +46,28 @@ router.beforeEach(async to=>{
    }catch(e){error.value=(e as Error).message;return false}
    finally{loading.value=false}
   }
-  return {name,params,query:to.query,replace:true}
+  return {name,params,query:tab?{...to.query,tab}:to.query,replace:true}
  }
  const {project,env}=to.params
  if(!validSlug(project)||!validSlug(env))return '/overview'
  const target=to.query.app??''
  if(target!==''&&!validSlug(target))return {name:to.name!,params:to.params,query:{}}
- const section=String(to.name)
- if(project!==ctx.project||env!==ctx.env||target!==ctx.target||section!==ctx.section){
-  loading.value=true
-  view.value=undefined
+ return true
+})
+// A cancelled or failed lazy import must leave the current workspace intact.
+router.afterEach((to,_from,failure)=>{
+ if(failure||!session.value||!to.name||to.name==='shortcut')return
+ const project=String(to.params.project),env=String(to.params.env)
+ const target=String(to.query.app??''),section=String(to.name)
+ const scopeChanged=project!==ctx.project||env!==ctx.env
+ const changed=scopeChanged||target!==ctx.target||section!==ctx.section
+ if(changed){
+  if(scopeChanged)view.value=undefined
   Object.assign(ctx,{project,env,target,section})
   resetPage()
  }
  document.title=titles[section]+' · Elmahdi Cloud'
- await refresh()
- return session.value?true:'/login'
+ if(changed||!view.value)void refresh()
 })
 watch(session,ok=>{if(!ok)router.replace('/login')})
 const app=createApp(Shell)

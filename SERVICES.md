@@ -59,3 +59,14 @@
 
 A recovery view includes backup.digest, the SHA-256 digest of the current SQLite snapshot for the selected scope. Restore still requires the digest, owner password and paused environment.
 The owner overview view also returns used (local file bytes), collection_count, published, and backup metadata for the selected scope. Only recovery includes the digest. Usage counters for requests, mail and AI are environment-wide UTC totals grouped by App.
+
+## Owner usage and activity
+
+The recovery section of `POST /api/v1/owner/view` includes `keys_active` for the selected environment. The Activity page combines that view with existing session and backup operations.
+
+Both disk actions use the console cookie, origin and console-header checks. Supply `project` and `env` for context and audit attribution. The totals and budget cover the installation across all projects and environments.
+
+- `POST /api/v1/owner/disk` reads a cached snapshot, measuring on the first request. Set `refresh: true` to remeasure after the 60-second cooldown. A competing measurement returns `disk_busy` (503). With `cached_only: true`, Overview gets a small summary or `{"cached":false}` without a scan.
+- `POST /api/v1/owner/disk-settings` accepts integer fields `budget_mb` (1–1048576), `external_mb` (0–1048576), `warn_pct` (50–99), `crit_pct` (above warning through 100), and the current `version` (initially 0). A successful save returns updated settings and records an audit event. A version conflict returns `stale` (409). Invalid bounds return `invalid_budget` (422).
+
+The owner supplies the budget and external allowance in MiB. Neither represents a hard limit enforced by the host. `total_bytes` adds that allowance to measured `local_bytes`. The scan covers managed storage and API logs, skips symlinks and reports R2 metadata separately in `remote`. Partition values may be unavailable and do not describe account quota. Category and project breakdowns allocate SQLite space without counting file blobs twice. Per-app table shares are estimates and shared overhead can be unattributed. The scanner checks a five-second budget between work units. A single slow SQLite call can exceed that budget. Check `partial`, `timeout`, `errors` and `measured_at` before comparing results. Only complete measurements update the UTC daily history, retained for up to 90 days. No scheduled job is required.
