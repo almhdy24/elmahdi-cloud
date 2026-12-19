@@ -68,3 +68,23 @@ Nothing below was run against production. Do these in order; stop at the first f
 22. Apps → set `الذكاء الاصطناعي 0`: the Overview card and the Usage page must say "غير مسموح (الحد صفر)", never "بدون حد".
 23. Config: set `min_version` to `2.0.0`, publish, then from an app with version `2.0` call `config`: `update_required` must be false (fixed in this review).
 24. Turn Wi-Fi off and press any save: an Arabic network message appears and typed values stay. Let the session expire in another tab, then save: the re-login dialog keeps the fields.
+
+## Final verification (step 7), each claim with two methods
+
+| Claim | Method 1 | Method 2 |
+|---|---|---|
+| Panel type-checks | `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit`, exit 0 | `vite build` (same sources) built 33 files in 5.9 s |
+| UI harness: 2156 checks, 0 failures, incl. 1887 hostile renders over 111 variants, request() failure shapes, PHP error-code scan, scope scan | `node test/ui/run.mjs` | each new check was shown to **fail** with `src` stashed (39, 5 and 1 failures respectively) and pass after restore |
+| PHP tests (14 files incl. new `meter.php`, `environments.php`, extended `flags.php`, `owner.php`) | each printed PASS in one loop | `race.php` run a second time on its own: PASS |
+| Python suites `api`, `platform`, `storage`, `licenses` | run against a temporary `php -S` (18789, then 8789 for the Dart SDK live step, which hardcodes 8789); all PASS | the PHP tests above cover the same logic without a server; server stopped by pid, the owner's 8788 API and 8787 Vite still answered 200 |
+| Dart SDK | `dart run test/{app,auth,storage}.dart` PASS, plus `licenses.py` live step | `dart analyze`: no issues |
+| `dist/` equals the panel zip | per-file SHA-256: 33 = 33, equal | `unzip` to a temp dir and `diff -r` against `dist/`: identical |
+| Release zips | `sha256sum -c SHA256SUMS`: three OK; rebuilt twice with the same result | zip listings: no `.env`, `.sqlite`, `writable/cloud`, `owner.php` data, maps, tests or `private/`; API zip has `public/.user.ini` |
+| Error envelope leaks nothing | `curl` of no-header, wrong-origin, no-origin, text/plain, malformed and 200 KB bodies: short JSON codes only | the temporary server's stderr log had zero `Fatal`, `Warning` or `Stack trace` lines |
+| CSRF and CORS | wrong or missing Origin gives `origin` 403; missing `X-Cloud-Console` gives `request` 403; preflight allows only the panel origin with credentials | read of `Gateway::cors` and `owner` (origin must equal the panel origin even for the preflight) |
+
+## Fix list (commits on `final-review`)
+F1 to F3 `request()` and Arabic codes; hostile-data fixes (dates, null metrics); F4 zero quotas; F5 health before first project; F6 project type; F7 version comparison; F8 `X-Powered-By`; remaining English labels; withdraw danger tone; restore dialog text; scope hints for all 15 scopes (the owner asked whether every scope such as `crash.write` and `events.write` appears in the UI: they all do, via Apps and Keys, and now each has an Arabic hint).
+
+## Not verified here
+Real host headers and `.htaccess` (php -S ignores it), `display_errors` on Plesk, flock under real FastCGI concurrency, real mail, R2, a phone browser, 360 px layout and contrast (contrast figures are the earlier computed ones). They are the checklist above.
