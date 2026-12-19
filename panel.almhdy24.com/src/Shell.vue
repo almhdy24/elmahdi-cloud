@@ -3,7 +3,7 @@ import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -84,12 +84,28 @@ function skip(){document.getElementById('page')?.focus()}
  Could not load the page files. Reload the page. <button @click="retryPage">Reload page</button>
 </div>
 <RouterView v-if="route.path==='/login'"/>
-<div v-else-if="session" id="shell">
+<div v-else-if="session" id="shell" :class="{prod:isProd}">
  <a class="skip" href="#page" @click.prevent="skip">Skip to content</a>
+ <div class="topstack">
  <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>You are in Production. Any change here reaches real app users.</span></div>
+  <header class="appbar">
+   <button class="icon-btn menu-btn" aria-label="Open menu" @click="sheet='more'"><NavIcon name="more"/></button>
+   <RouterLink class="brand" :to="link('overview')" aria-label="Elmahdi Cloud home"><b>EC</b><span>Elmahdi Cloud</span></RouterLink>
+   <button v-if="view" class="scope-pill" aria-label="Switch project and environment" @click="sheet='scope'">
+    <bdi class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
+   </button>
+   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+    <option value="">Project (shared)</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
+   </select>
+   <button class="searchbox" aria-label="Search (Ctrl+K)" @click="paletteOpen=true"><Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
+   <div class="session-tools">
+    <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="Refresh" :title="updated?'Last refreshed '+updated+' ('+tzLabel+')':'Refresh'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
+    <button class="icon-btn" aria-label="Help" title="Help" @click="sheet='help'"><Icon name="info"/></button>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><Icon name="user"/></summary><div><small>{{local?'Owner · Local mode':'Owner'}}</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
+   </div>
+  </header>
+ </div>
  <aside>
-  <div class="brand"><b>EC</b> Elmahdi Cloud</div>
-  <ScopePicker v-if="view" @create="create" @create-env="addEnv"/>
   <nav v-if="ctx.project&&ctx.env" aria-label="Platform sections">
    <template v-for="g in menu" :key="g.name">
     <small v-if="g.name">{{g.name}}</small>
@@ -99,22 +115,10 @@ function skip(){document.getElementById('page')?.focus()}
  </aside>
  <main id="page" tabindex="-1">
   <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="Refreshing"></div>
-  <header>
-   <button v-if="view" class="scope-pill" aria-label="Switch project and environment" @click="sheet='scope'">
-    <bdi>{{p.name}}</bdi><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
-   </button>
-   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-    <option value="">Project (shared)</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
-   </select>
-   <div class="session-tools">
-    <button class="icon-btn" aria-label="Search (Ctrl+K)" title="Search" @click="paletteOpen=true"><Icon name="search"/></button>
-    <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="Refresh" :title="updated?'Last refreshed '+updated:'Refresh'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
-    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><Icon name="user"/></summary><div><small v-if="local">Local mode</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
-   </div>
-  </header>
   <section class="workspace" :data-section="ctx.section">
    <p v-if="view&&!p.enabled" class="paused" role="status">This environment is paused. Apps cannot reach any service.</p>
    <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <ErrorChip/>
+    <button @click="retryFault">Retry</button>
     <template v-if="!view"><button @click="recoverScope">Open the default project</button> <button class="primary" @click="create">Create your first project</button></template>
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
@@ -142,6 +146,11 @@ function skip(){document.getElementById('page')?.focus()}
  <Dialog v-if="sheet==='more'" title="More" @close="sheet=''">
   <nav aria-label="All pages" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
    <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon name="forward" :size="18"/></RouterLink></section></nav>
+ </Dialog>
+ <Dialog v-if="sheet==='help'" title="Help" @close="sheet=''">
+  <dl class="facts"><dt>Search</dt><dd><code>Ctrl</code> + <code>K</code> (<code>Cmd</code> + <code>K</code> on Mac)</dd>
+  <dt>API base</dt><dd><code>https://api.almhdy24.com</code></dd><dt>Time zone</dt><dd>{{tzLabel}}</dd></dl>
+  <p>Every page has a "Learn how it works" section under its title. Errors show a copyable code you can share with a developer.</p>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="Choose environment" @close="sheet=''">
   <ScopePicker show-target @create="create" @create-env="addEnv"/>

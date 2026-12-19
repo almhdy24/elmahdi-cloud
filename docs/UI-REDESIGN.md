@@ -30,29 +30,29 @@ Rules:
 - **Typed confirmation applies only when `isProd`** and only to tier-3 actions: restore a backup, revoke or rotate an API key, pause an environment, remove a service that holds data, delete a collection. Password re-entry stays where it already exists.
 - Do not add confirmation to harmless or reversible actions. Remove the logout confirmation in `Shell.vue` (single click logs out). Keep it for "log out of all devices".
 
-Call-site labels (Arabic). Apply to every `<Dialog` that has `:submit`; grep for any not listed and choose a verb the same way.
+Call-site labels (English). Apply to every `<Dialog` that has `:submit`; grep for any not listed and choose a verb the same way.
 
 | Where | Confirm label | Tone |
 |---|---|---|
-| Resources: enable user | نشّط الحساب | default |
-| Resources: disable user | علّق الحساب | default |
-| Resources: end user sessions | أنهِ الجلسات | default |
-| Resources: delete file | احذف الملف نهائياً | danger |
-| Resources: create backup | أنشئ النسخة | default, description says it replaces the previous one |
-| Resources: restore | استعد البيانات | danger + typed (prod) + password + digest |
-| Security: end one session | أنهِ الجلسة | default |
-| Security: log out everywhere | اخرج من كل الأجهزة | danger |
-| Licenses: issue / invite / extend | أصدر الترخيص / أصدر الرمز / مدّد | default |
-| Licenses: release device / cancel code | حرّر الجهاز / أبطل الرمز | default |
-| Licenses: revoke | ألغِ الترخيص نهائياً | danger |
-| Licenses: policy | احفظ الشروط | default |
-| Notifications: publish / withdraw | انشر / اسحب الرسالة | default |
-| Providers: save connector | احفظ المزوّد | default |
-| Settings: save | see 1.3 | see 1.3 |
-| Shell: create project/env | أنشئ | default |
-| Keys: issue / rotate / revoke (unreviewed page) | أصدر المفتاح / بدّل المفتاح / اسحب المفتاح | rotate+revoke are danger, typed in prod |
-| Config: publish / rollback (unreviewed page) | انشر الإصدار / ارجع إلى الإصدار N | default |
-| Apps, Database, Email, Ai (unreviewed) | pick by the same rule | anything irreversible is danger |
+| Authentication: enable / suspend user | Enable user / Suspend user | default |
+| Authentication: end user sessions | End sessions | default |
+| Storage: delete file | Delete file permanently | danger |
+| Activity and backups: create backup | Create backup | default, description says the last 3 are kept |
+| Activity and backups: restore | Restore backup | danger + typed (prod) + password + digest |
+| Activity and backups: end one session | End session | default |
+| Activity and backups: log out everywhere | Log out everywhere | danger |
+| Licenses: issue / code / extend | Issue license / Issue code / Extend license | default |
+| Licenses: release device / cancel code | Release device / Cancel code | default |
+| Licenses: revoke | Revoke license | danger |
+| Licenses: policy | Save policy | default |
+| Notifications: publish / withdraw | Publish / Withdraw message | default |
+| Providers: save | Save provider | default |
+| Project settings: save | Save changes (stays enabled; "No changes" is shown inline) | default |
+| Project settings: pause / resume | Pause environment / Resume environment | danger when pausing, typed in prod |
+| Shell: create project / environment | Create project / Add environment | default |
+| API keys: create / rotate / revoke | Create key / Rotate key / Revoke key | rotate and revoke are danger, typed in prod |
+| Remote Config: publish / rollback | Publish / Roll back to N | default |
+| Apps, Database, Email, AI Gateway | pick by the same rule: a verb plus the object | anything irreversible is danger |
 
 ### 1.2 One-time secret dialog
 
