@@ -141,6 +141,7 @@ final class Projects
         $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects ORDER BY rowid LIMIT 1');
         $project = Fault::slug($in['project'] ?? $first['project'] ?? '');
         $env = Fault::slug($in['env'] ?? $first['env'] ?? 'prod');
+        if ($action==='health') return Health::check($this->db,$this->root);
         if (in_array($action,['disk','disk-settings'],true)) {
             $p=$this->find($project,$env);
             $logs=defined('WRITEPATH')?WRITEPATH.'logs':null;

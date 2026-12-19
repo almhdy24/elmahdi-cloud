@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,service,usd,formatBytes,isolate,titles} from '../api'
+import {data,p,ctx,link,service,usd,formatBytes,isolate,titles,request} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
-const disk=ref<Partial<Snapshot>>()
-onMounted(async()=>{try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}})
+const disk=ref<Partial<Snapshot>>(),health=ref<string[]>([])
+onMounted(async()=>{
+ try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}
+ try{health.value=(await request<{problems:string[]}>('health')).problems}catch{/* Optional host check. */}
+})
+const healthText:Record<string,string>={display_errors_on:'عرض أخطاء PHP مفعّل على الخادم. عطّله من إعدادات PHP.',integrity_failed:'فحص سلامة قاعدة التحكم فشل. أنشئ نسخة احتياطية واستعدها عند الحاجة.',root_not_writable:'مجلد البيانات غير قابل للكتابة.',disk_low:'المساحة الحرة على القرص أقل من 50 ميغابايت.'}
 const ratio=(n:number,d:number)=>d?n*100/d:0
 const quota=computed(()=>p.value.quota*1048576)
 const local=computed(()=>ratio(data.value.used,quota.value))
@@ -36,6 +40,7 @@ const attention=computed(()=>{
   const value=percent(disk.value.total_bytes,settings.budget_mb*mib)
   if(value>=settings.warn_pct)add(value>=settings.crit_pct?'حرج':'تنبيه','المساحة الكلية وصلت إلى '+Math.round(value)+'%','بحسب آخر قياس للمنصة والاستخدام اليدوي.','usage','المساحة')
  }
+ for(const code of health.value)add(code==='display_errors_on'?'تنبيه':'حرج',healthText[code]||(code.startsWith('extension_missing:')?'امتداد PHP ناقص: '+code.split(':')[1]:code),'نتيجة فحص صحة الخادم.','activity','النشاط')
  return rows
 })
 const services=computed(()=>[

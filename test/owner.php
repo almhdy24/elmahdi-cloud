@@ -33,6 +33,10 @@ try { $owner->handle('file',['op'=>'delete','id'=>'x','password'=>'wrong']); ver
 verify($owner->handle('file',['op'=>'delete','id'=>'x','password'=>'correct-owner-password'])===null);
 verify($owner->handle('file',['op'=>'list'])===null);
 verify($owner->handle('user',['op'=>'disable','id'=>'x'])===null);
+// Health: structured checks, no secrets, integrity of the control database.
+$h=App\Cloud\Health::check($control,$root);
+verify($h['integrity']==='ok' && is_array($h['problems']) && isset($h['php']['version']) && $h['extensions']['sqlite3']===true);
+verify(!str_contains(json_encode($h),$root));
 // A weak owner hash is upgraded on successful login and still verifies afterwards.
 $file=$root.'owner.php';
 $weak=['hash'=>password_hash('correct-owner-password',PASSWORD_BCRYPT,['cost'=>4])]+$auth;

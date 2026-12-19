@@ -99,6 +99,8 @@ $restored=$projects->database(new Store($store->path),'alice');
 $record=$restored->documents('notes',$get)['documents'][0];
 verify($record['revision']===3 && $record['data']->code==='one');
 rejects('stale',fn()=>$restored->documents('notes',$edit));
+try { $restored->documents('notes',$edit); verify(false); }
+catch (Fault $e) { verify($e->details['revision']===$record['revision'] && $e->details['current']->code==='one'); }
 rejects('duplicate',fn()=>$restored->documents('notes',$create));
 // Backups: the last three are kept, an older one is dropped only by a fourth, restore accepts any kept digest.
 $digests=[];
