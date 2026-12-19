@@ -147,3 +147,17 @@ Remaining, in priority order (all in `docs/GAP-ANALYSIS.md`):
 - [ ] Create a backup four times: Activity lists three; restore an older one; confirm `<id>.prerestore.backup` appears on disk.
 - [ ] Deleting a file asks for the owner password.
 - [ ] After a failed owner login, Activity shows the failed attempt.
+
+## Release branch `release/plesk` (from `english-ltr`)
+
+Branch checked: `english-ltr` contains `ui-polish` and `api-hardening` (`git merge-base --is-ancestor` for both). Nothing merged into `main`.
+
+| Item | State |
+|---|---|
+| `tools/make-plesk-release` | Done. One PHP script: builds the panel from clean (`vue-tsc`, `vite build`), stages the API (app, `system/`, runtime vendor only, public, writable skeleton, fresh `.env`, fresh `owner.php`, empty `control.sqlite`), sets modes, `php -l` on every file, zips with modes stored, writes `SHA256SUMS` and `PRIVATE-credentials.txt` (600), then runs the verifier. Fails on any problem. Refuses to build with uncommitted changes in shipped sources. |
+| `tools/verify-plesk-release` | Done. 122 checks: integrity, allow-list, modes by two methods, secrets scan, panel equals `dist/`, and a real smoke test (login with a generated TOTP code, owner actions, CORS, leak checks) on a temporary `php -S`, then a second pass with another HTTP client. |
+| Panel static files | `static/.htaccess` (CSP without `unsafe-inline`, HSTS, cache rules, compression, MIME), `404.html` and `404.css` (CSS is a file because the CSP forbids inline styles), `robots.txt`. `tools/package.py` allow-list extended for the two new files. |
+| `docs/DEPLOY-PLESK.md` | Done: ordered Plesk checklist, permissions click path and Scheduled Task one-liner, nginx and Apache snippets (nginx tested), post-deploy curl checks, upgrade and rollback, do-not list, verification record. |
+| Not verified | Apache `.htaccess` behaviour, Plesk nginx/Apache interplay and `mod_remoteip` (no Apache on the phone); CSP in a real browser; HTTPS-only cookie behaviour. See the doc. |
+
+Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `waraqatak` with a `prod` environment, create a backup and one key.
