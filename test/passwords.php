@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+use App\Cloud\{Store,Fault,Identity,Passwords};
+require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
+if (PHP_SAPI!=='cli') exit;
+umask(0077);
+function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
+function rejects(string $code,callable $test):void {
+    try { $test(); } catch (Fault $e) { verify($e->getMessage()===$code,$e->getMessage());return; }
+    throw new RuntimeException('expected '.$code);
+}
+$hash=Passwords::hash('correct horse battery');
+verify(password_verify('correct horse battery',$hash) && !Passwords::needsRehash($hash));
+$info=password_get_info($hash);
+verify(in_array($info['algoName'],['argon2id','bcrypt'],true) && ($info['algoName']!=='bcrypt' || $info['options']['cost']>=12));
+verify(Passwords::needsRehash(password_hash('x',PASSWORD_BCRYPT,['cost'=>4])));
+Passwords::decoy('anything');
+
+$dir=sys_get_temp_dir().'/pw'.bin2hex(random_bytes(4));mkdir($dir,0700);
+Store::init($dir.'/a.sqlite','project');
+$db=new Store($dir.'/a.sqlite');
+$in=['email'=>'Owner@Example.com','password'=>'a-long-enough-pass','device'=>'t'];
+Identity::handle($db,'register',$in,'');
+// Simulate an account created with a weaker hash, then log in.
+$db->query('UPDATE users SET password=?',[password_hash('a-long-enough-pass',PASSWORD_BCRYPT,['cost'=>4])]);
+Identity::handle($db,'login',$in,'');
+$stored=$db->one('SELECT password FROM users')['password'];
+verify(!Passwords::needsRehash($stored) && password_verify('a-long-enough-pass',$stored),'rehash on login');
+rejects('credentials',fn()=>Identity::handle($db,'login',['email'=>'nobody@example.com']+$in,''));
+rejects('credentials',fn()=>Identity::handle($db,'login',['password'=>'wrong-password-123']+$in,''));
+array_map('unlink',glob($dir.'/*'));rmdir($dir);
+echo "PASS password hashing, rehash on login, decoy for unknown accounts\n";

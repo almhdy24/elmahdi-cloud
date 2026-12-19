@@ -41,7 +41,7 @@ final class Identity
             Fault::check(filter_var($email,FILTER_VALIDATE_EMAIL),'invalid_email');
             $user=$db->one('SELECT * FROM users WHERE email=?',[$email]);
             if ($op==='register') {
-                $hash=password_hash(self::password($in),PASSWORD_DEFAULT);
+                $hash=Passwords::hash(self::password($in));
                 return $db->atomic(function () use ($db,$email,$hash,$in,$device) {
                     $id=bin2hex(random_bytes(16));
                     Fault::check($db->query('INSERT OR IGNORE INTO users(id,email,name,password,created) VALUES(?,?,?,?,?)',
@@ -51,9 +51,13 @@ final class Identity
             }
             if ($op==='login') {
                 $pw=self::password($in);
+                if (!$user) Passwords::decoy($pw);
                 Fault::check($user && $user['active'] && password_verify($pw,$user['password']),'credentials',401);
-                return $db->atomic(function () use ($db,$user,$device) {
+                return $db->atomic(function () use ($db,$user,$device,$pw) {
                     Fault::check($db->one('SELECT id FROM users WHERE id=? AND password=?',[$user['id'],$user['password']]),'credentials',401);
+                    if (Passwords::needsRehash($user['password'])) {
+                        $db->query('UPDATE users SET password=? WHERE id=? AND password=?',[Passwords::hash($pw),$user['id'],$user['password']]);
+                    }
                     return self::issue($db,$user['id'],$device);
                 });
             }
@@ -74,7 +78,7 @@ final class Identity
         if ($op==='reset' || $op==='verify') {
             $digest=hash('sha256',Fault::text($in['code'] ?? '',40));
             Fault::check($db->one('SELECT 1 FROM challenges WHERE digest=? AND purpose=? AND expires>?',[$digest,$op,time()]),'invalid_code',403);
-            $hash=$op==='reset'?password_hash(self::password($in),PASSWORD_DEFAULT):null;
+            $hash=$op==='reset'?Passwords::hash(self::password($in)):null;
             return $db->atomic(function () use ($db,$op,$digest,$hash) {
                 $row=$db->one('SELECT subject FROM challenges WHERE digest=? AND purpose=? AND expires>?',[$digest,$op,time()]);
                 Fault::check($row,'invalid_code',403);

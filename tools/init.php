@@ -12,7 +12,7 @@ if (file_exists($dir)) exit("Already initialized. Refusing to overwrite.\n");
 mkdir($dir.'/cloud', 0700, true);
 $password = bin2hex(random_bytes(16));
 $secret = (new Google2FA())->generateSecretKey();
-$auth = ['hash'=>password_hash($password,PASSWORD_DEFAULT),'secret'=>$secret,'sign'=>bin2hex(random_bytes(32))];
+$auth = ['hash'=>\App\Cloud\Passwords::hash($password),'secret'=>$secret,'sign'=>bin2hex(random_bytes(32))];
 file_put_contents($dir.'/cloud/owner.php',"<?php\nreturn ".var_export($auth,true).";\n");
 file_put_contents($dir.'/LOGIN.txt', "Elmahdi Cloud — ".$argv[1]."\nOwner password\n$password\nAuthenticator setup key (TOTP, SHA1, 6 digits, 30s)\n$secret\n");
 $db = Store::init($dir.'/cloud/control.sqlite','control');
