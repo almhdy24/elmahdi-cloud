@@ -56,7 +56,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 </script>
 <template>
 <div class="tools"><input v-model="query" type="search" aria-label="بحث في الـ keys" placeholder="بحث في الـ Draft">
-<button data-act="flag" @click="open('add')">أضف قيمة</button><button data-act="publish" class="primary" :disabled="p.draft===data.published" @click="open('publish')">Publish</button></div>
+<button data-act="flag" @click="open('add')">أضف قيمة</button><button data-act="publish" class="primary" title="لا تغييرات في الـ Draft" :disabled="p.draft===data.published" @click="open('publish')">Publish</button><small v-if="p.draft===data.published" role="status">لا تغييرات للـ Publish</small></div>
 <p class="hint">الإصدار المنشور {{p.revision}} · {{p.draft===data.published?'الـ Draft = المنشور':'تغييرات بانتظار Publish'}} · القيم ظاهرة للـ Apps.</p>
 <section class="ui-card gate" aria-label="حالة الـ Apps">
 <h2 class="ui-card-title">حالة الـ Apps للمستخدمين</h2>
