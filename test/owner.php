@@ -48,5 +48,11 @@ $saved=require $file;
 verify(!App\Cloud\Passwords::needsRehash($saved['hash']) && password_verify('correct-owner-password',$saved['hash']));
 verify($saved['secret']===$auth['secret'] && $saved['sign']===$auth['sign']);
 verify((fileperms($file)&0777)===0600);
+// The host health check works before the first project exists (first-run console).
+$empty=sys_get_temp_dir().'/own'.bin2hex(random_bytes(4)).'/';mkdir($empty,0700);
+$fresh=Store::init($empty.'control','control');
+$health=(new Projects($fresh,$empty,''))->handle('health',[]);
+verify(is_array($health['problems']) && isset($health['php']['version']) && $health['integrity']==='ok','health on an empty control database');
+array_map('unlink',glob($empty.'*'));rmdir($empty);
 array_map('unlink',glob($root.'*'));rmdir($root);
-echo "PASS owner audit, 90-day prune, owner hash upgrade on login\n";
+echo "PASS owner audit, 90-day prune, owner hash upgrade on login, health before first project\n";

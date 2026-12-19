@@ -17,7 +17,7 @@ export interface View {
  deliveries:{app:string;purpose:string;provider:string;status:string;attempts:number;created:number;updated:number}[]
  mail_usage:{app:string;status:string;total:number}[]
  report:Report
- selected:Project;projects:Project[];apps:App[];allowed_scopes:string[]
+ selected:Project;projects:Pick<Project,"project"|"env"|"name">[];apps:App[];allowed_scopes:string[]
  history:{revision:number;reason:string;created:number}[];published:string
  crashes?:{app:string;fingerprint:string;message:string;stack:string;version:string;platform:string;total:number;first:number;last:number}[]
  users:{id:string;name:string;email:string;active:number;verified:number;created:number}[];searched?:string
