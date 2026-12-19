@@ -291,9 +291,16 @@ final class Projects
                     $restored->query('DELETE FROM tokens');
                     $restored->query('DELETE FROM challenges');
                     unset($restored);
+                    // Keep the data being replaced so a wrong restore can be undone by hand. One slot, newest wins.
+                    if (is_file($path.'.sqlite')) {
+                        $safe = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
+                        (new Store($path.'.sqlite'))->snapshot($safe);
+                        Fault::check(rename($safe,$path.'.prerestore.backup'),'restore_failed',503);
+                    }
                     Fault::check(rename($temp,$path.'.sqlite'),'restore_failed',503);
                 } finally {
                     if (is_file($temp)) unlink($temp);
+                    if (isset($safe) && is_file($safe)) unlink($safe);
                 }
                 break;
             case 'collection':
