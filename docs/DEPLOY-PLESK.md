@@ -6,10 +6,11 @@ Build with `php tools/make-plesk-release` (about two minutes). Output goes to `r
 |---|---|
 | `api.almhdy24.com-plesk.zip` | the API, ready to extract |
 | `panel.almhdy24.com-plesk.zip` | the console, static files |
-| `SHA256SUMS` | checksums of both zips |
+| `control-mysql.sql` | the console database schema, ready to import into MySQL/MariaDB |
+| `SHA256SUMS` | checksums of both zips and the SQL file |
 | `PRIVATE-credentials.txt` | owner password, TOTP secret, otpauth URI (mode 600, never uploaded) |
 
-Every build generates **new** secrets and a **new** owner password. Always deploy the two zips and the credentials file from the same run. The API zip is not the owner's dev data: it holds a fresh, empty control database and a fresh `owner.php`.
+Every build generates **new** secrets and a **new** owner password. Always deploy the two zips and the credentials file from the same run. The API zip holds no database: the console state (projects, keys, apps, sessions, audit, usage) lives in MySQL, and each environment's own data (documents, users, files) stays in SQLite files under `writable/cloud/`. The zip contains only a fresh `owner.php` (password hash, TOTP secret, signing key).
 
 ## Layout
 
@@ -18,7 +19,7 @@ Every build generates **new** secrets and a **new** owner password. Always deplo
     .env            600   production settings and fresh keys
     .htaccess       644   fallback only (see "If the document root cannot be changed")
     app/ system/ vendor/    755/644, code only
-    writable/       750/640   data: cloud/owner.php, cloud/control.sqlite, logs, cache
+    writable/       750/640   cloud/owner.php, one SQLite file per environment (created later), logs, cache
     public/         755/644   <- the domain's document root: index.php, .htaccess, robots.txt, .user.ini
 /home/almhdy24.com/panel.almhdy24.com/    <- extract the panel zip here; it is the document root
 ```
@@ -39,7 +40,8 @@ The API domain's document root must be `.../api.almhdy24.com/public`. The path `
 
 | Extension | Used for |
 |---|---|
-| `pdo_sqlite`, `sqlite3` | every database (control, per project, auth, data) |
+| `pdo_mysql` | the console database (MySQL/MariaDB) |
+| `pdo_sqlite`, `sqlite3` | per-environment data (documents, users, files) |
 | `openssl` | provider secret vault (`openssl_encrypt`) |
 | `curl` | R2, Resend, OpenAI and Gemini calls (R2 needs curl with SigV4, standard in current builds) |
 | `mbstring` | text limits |
@@ -51,6 +53,15 @@ In Plesk they appear as toggles under Tools & Settings > PHP Settings > (version
 
 3. PHP settings (domain PHP Settings): `display_errors` **Off**, `log_errors` On. `public/.user.ini` already sets `display_errors=0`, `display_startup_errors=0`, `log_errors=1` and `error_log` inside `writable/logs`. Keep `memory_limit` at the host's 128M and `max_execution_time` at 30: the code is written for those limits (backups and disk measurement are chunked). `post_max_size` 50M is fine (the API caps bodies itself).
 4. Note `open_basedir` is the web space: everything the API reads or writes is inside it.
+
+### 2b. The console database (MySQL / MariaDB)
+
+Needs MySQL 8.0.13+ or MariaDB 10.4+ (Plesk's default MariaDB is fine).
+
+1. Websites & Domains > `api.almhdy24.com` > Databases > Add Database. Use exactly the **database name, user and password** printed in `PRIVATE-credentials.txt` under "MySQL" (name and user are `ec_console`; the password is random and is also in the API's `.env`). Related site: `api.almhdy24.com`. Character set utf8mb4 if asked.
+2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 29 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
+3. If your host adds a prefix to names (for example `almhdy_ec_console`), edit `database.default.database` and `database.default.username` in the API's `.env` to match. Keep host `localhost`.
+4. Console data is **not** inside the console's own Backups (those copy each environment's SQLite file). Back the MySQL database up with Plesk's backup or an export from phpMyAdmin (Export > Quick > SQL) before upgrades.
 
 ### 3. SSL and HTTPS
 
@@ -232,7 +243,7 @@ Replace `app/`, `system/`, `vendor/` and `public/` only. **Keep `writable/` and 
 3. Upload the new zip, extract it into a **temporary folder** `release-new/` (not on top of the live folder).
 4. Move `app`, `system`, `vendor`, `public` from `release-new/` into the API folder. Do **not** move `writable/`, `.env` or `.htaccess` (the live ones stay).
 5. Run the permissions one-liner from step 6. Delete `release-new/` and the zip.
-6. Open the console, Overview > Health, then test one login.
+6. If the release notes mention a schema change, import the new `control-mysql.sql` again (safe: it only creates what is missing). Then open the console, Overview > Health, and test one login.
 
 New builds contain a different `.env` and `owner.php`: ignore them. Your live `.env` and `writable/cloud/owner.php` keep working. (If a new version needs a new `.env` key, the release notes in `docs/HANDOFF.md` say so.)
 
@@ -245,7 +256,7 @@ New builds contain a different `.env` and `owner.php`: ignore them. Your live `.
 - Do not reuse dev keys, the dev owner password or anything from `private/`. This build has its own.
 - Do not overwrite `writable/` or `.env` when upgrading.
 - Do not commit `release/` or `PRIVATE-credentials.txt`.
-- Do not run `tools/init.php` on the server: the zip already holds an initialised, empty control database.
+- Do not run `tools/init.php` on the server (it is a local SQLite tool). Do not drop tables or empty the MySQL database: that is every project, key and session.
 
 ## Verification
 
@@ -276,7 +287,8 @@ Smoke test conditions: the zip was extracted to a temporary directory, `.env` th
 
 ## Decisions made while building
 
-- The API needs `writable/cloud/owner.php` and an initialised `control.sqlite` to answer at all (`not_initialized` otherwise). The zip therefore ships those two files, and nothing else under `writable/` besides empty skeleton folders. The control database has zero projects.
+- The API needs `writable/cloud/owner.php` to answer at all (`not_initialized` otherwise), so the zip ships that file and nothing else under `writable/` besides empty skeleton folders. The console database is MySQL, created from `control-mysql.sql` before first use (without it the API answers `store_missing`).
+- The console database moved to MySQL; per-environment data did not. `MysqlStore` maps the SQLite dialect the console code uses (`INSERT OR IGNORE`, `ON CONFLICT`, `rowid` sub-selects, `GLOB`, reserved words) so one code base serves both. SQLite stays the default when no `database.default.*` is set (local preview and tests).
 - There is no "delete project" action in the API, so the smoke test creates a throwaway project, pauses it and removes the whole temporary directory.
 - Owner credentials live in `owner.php`, not in `.env`: that is the only place the code reads them. `.env` carries framework settings and a fresh `encryption.key` (not used by the app code today, kept because CodeIgniter expects one).
 - The CORS origin is fixed in `Gateway.php` (`https://panel.almhdy24.com`), not read from `.env`. No PHP was changed for this release.
