@@ -25,3 +25,46 @@ Reviewer: Claude Code (independent). Method per claim: two independent checks, b
 | O4 | P2 | `public/.htaccess` | The stock CodeIgniter trailing-slash rule `RewriteRule ^ %1 [L,R=301]` can redirect `//host/` style paths. The API answers JSON only and has no cookies on that path, so impact is nil. | Cannot be tested here (`php -S` ignores `.htaccess`). Owner check below. | open (accepted) |
 | O5 | P2 | `Identity` reset | After a successful reset, other still-valid reset codes (15 min) keep working. | Needs mailbox access to exploit. | open (accepted) |
 | O6 | P2 | Owner actions `settings`, `document`, `user` | Destructive without password (S3 from the earlier report). The console asks for a typed confirmation in prod. | Unchanged decision for one owner behind TOTP. | open (accepted) |
+
+## Owner checklist for the real host and a phone browser (step 6)
+
+Nothing below was run against production. Do these in order; stop at the first failure. Replace the domains if yours differ.
+
+### A. Before first use (desktop or Termux with network)
+1. In Plesk, set the **document root** of `api.almhdy24.com` to the `public/` folder of the API zip, so `writable/`, `app/`, `vendor/` and `owner.php` sit above it. Run `php preflight.php` from the API root (the PHP you will serve with); every line must say PASS.
+2. `curl -sI https://api.almhdy24.com/api/v1/health` must show: `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `Cache-Control: no-store`. It must **not** show `X-Powered-By` (the code removes it; if it appears, set `expose_php=Off` in Plesk). If the first three are missing, `mod_headers` is not active for this domain.
+3. Files that must not download. Each of these must answer 403 or 404, never 200:
+   `curl -s -o /dev/null -w '%{http_code}\n' https://api.almhdy24.com/.user.ini` and the same for `/.env`, `/writable/`, `/writable/cloud/owner.php`, `/anything.sqlite`, `/anything.log`, `/anything.backup`, `/composer.json`, and `https://panel.almhdy24.com/.htaccess`.
+4. `curl -sI https://panel.almhdy24.com/` must show the CSP, `X-Frame-Options`, `Referrer-Policy`, `nosniff` and `X-Robots-Tag`.
+5. **display_errors**. Plesk currently has it ON. Turn it off for both domains (PHP Settings), then check from outside: `curl -s https://api.almhdy24.com/api/v1/owner/zzz` must return JSON only, no HTML. Then, signed in, open Overview: the health card must not list "عرض أخطاء PHP مفعّل" (that line is `display_errors_on`).
+6. Trailing-slash redirect (finding O4): `curl -sI 'https://api.almhdy24.com//example.org/'` must **not** answer `Location: //example.org`. If it does, tell me; it is harmless for this JSON API but should be tightened.
+7. `open_basedir` is `{WEBSPACEROOT}/:{TMP}/`: confirm `writable/cloud/` is inside the webspace (it is) and mode 0700, readable by the PHP user only.
+8. Open the console on the phone, sign in (password + current 6-digit code). Wrong code twice: the message must be Arabic ("تحقق من كلمة المرور واستخدم رمزاً جديداً"), never English.
+
+### B. Concurrency and locks (flock)
+9. Two phones, or two tabs: tap "تحديث" on Usage in both at the same moment. One shows the measurement; the other may say "قياس المساحة جارٍ بالفعل" (that is `disk_busy`, correct). Nothing may say "database is locked" or show English.
+10. While a measurement runs, open another page. It must load (shared lock). Do the first backup **not** during a measurement.
+11. `restore` takes the exclusive lock and fails with "الخادم مشغول. أعد المحاولة." if any other request holds the shared lock. If that happens, wait 30 seconds and retry.
+
+### C. Mail
+12. Providers → Resend: save the key (it is never shown again), then Email → pick an app → provider Resend → save. From a **server** key send one real message to an address you own (`mail` route with a fresh `request_id`). The Email page must show it as "قُبلت للإرسال", then "سُلّمت" once the Resend webhook is configured and `resend-webhook` has the `whsec_` secret.
+13. SMTP: create `.env` in the API root (above `public/`, never in the repo or a zip) with `email.protocol=smtp`, `email.SMTPHost`, `email.SMTPUser`, `email.SMTPPass`, `email.fromEmail`, and either `email.SMTPPort=465` + `email.SMTPCrypto=ssl` or `587` + `tls` (any other combination is refused as `mail_not_configured`). Keep `.env` mode 0600. Send one message the same way. A wrong password must show "تعذّر إرسال البريد", not a transcript.
+14. Ask for a password reset from a test app account: the message must arrive once, the code must work once, a second use must fail.
+
+### D. R2
+15. Providers → R2: account id (32 hex), bucket, access key, secret. Give one app `objects.*` and a non-zero R2 quota (Apps → manage; **0 means not allowed**, the console now says so). From the app upload a small PNG, list it, download it (checksum is verified server side), delete it. In Cloudflare, confirm the object appeared under `ec/<project id>/<app>/` and disappeared after delete.
+16. Delete a test account that has an R2 object: the object must disappear within a minute; if R2 is down it stays queued (`remote_cleanup`) and is retried at most daily.
+
+### E. Backup and restore rehearsal (do it on `test`, not `prod`)
+17. Activity → إنشاء نسخة احتياطية. Add a document. Create a second backup. Pause the environment (Settings). Restore the **first** backup (digest button, password). Resume. The document you added after must be gone; the "ما قبل الاستعادة" safety copy now exists as `<id>.prerestore.backup` on disk (not shown in the console yet; copy it out through Plesk file manager if you need it). Users stay as they were (passwords and suspensions are kept, sessions end).
+18. Make 4 backups: the reply must say the oldest was dropped.
+19. Download nothing from the web: `.backup` files are denied by `.htaccess` (step 3).
+
+### F. Disk budget
+20. Usage → ميزانية الاستضافة: enter your Plesk quota in MiB and any external usage (mail, other sites). Compare the "المحلي" total with Plesk's disk usage page; the console only measures the platform's own files, so expect it to be lower, never higher.
+
+### G. Phone browser (360 px, Chrome or Firefox)
+21. No sideways scroll on Overview, Keys, Config, Auth, Usage, Apps. Bottom tabs and the scope sheet open and close; Esc/back closes dialogs; focus returns to the button that opened them.
+22. Apps → set `الذكاء الاصطناعي 0`: the Overview card and the Usage page must say "غير مسموح (الحد صفر)", never "بدون حد".
+23. Config: set `min_version` to `2.0.0`, publish, then from an app with version `2.0` call `config`: `update_required` must be false (fixed in this review).
+24. Turn Wi-Fi off and press any save: an Arabic network message appears and typed values stay. Let the session expire in another tab, then save: the re-login dialog keeps the fields.

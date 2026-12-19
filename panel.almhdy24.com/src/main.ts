@@ -2,7 +2,7 @@ import {createApp,watch} from 'vue'
 import {createRouter,createWebHashHistory} from 'vue-router'
 import Shell from './Shell.vue'
 import {reportFault,ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
- bindRouter,validSlug,lastContext,loading,sessionLost} from './api'
+ bindRouter,validSlug,lastContext,loading,sessionLost,friendly} from './api'
 import './style.css'
 import './ui.css'
 
@@ -30,7 +30,7 @@ router.beforeEach(async to=>{
  if(!session.value){
   try{await request('sessions');session.value=true}
   catch(e){
-   if(!String(e).includes('الجلسة'))error.value=(e as Error).message
+   if(!String(e).includes('الجلسة'))error.value=friendly(e)
    return {path:'/login',query:{to:to.fullPath}}
   }
  }
@@ -44,7 +44,7 @@ router.beforeEach(async to=>{
    try{
     const {selected}=await request<{selected:{project:string;env:string}}>('view',{section:'apps'})
     params={project:selected.project,env:selected.env}
-   }catch(e){error.value=(e as Error).message;return false}
+   }catch(e){error.value=friendly(e);return false}
    finally{loading.value=false}
   }
   return {name,params,query:tab?{...to.query,tab}:to.query,replace:true}
