@@ -6,7 +6,7 @@ namespace App\Cloud;
 /** Per-environment registry for registered Apps. */
 final class Platform
 {
-    public const EXTRA=['objects.read','objects.write','notices.read','events.write','ai.use','mail.send','flags.read'];
+    public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','ai.use','mail.send','flags.read'];
     public const PLATFORMS=['android','ios','web','macos','windows','linux','server','other'];
 
     public function __construct(private Store $db,private string $secret) {}
@@ -57,6 +57,7 @@ final class Platform
         if ($section==='notifications') {
             $out['notices']=$this->db->rows('SELECT * FROM notices WHERE pid=? ORDER BY id DESC LIMIT 50',[$pid]);
         }
+        if ($section==='analytics') $out['crashes']=Crashes::list($this->db,$pid);
         if ($section==='objects') $out['objects']=$this->db->rows('SELECT id,app,name,bytes,mime,state,created FROM remote_files WHERE pid=? ORDER BY created DESC LIMIT 100',[$pid]);
         if (in_array($section,['overview','apps','analytics','ai','providers','objects'],true)) {
             $since=gmdate('Y-m-d',time()-($section==='analytics'?29:0)*86400);

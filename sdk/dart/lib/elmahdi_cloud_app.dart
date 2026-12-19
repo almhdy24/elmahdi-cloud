@@ -107,5 +107,15 @@ final class CloudApp {
   Future<int> track(List<String> events) async =>
       _json(await _send('POST', _uri('events'), body: {'events': events}))['accepted'] as int;
 
+  /// Reports a crash. Identical crashes are folded on the server. Never put personal data in [message] or [stack].
+  Future<void> reportCrash(Object error, StackTrace stack) async {
+    final text = error.toString();
+    await _send('POST', _uri('crash'), body: {
+      'message': text.length > 300 ? text.substring(0, 300) : (text.isEmpty ? 'error' : text),
+      'stack': stack.toString().length > 4000 ? stack.toString().substring(0, 4000) : stack.toString(),
+      'version': version,
+    }).then(_json);
+  }
+
   void close() => _client.close();
 }

@@ -20,6 +20,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `files/{id}` | GET | none, signed or public | signed links last 5 minutes |
 | `events` | POST | `events.write` | up to 25 names per call, 40 distinct per day |
 | `mail` | POST | `mail.send` | server keys only |
+| `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
 
 JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):

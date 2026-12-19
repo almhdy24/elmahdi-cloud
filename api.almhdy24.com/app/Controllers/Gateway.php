@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Idempotency,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Crashes,Idempotency,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -86,7 +86,7 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'ai'=>40000];
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000];
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
 
@@ -166,7 +166,7 @@ final class Gateway extends BaseController
                 StoragePolicy::resolve($app,['backend'=>$service==='objects'?'r2':'local']);
             }
             $scope = match($service) {
-                'objects'=>$read?'objects.read':'objects.write','notices'=>'notices.read','events'=>'events.write',
+                'objects'=>$read?'objects.read':'objects.write','notices'=>'notices.read','events'=>'events.write','crash'=>'crash.write',
                 'mail'=>'mail.send','ai'=>'ai.use','flags'=>'flags.read',
                 'licenses'=>'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
                 'storage'=>$read?'files.read':'files.write',
@@ -179,6 +179,7 @@ final class Gateway extends BaseController
             $meter->reserve('requests',$app['daily']);
             Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
             if ($service==='events') return $meter->events($in);
+            if ($service==='crash') return (new Crashes($this->projects->db))->report($app,$in);
             if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
                 'SELECT id,title,body,created,expires FROM notices WHERE pid=? AND app=? AND active=1 AND expires>? AND id>? ORDER BY id LIMIT 30',
                 [$p['id'],$slug,time(),max(0,(int)($in['after']??0))])];

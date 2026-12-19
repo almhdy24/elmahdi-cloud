@@ -46,7 +46,7 @@ final class Projects
 
     public function authorize(array $p, string $key, string $service, string $scope, array $app): string
     {
-        $extra=in_array($service,['events','notices','ai','mail'],true);
+        $extra=in_array($service,['events','notices','ai','mail','crash'],true);
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);

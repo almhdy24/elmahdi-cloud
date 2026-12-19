@@ -14,7 +14,7 @@ foreach (['database','auth','licenses'] as $service) {
     $methods=$service==='database'?['get','post','options']:['post','options'];
     $routes->match($methods,$appBase.'/'.$service.'/(:segment)','Gateway::appClient/$1/$2/$3/'.$service.'/$4');
 }
-foreach (['app-storage','storage','objects','ai','events','mail'] as $service) {
+foreach (['app-storage','storage','objects','ai','events','mail','crash'] as $service) {
     $routes->match(['post','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }
 $routes->get($appBase.'/files/(:segment)','Gateway::download/$1/$2/$4/$3');

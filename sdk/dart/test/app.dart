@@ -28,6 +28,11 @@ Future<void> main() async {
     if (part.startsWith('notices')) {
       return http.Response(jsonEncode({'ok': true, 'notifications': [{'id': 7, 'title': 't', 'body': 'b', 'expires': 2000000000}]}), 200);
     }
+    if (part == 'crash') {
+      final b = jsonDecode(request.body) as Map;
+      check(b['version'] == request.url.queryParameters['v'] || b['version'] == '1.0.0', 'crash carries the app version');
+      return http.Response(jsonEncode({'ok': true, 'accepted': true, 'new': true}), 200);
+    }
     if (part == 'events') return http.Response(jsonEncode({'ok': true, 'accepted': (jsonDecode(request.body)['events'] as List).length}), 200);
     return http.Response('{"ok":false,"code":"unknown_action"}', 404);
   });
@@ -38,6 +43,7 @@ Future<void> main() async {
   check(seenEtag == '"abc"' && identical(first, second), 'unchanged config comes from the cache');
   check((await old.notices()).single.id == 7, 'notices');
   check(await old.track(['opened', 'saved']) == 2, 'events');
+  await old.reportCrash(StateError('boom'), StackTrace.current);
   final current = CloudApp(project: 'demo', app: 'demo', publicKey: 'ecp_key', platform: 'android', version: '1.2.0', client: mock);
   check(!(await current.config()).status.updateRequired, 'current version is not forced');
   print('PASS sdk app client: config with ETag cache and update gate, notices, events');

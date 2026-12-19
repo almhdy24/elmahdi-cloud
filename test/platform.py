@@ -33,7 +33,7 @@ def change(a,expect=200,**body):
 if not db.execute("select 1 from projects where project='sandbox' and env='dev'").fetchone():
     owner('create',dict(pr,name='Sandbox',type='web'))
 change('settings',name='Sandbox',type='web',enabled=True,quota=2,services=['config','auth','database','storage','licenses'])
-scopes=['config.read','auth.start','flags.read','notices.read','events.write','objects.read','objects.write','mail.send','ai.use','documents.read','documents.write']
+scopes=['config.read','auth.start','flags.read','notices.read','events.write','crash.write','objects.read','objects.write','mail.send','ai.use','documents.read','documents.write']
 host=base+'projects/sandbox/envs/dev/'
 def app(slug,platform,shared=False,origin='',expect=200,enabled=True):
     exists=any(r['slug']==slug for r in view()['apps'])

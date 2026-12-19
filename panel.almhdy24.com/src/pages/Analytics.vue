@@ -2,7 +2,7 @@
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
 import {computed,ref,watch} from 'vue'
-import {data,ctx,usd,request,run,busy,choose,type Metrics,type View} from '../api'
+import {data,date,ctx,usd,request,run,busy,choose,type Metrics,type View} from '../api'
 const report=ref(data.value.report)
 const from=ref(report.value.from),to=ref(report.value.to),app=ref(''),search=ref('')
 watch(()=>data.value?.report,value=>{
@@ -55,6 +55,8 @@ function range(length:number){
 <div class="tools"><input v-if="report.events.length" type="search" v-model.trim="search" placeholder="بحث في الصفحة" aria-label="بحث في الأحداث"></div>
 <Grid :rows="report.events.filter(e=>e.name.includes(search.toLowerCase()))" :headers="['Event','العدد','آخر ظهور']" :cells="r=>[r.name,r.total,r.latest]" empty="لا أحداث مطابقة. لإرسال الأحداث فعّل events.write." v-slot="{row}">
 <button @click="apply(report.offset,row.name)">يومياً</button></Grid>
+<h2>أعطال التطبيق</h2>
+<Grid :rows="data.crashes||[]" :headers="['App','الرسالة','الإصدار','المرات','آخر ظهور']" :cells="r=>[r.app,r.message,r.version,r.total,date(r.last)]" empty="لا أعطال مسجلة. لإرسال الأعطال فعّل crash.write."/>
 <Dialog v-if="report.event" :title="'Event · '+report.event" @close="report.event=''">
 <Grid :rows="report.daily" :headers="['اليوم','App','العدد']" :cells="r=>[r.day,r.app,r.count]"/></Dialog>
 <div class="tools"><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">السابق</button><button v-if="report.more" @click="apply(report.offset+50)">التالي</button></div>
