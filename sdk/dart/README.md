@@ -79,3 +79,23 @@ try {
 ```
 
 Import dart:convert for utf8. The gateway resolves an omitted backend using Default Storage at request time. Explicit overrides are checked against Allowed Backends, App permissions and key scopes. There is no automatic retry on another backend. An unavailable backend, disabled permission, expired session or exhausted quota returns an error. Local files and R2 objects have separate IDs, limits and access paths. The API accepts up to 1 MiB per upload.
+
+## Accounts and documents
+
+```dart
+import 'package:elmahdi_cloud/elmahdi_cloud_auth.dart';
+
+final auth = CloudAuth(project: 'waraqatak', environment: 'prod', app: 'mobile', publicKey: 'ecp_...');
+await auth.login(email, password);              // or register(); tokens refresh by themselves
+final notes = CloudDocuments(auth, 'notes');
+final id = await notes.create({'title': 'مرحبا'});
+final doc = await notes.get(id);
+try {
+  await notes.edit(id, doc.revision, {'title': 'جديد'});
+} on CloudError catch (e) {
+  if (e.isConflict) { /* re-read, merge, retry */ }
+}
+await auth.deleteAccount(password);              // removes the account, its documents and local files
+```
+
+`CloudError.retryable` is true for 429 and 5xx. A refresh token works once; if the server rejects it the session is cleared and the app must sign in again. Test: `dart run test/auth.dart`.

@@ -2,11 +2,11 @@
 
 Date: 2026-12-19, branch `api-hardening`. Honest status from reading the code. "Have" means the code exists **and** a test or the cited check exercises it. Anything without a test is "Partial". Priorities: P0 blocks launching a typical app of the owner's; P1 commonly needed; P2 nice to have.
 
-Biggest finding: the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) only wraps **licenses** and **storage**. Accounts, documents, config, events, notices, mail and AI are served by the API but have no SDK client, so every app would have to hand-write HTTP calls. That is the main P0.
+Biggest finding (accounts and documents clients now added in this branch): the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) only wraps **licenses** and **storage**. Accounts, documents, config, events, notices, mail and AI are served by the API but have no SDK client, so every app would have to hand-write HTTP calls. That is the main P0.
 
 | # | Capability | Status | Where | What the app developer still builds | Pri |
 |---|---|---|---|---|---|
-| 1a | Email/password accounts | Have (API) | `Identity.php`; `test/passwords.php`, `test/api.py` | SDK client and UI | P0 |
+| 1a | Email/password accounts | Have (API) | `Identity.php`; `test/passwords.php`, `test/api.py` | UI | P0 |
 | 1a2 | Email verification and password reset | Have (API) | `Identity.php` ops `request-*`, `verify`, `reset`; `test/passwords.php` covers single use, expiry, wrong purpose, session end after reset, no reply difference for unknown emails | SDK client | P0 |
 | 1b | Refresh rotation with reuse detection | Have | `Identity::handle` refresh; `test/passwords.php` | nothing | P0 |
 | 1c | Account deletion (self-service, removes documents and local files) | Have (API) | `Identity::delete`, route `auth/delete-account`; `test/passwords.php`. R2 objects are not removed | SDK method; R2 cleanup | P0 |
@@ -14,7 +14,7 @@ Biggest finding: the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) onl
 | 1e | Per-account login throttling | Partial | only per-IP (`identity` 12/min in `Gateway`) | accept brute force on one account from many IPs | P1 |
 | 1f | Google sign-in, phone OTP, roles/claims, anonymous upgrade | Missing | none | everything | P1 (Google), P2 (rest) |
 | 1g | Ban/disable and force logout from console | Have | owner actions `user` (enable/disable/disconnect); `test/owner.php` covers gating | nothing | P1 |
-| 2a | Collections with typed schema, create/edit/delete/get/list, per-user ownership, revision check | Have | `SqliteDatabase::documents`; `test/database.php` | SDK client | P0 |
+| 2a | Collections with typed schema, create/edit/delete/get/list, per-user ownership, revision check | Have | `SqliteDatabase::documents`; `test/database.php`; SDK `CloudDocuments` (`sdk/dart/test/auth.dart`) | nothing | P0 |
 | 2b | Queries | Partial | one equality filter on one typed field, id order only, page size 20, document 12 KB | sorting, range, multi-field queries | P1 |
 | 2c | Conflict response with current revision | Missing | `stale` 409 carries no revision | extra read to merge | P1 |
 | 2d | Batch/transaction, counters, soft delete, import | Missing | none | everything | P2 |
@@ -38,7 +38,7 @@ Biggest finding: the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) onl
 | 12 | Per-IP rate limits persisted on disk, `Retry-After` | Have | `Budget`, `Gateway::run`; `test/disk.php` covers locking only | per-user and per-key limits | P1 |
 | 13 | Outbound webhooks | Missing | only the inbound Resend webhook exists | everything | P2 |
 | 14 | Admin of end users | Partial | console lists the latest 100 users; no server-side search | search over all users | P1 |
-| 15a | Dart SDK covering accounts, documents, config, events, notices | Missing | SDK has licenses and storage only | HTTP and token refresh by hand | P0 |
+| 15a | Dart SDK covering accounts, documents, config, events, notices | Partial | licenses, storage, accounts with automatic refresh, documents (`elmahdi_cloud_auth.dart`). Config, events, notices have no client yet | HTTP for config, events, notices | P1 |
 | 15b | Web SDK, console quickstart snippets | Missing | none | everything | P1 |
 | 16a | Health route, backup reminder | Partial | Overview warns on backup age; no `health` action | manual checks | P1 |
 | 16b | Usage and disk meters | Have | `DiskUsage`; `test/disk.php` | nothing | done |
@@ -47,6 +47,6 @@ Biggest finding: the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) onl
 
 ## Plan from here (order)
 
-1. P0: Dart SDK clients for accounts (with automatic refresh and account deletion) and documents. Everything else P0 is already Have.
+1. P0: done. Every P0 row is Have (accounts and documents clients added with account deletion and automatic refresh).
 2. P1 by value: health route, conflict response with current revision, idempotency keys, user search, then change feed.
 3. P1 for later sessions: FCM push, crash reports, payments hook, web SDK, per-user AI caps.

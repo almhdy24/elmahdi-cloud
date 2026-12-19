@@ -8,6 +8,9 @@ final class CloudError implements Exception {
   final int status;
   final String code;
   const CloudError(this.status, this.code);
+  /// True for outages and limits where the same request may succeed later.
+  bool get retryable => status == 429 || status == 503 || status >= 500;
+  bool get isConflict => status == 409;
   @override
   String toString() => 'CloudError($status, $code)';
 }
