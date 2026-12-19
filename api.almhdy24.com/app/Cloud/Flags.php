@@ -53,6 +53,13 @@ final class Flags
         Fault::check(is_string($v) && (!$v || preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v)), 'invalid_version');
     }
 
+    /** Compares dotted versions as four numbers, so "2.0" equals "2.0.0" (PHP's version_compare says "2.0" < "2.0.0"). */
+    public static function older(string $version,string $than): bool
+    {
+        $pad=static fn(string $v)=>array_pad(array_map('intval',explode('.',$v)),4,0);
+        return $pad($version)<$pad($than);
+    }
+
     /**
      * Forced update and maintenance, read from three reserved config keys so no new storage is needed:
      * `min_version` (dotted number), `maintenance` (bool) and `maintenance_message` (text). The server does the
@@ -65,7 +72,7 @@ final class Flags
         return [
             'maintenance'=>($v['maintenance'] ?? false)===true,
             'maintenance_message'=>is_string($v['maintenance_message'] ?? null) ? mb_substr($v['maintenance_message'],0,300) : '',
-            'update_required'=>$min!=='' && $version!=='' && version_compare($version,$min,'<'),
+            'update_required'=>$min!=='' && $version!=='' && self::older($version,$min),
             'min_version'=>$min,
         ];
     }
@@ -83,8 +90,8 @@ final class Flags
             foreach ($flag->rules ?? [] as $r) {
                 if (isset($r->app) && $r->app!==($context['app']??'')) continue;
                 if (!empty($r->platform) && $platform!==$r->platform) continue;
-                if (!empty($r->min) && (!$version || version_compare($version,$r->min,'<'))) continue;
-                if (!empty($r->max) && (!$version || version_compare($version,$r->max,'>'))) continue;
+                if (!empty($r->min) && (!$version || self::older($version,$r->min))) continue;
+                if (!empty($r->max) && (!$version || self::older($r->max,$version))) continue;
                 if (($r->percent ?? 100)<100 && (!$install || hexdec(substr(hash('sha256',"$id/$flag->key/$install"),0,6))%100 >= $r->percent)) continue;
                 $out[$flag->key] = $r->value;
                 break;
