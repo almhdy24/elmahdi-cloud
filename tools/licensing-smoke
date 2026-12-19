@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""End-to-end licensing check on the SHIPPED API zip with a throwaway MariaDB (console database) and php -S.
+Flow: waraqatak/prod, Licenses service, android app, public key, issue, redeem, check, seat limit, release, extend, revoke, pinned hardware.
+Run after tools/make-plesk-release. Uses nothing outside temporary directories."""
+import json, os, re, secrets, shutil, signal, socket, subprocess, sys, tempfile, time
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / 'release' / 'plesk'
+ORIGIN = 'https://panel.almhdy24.com'
+fails = []
+def check(c, m, extra=''):
+    print(('  ok   ' if c else '  FAIL ') + m + (f' {extra}' if not c and extra else '')); c or fails.append(m)
+def run(cmd, **kw): return subprocess.run(cmd, capture_output=True, text=True, **kw)
+cred = (OUT / 'PRIVATE-credentials.txt').read_text()
+password = re.search(r'Owner password: (\S+)', cred).group(1); totp_secret = re.search(r'TOTP secret:\s+(\S+)', cred).group(1)
+tmp = Path(tempfile.mkdtemp(prefix='ec-lic-')); mdir = Path(tempfile.mkdtemp(prefix='ec-lmaria-')); procs = []
+try:
+    run(['unzip', '-q', str(OUT / 'api.almhdy24.com-plesk.zip'), '-d', str(tmp)])
+    env = (tmp / '.env').read_text()
+    kv = dict((l.split('=', 1)[0].strip(), l.split('=', 1)[1].strip()) for l in env.splitlines() if '=' in l and not l.startswith('#'))
+    sock = mdir / 'm.sock'
+    run(['mariadb-install-db', f'--datadir={mdir}/data', '--auth-root-authentication-method=normal', '--skip-test-db'])
+    procs.append(subprocess.Popen(['mariadbd', '--no-defaults', f'--datadir={mdir}/data', f'--socket={sock}', '--skip-networking', f'--pid-file={mdir}/p', '--innodb-buffer-pool-size=16M', '--max-connections=20', f'--log-error={mdir}/e'], stdout=-3, stderr=-3))
+    for _ in range(120):
+        if sock.exists(): break
+        time.sleep(.5)
+    db, user, pw = kv['database.default.database'], kv['database.default.username'], kv['database.default.password']
+    sql = lambda q, d=None, i=None: run(['mariadb', '--no-defaults', '-S', str(sock), '-uroot'] + ([d] if d else []) + ([] if i else ['-e', q]), input=i)
+    sql(f"CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin; CREATE USER '{user}'@'localhost' IDENTIFIED BY '{pw}'; GRANT ALL ON `{db}`.* TO '{user}'@'localhost';")
+    sql('', db, (OUT / 'control-mysql.sql').read_text())
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+    env = re.sub(r'database\.default\.hostname = .*', f'database.default.hostname = localhost\ndatabase.default.socket = {sock}', env).replace("https://api.almhdy24.com/", f"http://127.0.0.1:{port}/").replace('forceGlobalSecureRequests = true', 'forceGlobalSecureRequests = false')
+    (tmp / '.env').write_text(env)
+    procs.append(subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', '-t', str(tmp / 'public'), str(tmp / 'public' / 'index.php')], cwd=tmp, stdout=-3, stderr=-3)); time.sleep(1.5)
+    base = f'http://127.0.0.1:{port}'
+    def call(path, body, headers=(), cookie=''):
+        c = ['curl', '-s', '-i', '-m', '20', '-X', 'POST', base + path, '-H', 'Content-Type: application/json', '--data', json.dumps(body)]
+        for h in headers: c += ['-H', h]
+        if cookie: c += ['-H', 'Cookie: ' + cookie]
+        o = run(c).stdout.replace('\r\n', '\n'); h, _, b = o.partition('\n\n')
+        try: j = json.loads(b)
+        except Exception: j = {}
+        return int(h.split()[1]), j, h
+    otp = run(['php', str(ROOT / 'tools/totp.php')], env={**os.environ, 'TOTP_SECRET': totp_secret}).stdout.strip()
+    code, j, h = call('/api/v1/owner/login', {'password': password, 'otp': otp}, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'])
+    cookie = re.search(r'(__Host-ec=[^;]+)', h).group(1); check(code == 200, 'owner login')
+    P = {'project': 'waraqatak', 'env': 'prod'}
+    def owner(action, body, expect=200):
+        v = call('/api/v1/owner/view', {**P, 'section': 'licenses'}, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'], cookie)[1] if action != 'create' else {}
+        payload = {**P, **body, **({'version': v['selected']['version']} if v else {})}
+        if action not in ('create', 'view', 'settings') : payload.setdefault('password', password)
+        if action in ('settings', 'application', 'issue', 'license'): payload.setdefault('password', password)
+        c, jj, _ = call('/api/v1/owner/' + action, payload, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'], cookie)
+        check(c == expect, f'owner {action} {body.get("op", "")} -> {c}', json.dumps(jj)[:140]); return jj
+    owner('create', {'name': 'Waraqatak', 'description': ''})
+    owner('settings', {'name': 'Waraqatak', 'description': '', 'enabled': True, 'services': ['config', 'licenses'], 'quota': 5, 'registration': True})
+    app = owner('application', {'app': 'waraqatak', 'edit': False, 'name': 'Waraqatak', 'platform': 'android', 'client': 'com.waraqatak.app', 'origin': '', 'enabled': True,
+                                'scopes': ['config.read', 'licenses.use'], 'daily': 1000, 'storage_mb': 0, 'ai_daily': 0, 'ai_budget': 0, 'mail_daily': 0, 'share_auth': False, 'share_data': False})
+    key = app.get('secret', ''); check(key.startswith('ecp_'), 'public key issued for the app')
+    lic_base = '/api/v1/projects/waraqatak/envs/prod/apps/waraqatak/licenses/'
+    def appcall(part, body, install, fp=None):
+        hs = [f'X-Project-Key: {key}', f'X-Installation-Key: {install}'] + ([f'X-Hardware-Fingerprint: {fp}'] if fp else [])
+        return call(lib := lic_base + part, body, hs)
+    # 1 device license, one seat
+    iss = owner('license', {'op': 'issue', 'label': 'Waraqatak Pro', 'mode': 'device', 'hardware': 'off', 'seats': 1, 'days': 30, 'features': ['pro', 'export']})
+    lid, codeA = iss.get('id'), iss.get('secret', ''); check(codeA.startswith('lic_') and lid, 'license issued with a one-time code')
+    i1, i2 = secrets.token_hex(32), secrets.token_hex(32)
+    c, j, _ = appcall('check', {}, i1); check(c in (402, 403, 404, 409) or not j.get('ok', False) or j.get('features') in ([], None), 'before redeem the device has no access', f'{c} {j}')
+    c, j, _ = appcall('redeem', {'code': codeA}, i1); check(c == 200 and j.get('ok'), 'redeem the code on device 1', f'{c} {j}')
+    c, j, _ = appcall('check', {}, i1); check(c == 200 and set(['pro', 'export']) <= set(json.dumps(j).replace('"', ' ').replace(',', ' ').split()), 'check returns the features', f'{c} {j}')
+    c, j, _ = appcall('redeem', {'code': codeA}, i2); check(c >= 400, 'the used code cannot be redeemed again', f'{c} {j}')
+    iss2 = owner('license', {'op': 'invite', 'id': lid}, 409)   # seat full
+    owner('license', {'op': 'extend', 'id': lid, 'days': 10})
+    seats = sql('SELECT id FROM installations', db).stdout.split()[-1]
+    owner('license', {'op': 'release', 'id': lid, 'seat': seats})
+    c, j, _ = appcall('check', {}, i1); check(not (c == 200 and j.get('features')), 'after releasing the seat device 1 loses access', f'{c} {j}')
+    iss3 = owner('license', {'op': 'invite', 'id': lid}); codeB = iss3.get('secret', ''); check(codeB.startswith('lic_'), 'a new code after releasing')
+    c, j, _ = appcall('redeem', {'code': codeB}, i2); check(c == 200, 'redeem on device 2', f'{c} {j}')
+    owner('license', {'op': 'revoke', 'id': lid})
+    c, j, _ = appcall('check', {}, i2); check(not (c == 200 and j.get('features')), 'after revoke the device has no access', f'{c} {j}')
+    # 2 hardware pinned
+    fp = secrets.token_hex(32)
+    pin = owner('license', {'op': 'issue', 'label': 'Pinned', 'mode': 'device', 'hardware': 'pinned', 'seats': 1, 'days': 0, 'features': ['pro'], 'fingerprint': fp})
+    i3 = secrets.token_hex(32)
+    c, j, _ = appcall('redeem', {'code': pin.get('secret', '')}, i3, secrets.token_hex(32)); check(c >= 400, 'pinned license refuses another fingerprint', f'{c} {j}')
+    c, j, _ = appcall('redeem', {'code': pin.get('secret', '')}, i3, fp); check(c == 200, 'pinned license accepts the right fingerprint', f'{c} {j}')
+    # 3 console data really in MySQL
+    n = lambda q: sql(q, db).stdout.split()[-1]
+    check(int(n('SELECT COUNT(*) FROM licenses')) == 2 and int(n('SELECT COUNT(*) FROM license_events')) >= 8, 'licenses and events are rows in MySQL', n('SELECT COUNT(*) FROM licenses'))
+    check(n("SELECT COUNT(*) FROM licenses WHERE revoked IS NOT NULL") == '1', 'exactly one license is revoked')
+    ev = sql("SELECT GROUP_CONCAT(action ORDER BY id) FROM license_events", db).stdout.split()[-1]
+    print('   events:', ev)
+    # 4 view page data
+    v = call('/api/v1/owner/view', {**P, 'section': 'licenses'}, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'], cookie)[1]
+    check(len(v.get('licenses', [])) == 2 and 'events' in v, 'Licenses page view returns both licenses and the timeline', str(list(v)))
+finally:
+    for p in procs:
+        try: p.send_signal(signal.SIGTERM); p.wait(15)
+        except Exception: p.kill()
+    shutil.rmtree(tmp, ignore_errors=True); shutil.rmtree(mdir, ignore_errors=True)
+print(); print('FAILED: ' + '; '.join(fails) if fails else 'All licensing checks passed'); sys.exit(1 if fails else 0)
