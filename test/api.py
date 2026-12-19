@@ -67,7 +67,21 @@ assert not post(url,dict(op='list'),b)['documents']
 assert post(url,dict(op='list',field='title',equals='fresh'),u)['documents'][0]['id']==doc
 post(url,dict(op='edit',data={'title':'edit'},id=doc,revision=1),u)
 post(url,dict(op='delete',id=doc,revision=1),u,409)
-print('users, refresh rotation, document schema, isolation, conflicts OK')
+def keyed(body,k,token=u,expect=200):
+    return requests.post(path+url,json=body,headers={**headers,'Authorization':'Bearer '+token,'Idempotency-Key':k})
+k=secrets.token_hex(8)
+one=check(keyed(dict(op='create',data={'title':'once'}),k))
+again=keyed(dict(op='create',data={'title':'once'}),k)
+assert check(again)['id']==one['id'] and again.headers.get('Idempotent-Replay')=='true','replayed create'
+assert len(post(url,dict(op='list',field='title',equals='once'),u)['documents'])==1,'created once'
+assert keyed(dict(op='create',data={'title':'other'}),k).json()['code']=='idempotency_mismatch'
+assert keyed(dict(op='create',data={'title':'x'}),'short').status_code==422
+fk=secrets.token_hex(8)
+f1=requests.post(path+'storage',files={'file':('a.txt',b'first')},data={},headers={**headers,'Authorization':'Bearer '+u,'Idempotency-Key':fk})
+f2=requests.post(path+'storage',files={'file':('a.txt',b'second')},headers={**headers,'Authorization':'Bearer '+u,'Idempotency-Key':fk})
+assert f1.status_code==200 and f2.status_code==409 and f2.json()['code']=='idempotency_mismatch','upload key bound to file content'
+assert requests.post(path+'auth/login',json={'email':'a@example.org','password':'x'*9000},headers=headers).status_code==413,'auth body limit'
+print('users, refresh rotation, document schema, isolation, conflicts, idempotency, body limits OK')
 content=b'Elmahdi test file'
 upload=check(requests.post(path+'storage',files={'file':('doc.txt',content)},headers={**headers,'Authorization':'Bearer '+u}))
 file=path+'files/'+upload['id']
