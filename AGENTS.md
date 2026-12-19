@@ -13,7 +13,7 @@ Prefer simple and safe over general and clever. Do not add enterprise features.
 
 | Path | What |
 |---|---|
-| `panel.almhdy24.com/` | Owner console: Vue 3 + TypeScript + Vite, hash router, Arabic RTL. Source in `src/`. |
+| `panel.almhdy24.com/` | Owner console: Vue 3 + TypeScript + Vite, hash router, English LTR (Google/Firebase console style). Source in `src/`. |
 | `api.almhdy24.com/` | PHP API. Owner actions are POSTs to `/api/v1/owner/<action>`. App runtime lives under `/api/v1/projects/{project}/envs/{env}/...`. |
 | `elmahdi-cloud-dart/` | Dart SDK for the apps. |
 | `release/` | Built zips. Generated. Never edit by hand; rebuild. |
@@ -55,7 +55,7 @@ Verify per domain; the screenshot was for `almhdy24.com` and the API/panel subdo
 2. Never commit secrets: `.env`, signing keys, API keys, SQLite files, backups, snapshots. Check `git status` before every commit.
 3. Do not change an API request/response contract silently. If you must, update the API doc and the tests in the same commit.
 4. `Dialog.vue`, `Grid.vue`, `Scopes.vue` and `api.ts` exports are used by **all 15 pages**, including pages you may not be touching. Change them **additively** (new optional props, new exports). Do not rename or remove existing exports/props. After any change to them, grep every page for usages.
-5. UI text is Arabic. Code, comments, commit messages and docs are English. New CSS uses logical properties (`inline-start`, `margin-inline-*`) and CSS variables.
+5. UI text is English and the console is LTR. Code, comments, commit messages and docs are English. User-generated content (names, documents, notices) may be Arabic and renders with `dir="auto"`. New CSS uses logical properties (`inline-start`, `margin-inline-*`) and CSS variables.
 6. No emoji icons. Inline SVG only, small and `aria-hidden` unless it carries meaning.
 7. Small commits, one concern each, message `area: what` (for example `panel: danger tone for Dialog`).
 
