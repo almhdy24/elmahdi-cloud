@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,creating,service,usd,formatBytes,isolate,titles,request} from '../api'
+import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,isolate,titles,request,clock,lastRefresh,tzLabel,formatEnv} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
+import Icon from '../components/ui/Icon.vue'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
 const disk=ref<Partial<Snapshot>>(),health=ref<string[]>([]),host=ref<{php?:{version:string;memory_limit:string;max_execution_time:number};integrity?:string;argon2id?:boolean}>()
@@ -49,36 +50,61 @@ const attention=computed(()=>{
  return rows
 })
 const services=computed(()=>[
- ['config','الإصدار '+p.value.revision],['database',data.value.collection_count+' Collections'],
+ ['config','الإصدار '+p.value.revision],['database',data.value.collection_count+' مجموعة'],
  ['storage',Math.round(local.value)+'% محلي'],['auth',p.value.registration?'التسجيل مفتوح':'التسجيل مغلق'],
  ['licenses',service('require_storage')||service('require_database')?'شروط وصول مفعّلة':'اختياري']
 ])
+const sevIcon:Record<string,string>={'حرج':'danger','تنبيه':'alert','معلومة':'info'}
+const sevTone=(l:string)=>l==='حرج'?'critical':l==='تنبيه'?'warn':'info'
+const worst=computed(()=>attention.value.some(r=>r.level==='حرج')?'critical':attention.value.some(r=>r.level==='تنبيه')?'warn':'ok')
+const heroText=computed(()=>({ok:'كل الأنظمة تعمل',warn:'تعمل، مع تنبيهات تستحق النظر',critical:'هناك ما يحتاج تدخلك الآن'}[worst.value]))
+const today=computed(()=>{
+ const sum=(m:string,k:'count'|'failures'='count')=>data.value.usage.reduce((n,r)=>n+(r.metric===m?r[k]:0),0)
+ return {requests:sum('requests'),errors:sum('ai','failures')+sum('mail','failures')}
+})
+const steps=computed(()=>[
+ {done:p.value.services.length>0,title:'فعّل الخدمات التي تحتاجها',note:'بيئة '+formatEnv(ctx.env)+' منفصلة عن غيرها.',to:link('settings'),icon:'layers'},
+ {done:data.value.apps.length>0,title:'سجّل تطبيقك',note:'يحدد ما يستطيع التطبيق الوصول إليه.',to:link('apps'),icon:'box'},
+ ...(service('config')?[{done:data.value.published!=='[]'&&data.value.published!=='',title:'انشر الإعدادات',note:'ما لم تنشره لا يراه التطبيق.',to:link('config'),icon:'code'}]:[]),
+ {done:data.value.keys.some(k=>!k.revoked),title:'أصدر مفتاحاً عاماً',note:'يوضع في التطبيق ليتصل بالمنصة.',to:link('keys',{intent:'issue'}),icon:'key'},
+ {done:!!data.value.backup,title:'أنشئ نسخة احتياطية',note:'قبل أن يدخل مستخدمون حقيقيون.',to:link('activity',{tab:'backups'}),icon:'archive'}
+])
+const remaining=computed(()=>steps.value.filter(s=>!s.done).length)
+const nextStep=computed(()=>steps.value.find(s=>!s.done))
 </script>
 <template>
-<div class="linkbar">
- <RouterLink v-if="service('config')" :to="link('config',{intent:'publish'})">نشر إعدادات</RouterLink>
- <RouterLink v-if="data.apps.length" :to="link('keys',{intent:'issue'})">إصدار مفتاح</RouterLink>
- <RouterLink v-else :to="link('apps')">تسجيل أول App</RouterLink>
- <RouterLink v-if="data.apps.some(a=>a.enabled&&a.scopes.includes('notices.read'))" :to="link('notifications',{intent:'notify'})">نشر رسالة</RouterLink>
-</div>
-<InlineBanner v-if="singleEnv" tone="info">هذا المشروع فيه بيئة واحدة فقط (<bdi dir="ltr">{{ctx.env}}</bdi>). أضف بيئة {{ctx.env==='prod'?'test للتجربة':'prod للإنتاج'}} بحيث تبقى بياناتها ومفاتيحها منفصلة.
- <template #action><button type="button" @click="creating='env'">إضافة Environment</button></template></InlineBanner>
-<section v-if="firstRun" class="ui-card first-run" aria-labelledby="first-title"><h2 id="first-title" class="ui-card-title">ابدأ من هنا</h2>
- <ol class="steps"><li><b>فعّل الخدمات التي تحتاجها</b><small>بيئة <bdi dir="ltr">{{ctx.env}}</bdi> جديدة ومنفصلة عن غيرها.</small><RouterLink :to="link('settings')">الإعدادات</RouterLink></li>
- <li><b>سجّل تطبيقك</b><small>يحدد ما يستطيع التطبيق الوصول إليه.</small><RouterLink :to="link('apps')">تسجيل App</RouterLink></li>
- <li><b>انشر الإعدادات</b><small>ما لم تنشره لا يراه التطبيق.</small><RouterLink :to="link('config')">Remote Config</RouterLink></li>
- <li><b>أصدر مفتاحاً عاماً</b><small>يوضع في التطبيق ليتصل بالمنصة.</small><RouterLink :to="link('keys')">إصدار مفتاح</RouterLink></li>
- <li><b>أنشئ نسخة احتياطية</b><small>قبل أن يدخل مستخدمون حقيقيون.</small><RouterLink :to="link('activity',{tab:'backups'})">النسخ الاحتياطية</RouterLink></li></ol></section>
-<section class="surface" v-if="attention.length"><h2>يحتاج انتباهك</h2>
- <ul class="rows attention"><li v-for="r in attention" :key="r.title">
-  <strong :class="r.level==='حرج'?'danger':r.level==='تنبيه'?'warn-text':'info-text'">{{r.level}}</strong>
-  <div>{{r.title}}<small>{{r.note}}</small></div><RouterLink :to="link(r.section,r.section==='activity'?{tab:'backups'}:{})" >{{r.label}}</RouterLink>
+<section class="hero" :data-state="worst" aria-labelledby="hero-title">
+ <p class="hero-hello">مرحباً بك · <bdi>{{p.name}}</bdi></p>
+ <h2 id="hero-title" class="hero-title"><Icon :name="worst==='ok'?'check-circle':worst==='warn'?'alert':'danger'" :size="26"/>{{heroText}}</h2>
+ <small class="hero-time">آخر تحديث <bdi dir="ltr">{{clock(lastRefresh)}}</bdi> ({{tzLabel}})</small>
+ <dl class="hero-stats">
+  <div><dt>الطلبات اليوم</dt><dd>{{today.requests}}</dd></div>
+  <div><dt>التخزين</dt><dd>{{formatBytes(data.used)}}</dd></div>
+  <div><dt>الأخطاء اليوم</dt><dd>{{today.errors}}</dd></div>
+ </dl>
+</section>
+<InlineBanner v-if="singleEnv" tone="info"><p>هذا المشروع فيه بيئة واحدة فقط (<bdi dir="ltr">{{ctx.env}}</bdi>). أضف بيئة {{ctx.env==='prod'?'اختبار':'إنتاج'}} لتبقى بياناتها ومفاتيحها منفصلة.</p>
+ <template #action><button type="button" class="block-btn" @click="creating='env'">إضافة بيئة</button></template></InlineBanner>
+<section v-if="attention.length" class="ui-card" aria-labelledby="att-title">
+ <h2 id="att-title" class="ui-card-title">يحتاج انتباهك <span class="count-badge">{{attention.length}}</span></h2>
+ <ul class="att-list"><li v-for="r in attention" :key="r.title" class="att" :data-tone="sevTone(r.level)">
+  <span class="att-tile" aria-hidden="true"><Icon :name="sevIcon[r.level]" :size="22"/></span>
+  <div class="att-body"><b class="att-sev">{{r.level}}</b><span class="att-title">{{r.title}}</span><small>{{r.note}}</small></div>
+  <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:{})">{{r.label}}</RouterLink>
  </li></ul>
-</section><p v-else>لا شيء يحتاج انتباهك</p>
-<h2>اليوم · UTC</h2>
-<small>الطلبات والتكلفة لكل التطبيقات. التخزين والمجموعات والنسخة تخص {{ctx.target||'قاعدة البيئة المشتركة'}}.</small>
+</section>
+<p v-else class="all-clear"><Icon name="check-circle"/> لا شيء يحتاج انتباهك</p>
+<section v-if="remaining" class="ui-card" aria-labelledby="steps-title">
+ <h2 id="steps-title" class="ui-card-title">ابدأ في {{remaining}} {{remaining>2&&remaining<11?'خطوات':'خطوة'}}</h2>
+ <div class="progress" role="progressbar" :aria-valuenow="steps.length-remaining" aria-valuemin="0" :aria-valuemax="steps.length" aria-label="تقدم الإعداد"><i :style="{inlineSize:((steps.length-remaining)*100/steps.length)+'%'}"/></div>
+ <small>{{steps.length-remaining}} من {{steps.length}} اكتملت</small>
+ <ol class="stepper"><li v-for="s in steps" :key="s.title" :data-done="s.done||undefined" :data-next="s===nextStep||undefined">
+  <RouterLink :to="s.to"><span class="step-mark" aria-hidden="true"><Icon :name="s.done?'check':s.icon" :size="20"/></span>
+   <span class="step-text"><span>{{s.title}}</span><small>{{s.done?'تم':s.note}}</small></span><Icon class="flip" name="forward" :size="20"/></RouterLink></li></ol>
+</section>
+<h2 class="section-title">اليوم · UTC</h2>
 <div class="metrics">
- <section v-for="r in cards" :key="r.name" class="surface">
+ <section v-for="r in cards" :key="r.name" class="ui-card kpi">
   <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter :label="r.name" :percent="r.percent"/>
  </section>
 </div>
@@ -86,13 +112,19 @@ const services=computed(()=>[
  <ul class="rows"><li><span>الخادم</span><Badge v-if="!host" tone="neutral">لم يُفحص</Badge><Badge v-else-if="!health.length" tone="ok">سليم</Badge><Badge v-else tone="danger">{{health.length}} مشكلة</Badge></li>
  <li v-if="host?.php"><span>PHP</span><bdi dir="ltr">{{host.php.version}} · {{host.php.memory_limit}} · {{host.php.max_execution_time}}s</bdi></li>
  <li v-if="host?.integrity"><span>سلامة قاعدة التحكم</span><Badge :tone="host.integrity==='ok'?'ok':'danger'">{{host.integrity==='ok'?'سليمة':'فشل الفحص'}}</Badge></li>
- <li v-for="r in providerRows" :key="r.name"><span>{{r.name}}</span><Badge :tone="r.on?'ok':'neutral'">{{r.on?'مفعّل':'غير مفعّل'}}</Badge></li></ul>
- <small>الفحص يقرأ إعدادات الخادم فقط ولا يتصل بالمزوّدين. لاختبار مزوّد افتح <RouterLink :to="link('providers')">Providers</RouterLink>.</small></section>
+ <li v-for="r in providerRows" :key="r.name"><span><bdi dir="ltr">{{r.name}}</bdi></span><Badge :tone="r.on?'ok':'neutral'">{{r.on?'مفعّل':'غير مفعّل'}}</Badge></li></ul>
+ <small>الفحص يقرأ إعدادات الخادم فقط ولا يتصل بالمزوّدين. لاختبار مزوّد افتح <RouterLink :to="link('providers')">المزوّدون</RouterLink>.</small></section>
 <div class="panes">
- <section class="surface"><h2>آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('activity')">كل السجل</RouterLink></section>
- <section class="surface"><h2>الخدمات</h2><ul class="rows">
+ <section class="ui-card"><h2 class="ui-card-title">آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('activity')">كل السجل</RouterLink></section>
+ <section class="ui-card"><h2 class="ui-card-title">الخدمات</h2><ul class="rows">
   <li v-for="[key,detail] in services" :key="key"><RouterLink :to="link(key)">{{titles[key]}}</RouterLink>
-   <span>{{service(key)?'مفعّلة':'متوقفة'}}<small>{{detail}}</small></span></li>
+   <span><Badge :tone="service(key)?'ok':'neutral'">{{service(key)?'مفعّلة':'متوقفة'}}</Badge><small>{{detail}}</small></span></li>
  </ul></section>
+</div>
+<div class="linkbar">
+ <RouterLink v-if="service('config')" :to="link('config',{intent:'publish'})">نشر الإعدادات</RouterLink>
+ <RouterLink v-if="data.apps.length" :to="link('keys',{intent:'issue'})">إصدار مفتاح</RouterLink>
+ <RouterLink v-else :to="link('apps')">تسجيل أول تطبيق</RouterLink>
+ <RouterLink v-if="data.apps.some(a=>a.enabled&&a.scopes.includes('notices.read'))" :to="link('notifications',{intent:'notify'})">نشر رسالة</RouterLink>
 </div>
 </template>
