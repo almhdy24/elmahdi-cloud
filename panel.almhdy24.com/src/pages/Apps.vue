@@ -5,7 +5,7 @@ import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
 import {ref} from 'vue'
-import {data,api,change,ctx,formatPlatform,type App} from '../api'
+import {data,api,change,ctx,formatPlatform,scopeInfo,type App} from '../api'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>()
 function edit(a?:App){
@@ -55,12 +55,12 @@ const limits=[['daily','طلبات API',1,100000],['ai_daily','طلبات الذ
 <template v-if="f.allowed_backends.includes(backend)">
 <label v-if="backend==='local'">حصة التخزين المحلي (ميبيبايت)<input type="number" min="0" max="20" required v-model.number="f.local_mb"></label>
 <label v-else>حصة R2 (ميبيبايت)<input type="number" min="0" max="10240" required v-model.number="f.storage_mb"></label>
-<label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}}</label>
+<label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}} <small dir="rtl">{{scopeInfo[s]}}</small></label>
 </template></div></div>
 <label v-if="f.allowed_backends.length">التخزين الافتراضي<select name="default_storage" v-model="f.default_storage" required>
 <option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'محلي':'Cloudflare R2'}}</option></select></label>
 <small>لا انتقال تلقائي عند الفشل. تبقى الملفات في موقعها. يخضع التخزين المحلي أيضاً لحدّ قاعدة البيانات. يتطلب R2 إعداد المزوّد.</small></fieldset>
-<Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" v-model="f.scopes"/>
+<Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" :descriptions="scopeInfo" v-model="f.scopes"/>
 <h3 class="form-group">الحدود اليومية</h3><p>الطلبات والتكلفة يومية بتوقيت UTC. كل مليون µUSD يعادل دولاراً.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>
 <small>{{f.edit?'أصدر مفتاحاً جديداً للصلاحيات المضافة.':'يظهر Public Key مرة واحدة عند اختيار صلاحيات عامة.'}} يتطلب mail.send مفتاح Server.</small>

@@ -132,6 +132,14 @@ console.log(hostile+' hostile renders over '+variants.length+' variants')
   if(name!=='usage'&&/بدون حد/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
  }
 }
+
+// Every scope the API can grant has an Arabic hint in the console
+{
+ const php=['Projects.php','Platform.php'].map(f=>readFileSync(join(here,'../../../api.almhdy24.com/app/Cloud',f),'utf8')).join('\n')
+ const known=new Set([...php.matchAll(/'([a-z]+\.(?:read|write|use|start|send))'/g)].map(m=>m[1]))
+ for(const sc of known)if(!api.scopeInfo[sc])fail('scope without an Arabic description: '+sc)
+ cases++;if(known.size<14)fail('scope scan found only '+known.size)
+}
 // Pure helpers
 const f=await load('/format.ts')
 const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected '+JSON.stringify(b))}

@@ -33,6 +33,14 @@ export interface View {
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
+/** Arabic meaning of every scope the API knows (`Projects::SCOPES` and `Platform::EXTRA`). */
+export const scopeInfo:Record<string,string>={
+ 'config.read':'جلب الإعدادات المنشورة','flags.read':'جلب الميزات (تشغيل/إيقاف)','notices.read':'قراءة الرسائل داخل التطبيق',
+ 'events.write':'إرسال عدّادات الأحداث','crash.write':'إرسال تقارير الأعطال','auth.start':'إنشاء الحسابات وتسجيل الدخول',
+ 'documents.read':'قراءة مستندات المستخدم','documents.write':'إنشاء المستندات وتعديلها وحذفها','licenses.use':'تفعيل الترخيص والتحقق منه',
+ 'files.read':'قراءة الملفات المحلية','files.write':'رفع الملفات المحلية وحذفها','objects.read':'قراءة ملفات R2','objects.write':'رفع ملفات R2 وحذفها',
+ 'ai.use':'استخدام مسارات الذكاء الاصطناعي','mail.send':'إرسال رسائل من الخادم (مفتاح خادم فقط)'
+}
 export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'التطبيقات',config:'الإعدادات عن بُعد',auth:'المصادقة',database:'قاعدة البيانات',storage:'التخزين',objects:'التخزين',licenses:'التراخيص',email:'البريد',notifications:'الإشعارات',analytics:'التحليلات',ai:'بوابة الذكاء الاصطناعي',providers:'المزوّدون',keys:'المفاتيح',security:'الأمان والجلسات',recovery:'النسخ الاحتياطية والسجل',settings:'إعدادات المشروع'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في بنية المجموعة.',invalid_document:'تحقق من تطابق جميع الحقول مع بنية المجموعة.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن بنية المجموعة.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ مجموعة جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع أماكن التخزين المسموحة.',invalid_storage_default:'اختر التخزين الافتراضي من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة أندرويد صالحاً.',invalid_bundle:'أدخل معرّف الحزمة لنظام iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
 const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const

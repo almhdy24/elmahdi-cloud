@@ -7,13 +7,13 @@ import Badge from '../components/ui/Badge.vue'
 import SdkSnippets from '../components/SdkSnippets.vue'
 import Scopes from '../components/Scopes.vue'
 import {ref,computed,watch} from 'vue'
-import {change,data,date,scopesFor,isProd,typedFor,parseList} from '../api'
+import {change,data,date,scopesFor,isProd,typedFor,parseList,scopeInfo} from '../api'
 const action=ref(''),kind=ref('public'),app=ref(data.value.apps[0]?.slug||''),id=ref(''),scopes=ref<string[]>([]),filter=ref('')
 const presets=computed(()=>kind.value==='public'?[
  {label:'إعدادات فقط',scopes:['config.read']},
  {label:'تطبيق مع حسابات',scopes:['config.read','auth.start','documents.read','documents.write','files.read','files.write']}
 ]:[{label:'قراءة المستندات',scopes:['documents.read']},{label:'إرسال البريد',scopes:['mail.send']},{label:'طلبات AI',scopes:['ai.use']}])
-const descriptions={'config.read':'جلب القيم المنشورة','auth.start':'إنشاء الحسابات وتسجيل الدخول','mail.send':'إرسال رسائل من الخادم','files.write':'رفع الملفات المحلية وحذفها','objects.write':'رفع ملفات R2 وحذفها','ai.use':'استخدام المسارات المحددة'}
+const descriptions=scopeInfo
 const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public'?s!=='mail.send':!['licenses.use','auth.start'].includes(s)))
 watch([app,kind],()=>scopes.value=[])
 function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[]}
