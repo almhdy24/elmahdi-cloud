@@ -1,5 +1,7 @@
 # UI handoff (branch `ui-polish`, from 6fbd928)
 
+> Rounds 1 to 4 below describe the Arabic RTL console. Round 5 (branch `english-ltr`, at the end of this file) replaced it with an English LTR console. Older Arabic quotes are history, not current UI text.
+
 Scope: `panel.almhdy24.com/src`, `docs/UI-*.md`, panel release zip. No PHP, SDK or `HANDOFF.md` edits. Nothing was run in a browser; checks were `vue-tsc`, `vite build`, grep and reading.
 
 ## Status
@@ -120,3 +122,57 @@ Owner checks on the phone: Overview hero colours change with state (create a pau
 Owner phone checklist (additions): open Overview of an environment with no keys (no error banner; steps show "أصدر مفتاحاً" as pending); read the strip and 2-column tiles; tap a time in "آخر النشاط"; tap the magnifier and type "keys"; use the owner menu to switch density; open Storage and use the two tabs; check a tile with no limit shows "· بدون حد" and no bar; trigger a failed request and confirm the message is Arabic.
 
 Remainder in priority order: (1) Overview history and sparkline once the API offers it; (2) Database, Notifications, Licenses, Providers, Settings, Activity onto `EmptyState`/`Badge`; (3) per-page primary action in the page head and row action menus; (4) side-by-side detail panels on desktop; (5) dark theme; (6) Prettier is still deliberately not used.
+
+
+# Round 5: English, LTR, Google-console style (branch `english-ltr`)
+
+Supersedes the language and palette rules of rounds 2 to 4 (glossary, "developer Arabic", warm paper, RTL). Structure from round 4 is kept: page anatomy, `normalizeView`, error boundary, quantity helpers, SSR harness, density, search, layout.
+
+## What changed
+
+| Area | State |
+|---|---|
+| Direction and language | `index.html` is `lang="en" dir="ltr"`. Every user-facing string is English: pages, dialogs, tabs, nav, empty states, helpers, toasts, `messages.ts`, aria labels, the PROD band, the first-run guide. No Arabic character remains in `src/` (scanned by the harness; dist has none either). `AGENTS.md` rule 5 now says UI English, user data may be Arabic. |
+| User text | Names, documents, notices, emails render in `<bdi>`, `dir="auto"` inputs or table cells (Grid wraps cells in `<bdi>`). Tajawal stays as a fallback for Arabic glyphs only (`unicode-range`). The harness renders Arabic and mixed fixtures and fails if user text lands outside a direction-aware element (verified by a negative run: replacing the Grid `<bdi>` with `<span>` produced 6 failures, then restored). |
+| Visual system | Neutral tokens (bg `#F8F9FA`, accent `#1A73E8` family, status colours, 8px radii, borders instead of shadows, shadows only for menus and dialogs). Old token names are mapped, no page CSS changed. System font stack (Inter, Roboto, system-ui), 14px body, 13px tables, weight 500, mono stack for identifiers. No font was added, no dependency changed. |
+| Layout | Top app bar 56px (menu button on phones, logo, `project / env` picker, search with Ctrl/Cmd+K, refresh, help, account). PROD band stacks above it. Left navigation 256px from 1024px up with Build, Engage, Manage groups; below 1024px the bottom tab bar (Home, Config, Keys, Activity, More). Content max width 1280. |
+| Tables | Row actions moved into a three-dots menu (`Grid` `inline` prop keeps them visible; used for owner sessions). Status chips with dot and word, 48px rows (36px compact), copy button on hover, sticky header inside a height-limited scroller on desktop. Keys got a Status column. |
+| Errors | `UiError` marks messages written for the owner; anything else becomes "The operation failed. Try again." Chip shows code and HTTP status. Error banner has Retry. |
+| Dates and numbers | `GMT+2 (Africa/Khartoum)` label, `en-US` formatting, relative time with absolute on tap and ISO-8601 in the audit log, `50,000` grouping, "No limit" and "Not allowed (limit is 0)". |
+| Docs | `docs/UI-SYSTEM.md` rewritten (tokens, layout, content style guide, term table). Verb table in `docs/UI-REDESIGN.md` replaced with English verbs. |
+
+## Decisions made without asking
+
+- `--border` is `#9AA0A6`, darker than the requested `#DADCE0`, which stays as `--line`. Input edges need 3:1 contrast.
+- Navigation switches to the phone layout below 1024px (was 820px), so tablets get the bottom tab bar.
+- The scope picker left the sidebar; the app-bar pill opens it in a dialog at every width.
+- `L()` and `isolate()` are identity functions now (kept so call sites did not change).
+- Error code chips and HTTP status are shown for known and unknown codes.
+
+## Not done (and why)
+
+- Dark theme: the brief says only after everything else; tokens make it one block, not started.
+- Overview sparklines: the `view` payload carries no daily history. Analytics has it; wire it when the API adds a 7-day series.
+- Toolbar filter chips, column picker and export: no page has the data model for them; search, refresh and density exist.
+- Side detail panels and the 12-column layout beyond the existing `.grid-12` utility.
+- Checked by reading CSS and SSR output only: nothing was opened in a browser.
+
+## Verification (run from `panel.almhdy24.com`)
+
+- `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit`: clean.
+- `node test/ui/run.mjs`: 2229 checks, 0 failures (1887 hostile renders over 111 variants, plus Arabic and mixed fixtures and the source scan).
+- `node node_modules/vite/bin/vite.js build`; Vite on 8787 answers 200 for `/`, `Shell.vue`, `ui.css`, `style.css`.
+- `grep -rP '[\x{0600}-\x{06FF}]' src dist` over `.vue .ts .css .html .js`: 0 files.
+
+## Owner phone checklist (port 8787, English console)
+
+1. Open the console: left-to-right, white app bar with `EC Elmahdi Cloud`, a `project / Test` chip, a search field (icon only on phones).
+2. Phone: bottom bar reads Home, Config, Keys, Activity, More. The menu icon opens the More sheet.
+3. Tap the project chip, switch environment; on Production the amber PROD band sits above the app bar.
+4. Overview: status line reads "All systems operational" (or the worst state) with the refresh time and `GMT+2 (Africa/Khartoum)`.
+5. Keys: Create key, then Rotate key and Revoke key from the three-dots menu; Revoke shows a red button and, on Production, asks you to type `project/env`.
+6. Force an error (stop the API on 8788): the message says what happened and how to fix it, with a small `code HTTP status` chip that copies on tap, and a Retry button.
+7. Create an app named with Arabic text, for example `تطبيق Test 1`: it reads correctly in the table, the header chip and the dialogs.
+8. Project settings: Save changes stays enabled and says "No changes" until you edit a field.
+9. Activity: tap a time to see the absolute time and the ISO-8601 value.
+10. At 360px: no sideways scroll on Overview, Keys, Config, Authentication; the row menu opens inside the screen.
