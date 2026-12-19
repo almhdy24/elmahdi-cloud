@@ -30,8 +30,8 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 3 | Tokens, shell, scope bar, accessibility | passed | bfa9bdc | Check and build passed. Visual and keyboard checks remain manual. |
 | 4 | Overview status page + attention rules | passed | 4d8ebb5 | Check, build, PHP lint and overview metadata fixture passed. |
 | 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | 856e7b0 | Check and build passed. Device checks remain manual. |
-| 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | this phase | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
-| 7 | Prettier formatting commit (optional) | todo | | |
+| 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | bf6276b | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
+| 7 | Prettier formatting commit (optional) | skipped | | Optional formatter would add a dependency and a repo-wide diff. |
 
 If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
 
@@ -68,9 +68,16 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 - [ ] Phone (360px): bottom tabs, scope sheet, dialogs as bottom sheets with the keyboard open, no horizontal scroll.
 - [ ] Usage page numbers roughly match Plesk's disk usage; budget edit works; warning rows appear at the thresholds.
 
-### Summary (Codex fills at the end)
+- [ ] On the local phone at http://127.0.0.1:8787/ reload once. Confirm the icon tabs, compact headings and labelled mobile rows. Check rapid switching, back/forward, slow responses, and the Activity tabs. Note the route and action if the screen goes blank or shows an old layout.
+- [ ] Try a stale project link and open the default project. Confirm a failed section import offers a reload. Check long Arabic labels and LTR values on small screens.
+- [ ] With disposable local data, check Usage cache age, budget conflicts, app attribution, R2 separation and narrow layouts. Any Plesk comparison is a future owner check only.
 
-- 
+### Summary
+
+- Completed phases 1–6 on `ui-redesign` from the local baseline. Added scoped navigation and re-login, safer confirmations and secret handling, an actionable Overview, responsive navigation and workspaces, Activity, and Usage. Existing Security and Recovery URLs redirect to the corresponding Activity tabs. Skipped optional phase 7 to keep the diff focused.
+- Panel type checking and production build passed for each required phase. PHP lint and targeted local database and disk tests passed. Disk fixtures exercise accounting, privacy, timeout, budget validation and stale versions, owner authentication, refresh locks, cache and history.
+- Replaced the old local static preview with Vite at http://127.0.0.1:8787/ and left the local API at port 8788. HTTP checks found the new router, CSS and components. The owner reported old styling and intermittent breakage during editing. A transient missing module during hot updates and premature scope changes were addressed. The exact device symptom still needs a browser check.
+- Rebuilt `release/api.almhdy24.com.zip`, `release/panel.almhdy24.com.zip` and `release/elmahdi-cloud-dart.zip`. Verified SHA256SUMS, archive integrity, panel output and selected API and SDK files against local sources. No production fixtures, live credentials, browser runs, deployment or host changes in these phases. The independent review is outstanding.
 
 ## Task for Claude Code
 
