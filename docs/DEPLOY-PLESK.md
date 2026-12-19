@@ -260,17 +260,18 @@ New builds contain a different `.env` and `owner.php`: ignore them. Your live `.
 
 ## Verification
 
-Run by `tools/verify-plesk-release` at the end of every build (the build fails if any check fails). Last full run on branch `release/plesk`, build machine Termux, PHP 8.5.12: **122 checks, 0 failures**.
+Run by `tools/verify-plesk-release` at the end of every build (the build fails if any check fails). Last full run on branch `release/plesk`, build machine Termux, PHP 8.5.12: **144 checks, 0 failures**.
 
 | Check | Method A | Method B (independent) |
 |---|---|---|
 | Archives sound | `unzip -tq` on both zips | Python `zipfile.testzip()` |
 | Checksums | `sha256sum -c SHA256SUMS` | recomputed with `hashlib` and compared with the file |
-| PHP syntax | `php -l` on all 763 PHP files of the staged tree (builder) | the smoke test boots the same files under `php -S` |
+| PHP syntax | `php -l` on all 766 PHP files of the staged tree (builder) | the smoke test boots the same files under `php -S` |
 | Modes in the API zip (979 entries) | `zipinfo -l` permission strings | `zipfile` `external_attr` bits |
 | Contents | allow-list: top level is exactly `app system vendor writable public .env .htaccess`; no tests, docs, `*.md`, maps, logs, backups, `.git`, `node_modules`, `private`, demo data; the only sqlite file is the empty `writable/cloud/control.sqlite` | the builder copies only app, system and runtime vendor packages (4: escaper, constant_time_encoding, google2fa, psr/log) |
 | Panel zip | equals a fresh `dist/` byte for byte (35 files) | extra static files equal `panel.almhdy24.com/static/` |
 | Secrets | the generated password, TOTP secret, signing key and encryption key appear only in their own files (`.env`, `owner.php`); the plain password appears nowhere; no private keys or provider tokens in either zip | pattern scan for PEM keys, `ecs_`, AWS, Resend, OpenAI, Google keys |
+| Console database | a throwaway MariaDB is created with the database, user and password from the shipped `.env`, `control-mysql.sql` is imported twice (second run proves it is re-runnable), 29 tables | row counts read back with the `mariadb` client: project, audit and session rows and the TOTP step are in MySQL |
 | Login and owner actions | `curl`: wrong password 403, login with the build password plus a generated TOTP code 200, sessions, health, create project, view | `urllib`: health with the session cookie, no session means no data |
 | CORS | `curl`: panel origin gets 204 with exactly that origin and credentials; another origin 403 with no CORS header; no Origin 403 | `urllib`: same two results |
 | Leaks | invalid JSON, unknown action, missing project, unknown route and an oversized body return JSON errors with no stack trace, path, SQL or `X-Powered-By` | `urllib`: `Cache-Control: no-store`, `nosniff`, no `X-Powered-By` |
