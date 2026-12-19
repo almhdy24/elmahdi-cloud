@@ -7,7 +7,7 @@ import Button from '../components/ui/Button.vue'
 import Field from '../components/ui/Field.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import {ref,computed} from 'vue'
-import {p,data,date,change} from '../api'
+import {p,data,date,change,formatFlagType} from '../api'
 type Entry={key:string;type:string;default:unknown;rules?:unknown[]}
 const entries=computed<Entry[]>(()=>JSON.parse(p.value.draft))
 const query=ref(''),action=ref(''),key=ref(''),type=ref('boolean'),value=ref(''),rules=ref(''),enabled=ref(false),reason=ref(''),revision=ref(0),index=ref(-1)
@@ -68,7 +68,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 <p class="hint">الصيانة تعرض رسالتك داخل التطبيق. الحد الأدنى يطلب من أصحاب الإصدارات الأقدم أن يحدّثوا التطبيق. يعمل ذلك بقراءة التطبيق حقل status من استجابة الإعدادات.</p>
 <Button @click="openGate">تعديل الصيانة والتحديث الإجباري</Button>
 </section>
-<Grid :rows="filtered" :headers="['Key','Type','Default','القواعد']" :cells="e=>[e.key,e.type,JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
+<Grid :rows="filtered" :headers="['Key','Type','Default','القواعد']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('remove',row)">حذف</button></Grid>
 <details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(JSON.parse(data.published),null,2)}}</pre></details>
 <h2>سجل النشر</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Rollback</button></Grid>

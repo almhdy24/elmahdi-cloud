@@ -149,3 +149,12 @@ const actions:Record<string,string>={
 export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
 const states:Record<string,string>={ready:'جاهز',pending:'قيد المعالجة',failed:'فشل',active:'نشط',disabled:'متوقف',deleted:'محذوف'}
 export function formatState(value:string){return Object.hasOwn(states,value)?states[value]:value}
+
+const platforms:Record<string,string>={android:'أندرويد',ios:'iOS',web:'ويب',macos:'macOS',windows:'ويندوز',linux:'لينكس',server:'خادم',other:'أخرى'}
+export const formatPlatform=(v:string)=>Object.hasOwn(platforms,v)?platforms[v]:v
+const purposes:Record<string,string>={verify:'تأكيد البريد',reset:'استعادة كلمة المرور',message:'رسالة من التطبيق'}
+export const formatPurpose=(v:string)=>Object.hasOwn(purposes,v)?purposes[v]:v
+const mailStates:Record<string,string>={accepted:'قُبلت للإرسال',delivered:'سُلّمت',failed:'فشلت',bounced:'ارتدّت',complained:'شكوى',limited:'تجاوزت الحد',queued:'بانتظار الإرسال'}
+export const formatMail=(v:string)=>Object.hasOwn(mailStates,v)?mailStates[v]:v
+const flagTypes:Record<string,string>={boolean:'تشغيل/إيقاف',number:'رقم',string:'نص',json:'JSON'}
+export const formatFlagType=(v:string)=>Object.hasOwn(flagTypes,v)?flagTypes[v]:v

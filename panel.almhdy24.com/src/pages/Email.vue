@@ -3,7 +3,7 @@ import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
-import {data,date,change,type MailConfig} from '../api'
+import {data,date,change,formatPurpose,formatMail,type MailConfig} from '../api'
 const f=ref<MailConfig>(),filter=ref('')
 const tabs=['verify','reset','message'] as const
 const tab=ref<typeof tabs[number]>('verify')
@@ -25,7 +25,7 @@ const rows=computed(()=>data.value.apps.map(a=>{
 <small>اضبط Quota من <RouterLink :to="link('apps')">Apps</RouterLink>. حالة accepted تعني قبول الطلب. يؤكد Resend التسليم عبر Webhook.</small>
 <div class="tools"><h2>Delivery Logs</h2><select v-model="filter" aria-label="تصفية حسب App"><option value="">كل Apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></div>
 <p class="hint">آخر 100 رسالة · العناوين المحظورة في البيئة {{data.suppressed}}</p>
-<Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['التوقيت','App','الغرض','Provider','الحالة','المحاولات']" :cells="r=>[date(r.created),r.app,r.purpose,r.provider,r.status,r.attempts]"/>
+<Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['التوقيت','App','الغرض','Provider','الحالة','المحاولات']" :cells="r=>[date(r.created),r.app,formatPurpose(r.purpose),r.provider,formatMail(r.status),r.attempts]"/>
 <Dialog confirm="احفظ إعدادات البريد" v-if="f" :title="'Email · '+f.app" password wide :submit="password=>change('email-settings',{...f,password})" @close="f=undefined">
 <div class="split"><label>Provider<select v-model="f.provider" @change="f.retries=0"><option value="resend">Resend</option><option value="smtp">SMTP</option><option value="off">متوقف</option></select></label>
 <label>From<input type="email" placeholder="Provider default" v-model.trim="f.sender"></label>

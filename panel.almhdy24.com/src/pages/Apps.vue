@@ -4,7 +4,7 @@ import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
 import {ref} from 'vue'
-import {data,api,change,ctx,type App} from '../api'
+import {data,api,change,ctx,formatPlatform,type App} from '../api'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>()
 function edit(a?:App){
@@ -30,8 +30,8 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests',0,5000
 </script>
 <template>
 <div class="tools"><p>لكل App هوية وصلاحيات مستقلة داخل هذه البيئة.</p><button class="primary" @click="edit()">تسجيل App</button></div>
-<Grid :rows="data.apps" :headers="['App','App ID','Platform','Identity','Authentication','Data','Storage','الحالة']" :cells="a=>[a.name,a.slug,a.platform,a.client,a.share_auth?'مشترك':'خاص',a.share_data?'مشتركة':'خاصة',a.default_storage||'Off',a.enabled?'نشط':'متوقف']" empty="سجّل أول App للحصول على إعدادات الاتصال." v-slot="{row}">
-<button @click="info=row">ربط</button><button @click="edit(row)">إدارة</button></Grid>
+<Grid :rows="data.apps" :headers="['App','App ID','Platform','Identity','Authentication','Data','Storage','الحالة']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'مشترك':'خاص',a.share_data?'مشتركة':'خاصة',a.default_storage||'Off',a.enabled?'نشط':'متوقف']" empty="سجّل أول App للحصول على إعدادات الاتصال." ><template #default="{row}">
+<button @click="info=row">ربط</button><button @click="edit(row)">إدارة</button></template><template #empty><button class="primary" @click="edit()">تسجيل أول App</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default Storage · {{info.default_storage||"Off"}} · <code>/app-storage</code></p><p>Base URL</p><pre>{{api}}projects/{{ctx.project}}/envs/{{ctx.env}}/apps/{{info.slug}}</pre>
 <p v-if="info.origin">Web Origin · <bdi>{{info.origin}}</bdi></p>
