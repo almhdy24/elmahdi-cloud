@@ -1,6 +1,8 @@
 import {ref, shallowRef, computed, reactive} from 'vue'
 import type {Router} from 'vue-router'
 import {errors} from './messages'
+import {titles,done,actions,states,platforms,purposes,mailStates,flagTypes,envNames,pageInfo,sectionTabs,scopeInfo} from './labels'
+export {titles,pageInfo,sectionTabs,scopeInfo}
 export const local=location.hostname==='127.0.0.1'
 export const api=(local?'http://127.0.0.1:8788':'https://api.almhdy24.com')+'/api/v1/'
 export type Dict=Record<string,unknown>
@@ -33,15 +35,6 @@ export interface View {
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-/** Arabic meaning of every scope the API knows (`Projects::SCOPES` and `Platform::EXTRA`). */
-export const scopeInfo:Record<string,string>={
- 'config.read':'جلب الإعدادات المنشورة','flags.read':'جلب الميزات (تشغيل/إيقاف)','notices.read':'قراءة الرسائل داخل التطبيق',
- 'events.write':'إرسال عدّادات الأحداث','crash.write':'إرسال تقارير الأعطال','auth.start':'إنشاء الحسابات وتسجيل الدخول',
- 'documents.read':'قراءة مستندات المستخدم','documents.write':'إنشاء المستندات وتعديلها وحذفها','licenses.use':'تفعيل الترخيص والتحقق منه',
- 'files.read':'قراءة الملفات المحلية','files.write':'رفع الملفات المحلية وحذفها','objects.read':'قراءة ملفات R2','objects.write':'رفع ملفات R2 وحذفها',
- 'ai.use':'استخدام مسارات الذكاء الاصطناعي','mail.send':'إرسال رسائل من الخادم (مفتاح خادم فقط)'
-}
-export const titles:Record<string,string>={usage:'المساحة والاستهلاك',activity:'النشاط والنسخ',overview:'نظرة عامة',apps:'التطبيقات',config:'الإعدادات عن بُعد',auth:'المصادقة',database:'قاعدة البيانات',storage:'التخزين',objects:'التخزين',licenses:'التراخيص',email:'البريد',notifications:'الإشعارات',analytics:'التحليلات',ai:'بوابة الذكاء الاصطناعي',providers:'المزوّدون',keys:'المفاتيح',security:'الأمان والجلسات',recovery:'النسخ الاحتياطية والسجل',settings:'إعدادات المشروع'}
 Object.assign(errors,{invalid_range:'اختر فترة ضمن آخر 30 يوماً بتوقيت UTC.',invalid_schema:'راجع أسماء الحقول وأنواعها في بنية المجموعة.',invalid_document:'تحقق من تطابق جميع الحقول مع بنية المجموعة.',invalid_index:'اختر حتى 4 حقول بسيطة ضمن بنية المجموعة.',schema_in_use:'لا يمكن تغيير الحقول بعد حفظ مستندات. أنشئ مجموعة جديدة.',invalid_template:'راجع متغيرات القالب. ضع الرمز في النص فقط.',invalid_backends:'راجع أماكن التخزين المسموحة.',invalid_storage_default:'اختر التخزين الافتراضي من الأنواع المسموحة.',native_origin:'المصدر متاح لتطبيقات الويب فقط.',invalid_origin:'أدخل مصدر HTTPS دون مسار.',invalid_package:'أدخل اسم حزمة أندرويد صالحاً.',invalid_bundle:'أدخل معرّف الحزمة لنظام iOS صالحاً.',invalid_limit:'راجع حدود الاستخدام.',invalid_bucket:'راجع معرّف حساب R2 واسم الحاوية.',secret_required:'أدخل بيانات اعتماد المزوّد.',invalid_secret:'بيانات اعتماد غير صالحة.',bucket_in_use:'لا يمكن تغيير الحاوية مع وجود ملفات.',unknown_app:'التطبيق متوقف أو غير موجود.',invalid_scope:'تحقق من صلاحيات التطبيق ونوع المفتاح.',sharing_requires_auth:'مشاركة البيانات تتطلب مشاركة الحسابات.'})
 const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
 const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
@@ -157,13 +150,6 @@ export async function run(work:()=>Promise<unknown>){
  try{return await work()}catch(e){error.value=friendly(e);throw e}
  finally{busy.value=false}
 }
-const done:Record<string,string>={
- draft:'حُفظت المسودة. لن يراها المستخدمون حتى تنشرها.',publish:'نُشرت الإعدادات وصارت متاحة للتطبيقات.',rollback:'استُعيد الإصدار ونُشر.',
- settings:'حُفظت إعدادات البيئة.',application:'حُفظ التطبيق.',revoke:'سُحب المفتاح وتوقف فوراً.',backup:'أُنشئت النسخة الاحتياطية.',
- restore:'استُعيدت البيانات. شغّل البيئة عندما تتأكد.',user:'تم تحديث الحساب.',file:'حُذف الملف نهائياً.',document:'تم تحديث المستند.',
- collection:'حُفظت بنية المجموعة.',notify:'نُشرت الرسالة.',withdraw:'سُحبت الرسالة.',license:'تم تنفيذ عملية الترخيص.','license-policy':'حُفظت شروط الترخيص.',
- connector:'حُفظ المزوّد.','email-settings':'حُفظت إعدادات البريد.','ai-route':'حُفظ مسار AI.','disk-settings':'حُفظت ميزانية المساحة.'
-}
 export async function change(action:string,body:object={}){
  await run(async()=>{
   const r=await request(action,{...ctx,version:view.value?.selected.version,...body})
@@ -197,54 +183,13 @@ export async function choose(project:string,env:string,target=''){
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
 export {relTime,isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText,BLOCKED} from './format'
-const actions:Record<string,string>={
- create:'أُنشئت البيئة',application:'سُجّلت بيانات التطبيق',settings:'تغيّرت إعدادات البيئة',
- issue:'صدر مفتاح API',rotate:'استُبدل مفتاح API',revoke:'سُحب مفتاح API',
- draft:'حُفظت مسودة الإعدادات',publish:'نُشر إصدار إعدادات',rollback:'استُعيد إصدار إعدادات',
- user:'تغيّرت حالة حساب أو جلساته',file:'تغيّرت الملفات',collection:'حُفظت بنية مجموعة',
- document:'تغيّر مستند',license:'نُفّذت عملية ترخيص','license-policy':'تغيّرت شروط الترخيص',
- backup:'أُنشئت نسخة احتياطية',restore:'استُعيدت بيانات نسخة احتياطية',connector:'تغيّرت إعدادات المزوّد',
- 'email-settings':'حُفظت إعدادات البريد','ai-route':'حُفظ مسار AI',notify:'نُشرت رسالة',withdraw:'سُحبت رسالة',
- 'disk-settings':'تغيّرت ميزانية القرص',
- 'owner-login':'تسجيل دخول المالك','owner-login-failed':'محاولة دخول فاشلة',
- 'owner-logout':'تسجيل خروج المالك','owner-logout-all':'خروج من كل الأجهزة','owner-disconnect-session':'فصل جلسة مالك'
-}
 export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
-const states:Record<string,string>={ready:'جاهز',pending:'قيد المعالجة',failed:'فشل',active:'نشط',disabled:'متوقف',deleted:'محذوف'}
 export function formatState(value:string){return Object.hasOwn(states,value)?states[value]:value}
 
-const platforms:Record<string,string>={android:'أندرويد',ios:'iOS',web:'ويب',macos:'macOS',windows:'ويندوز',linux:'لينكس',server:'خادم',other:'أخرى'}
 export const formatPlatform=(v:string)=>Object.hasOwn(platforms,v)?platforms[v]:v
-const purposes:Record<string,string>={verify:'تأكيد البريد',reset:'استعادة كلمة المرور',message:'رسالة من التطبيق'}
 export const formatPurpose=(v:string)=>Object.hasOwn(purposes,v)?purposes[v]:v
-const mailStates:Record<string,string>={accepted:'قُبلت للإرسال',delivered:'سُلّمت',failed:'فشلت',bounced:'ارتدّت',complained:'شكوى',limited:'تجاوزت الحد',queued:'بانتظار الإرسال'}
 export const formatMail=(v:string)=>Object.hasOwn(mailStates,v)?mailStates[v]:v
-const flagTypes:Record<string,string>={boolean:'تشغيل/إيقاف',number:'رقم',string:'نص',json:'JSON'}
 export const formatFlagType=(v:string)=>Object.hasOwn(flagTypes,v)?flagTypes[v]:v
 
-const envNames:Record<string,string>={prod:'إنتاج',test:'اختبار',dev:'تطوير'}
 export const formatEnv=(v:string)=>Object.hasOwn(envNames,v)?envNames[v]:v
 
-export const pageInfo:Record<string,{about:string;help:string}>={
- overview:{about:'حالة هذه البيئة في نظرة واحدة.',help:'تجمع هذه الصفحة ما يحتاج انتباهك، واستهلاك اليوم، وحالة الخدمات، وآخر العمليات. تتحدث عند الضغط على زر التحديث.'},
- config:{about:'قيم وميزات يقرؤها التطبيق دون تحديث.',help:'عدّل المسودة أولاً ثم انشرها. لا يرى التطبيق إلا الإصدار المنشور، ويمكنك الرجوع إلى إصدار سابق.'},
- auth:{about:'حسابات مستخدمي تطبيقاتك.',help:'يسجّل المستخدمون من التطبيق نفسه. من هنا تبحث عن حساب وتعلّقه أو تنهي جلساته.'},
- database:{about:'مجموعات ومستندات يحفظها التطبيق.',help:'كل مجموعة لها بنية حقول ثابتة. لا تُعدَّل الحقول بعد حفظ مستندات.'},
- storage:{about:'ملفات التطبيقات على الاستضافة نفسها.',help:'الحد الأقصى للملف الواحد 1 ميبيبايت. ملفات أكبر تحتاج Cloudflare R2.'},
- objects:{about:'ملفات التطبيقات على Cloudflare R2.',help:'تتطلب إعداد المزوّد R2 ومنح التطبيق صلاحيته.'},
- licenses:{about:'تراخيص التفعيل لتطبيقاتك.',help:'يربط الترخيص بجهاز أو بحساب. الرمز يظهر مرة واحدة عند الإصدار.'},
- notifications:{about:'رسائل داخل التطبيق.',help:'يقرأ التطبيق الرسائل النشطة غير المنتهية، ويمكنك سحبها في أي وقت.'},
- email:{about:'رسائل التحقق والاستعادة من التطبيقات.',help:'لكل تطبيق مزوّد وحد في الدقيقة وقوالب. حالة «قُبلت» لا تعني التسليم.'},
- analytics:{about:'استخدام التطبيقات والأحداث والأعطال.',help:'الأرقام يومية بتوقيت UTC لآخر 30 يوماً.'},
- ai:{about:'مسارات نماذج الذكاء الاصطناعي.',help:'لكل مسار نموذج وتسعير. تحدّ المنصة الطلبات والتكلفة لكل تطبيق.'},
- apps:{about:'التطبيقات المسجّلة في هذه البيئة.',help:'لكل تطبيق هوية وصلاحيات وحدود يومية. أصدر له مفتاحاً من صفحة المفاتيح.'},
- providers:{about:'ربط خدمات خارجية مثل R2 وResend.',help:'تُحفظ أسرار المزوّدين مشفّرة ولا تُعرض بعد الحفظ.'},
- keys:{about:'مفاتيح اتصال التطبيقات.',help:'المفتاح العام داخل التطبيق، ومفتاح الخادم سرّي ولا يوضع في تطبيق أبداً.'},
- activity:{about:'سجل العمليات والجلسات والنسخ.',help:'أنشئ نسخة احتياطية قبل أي تغيير كبير. الاستعادة تحتاج إيقاف البيئة.'},
- usage:{about:'المساحة المستخدمة على الاستضافة.',help:'القياس يقرأ ملفات المنصة فقط. أدخل ميزانية الاستضافة للتنبيهات.'},
- settings:{about:'إعدادات المشروع والبيئة.',help:'الإيقاف والتسجيل المفتوح في منطقة الخطر أسفل الصفحة.'}
-}
-export const sectionTabs:Record<string,{to:string;label:string}[]>={
- storage:[{to:'storage',label:'التخزين المحلي'},{to:'objects',label:'Cloudflare R2'}],
- objects:[{to:'storage',label:'التخزين المحلي'},{to:'objects',label:'Cloudflare R2'}]
-}
