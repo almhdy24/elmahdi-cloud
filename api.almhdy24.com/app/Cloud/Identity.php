@@ -93,12 +93,27 @@ final class Identity
         }
         if ($op==='refresh') {
             $digest=hash('sha256',Fault::text($in['refresh'] ?? '',64));
-            return $db->atomic(function () use ($db,$digest) {
-                $row=$db->one('SELECT subject,device FROM tokens WHERE refresh=? AND until_at>?',[$digest,time()]);
-                Fault::check($row,'unauthorized',401);
+            // Forward-only and idempotent: older databases gain the table on first use.
+            $db->query('CREATE TABLE IF NOT EXISTS used_refresh(digest TEXT PRIMARY KEY,subject TEXT NOT NULL,used INTEGER NOT NULL,until_at INTEGER NOT NULL)');
+            $result=$db->atomic(function () use ($db,$digest) {
+                $now=time();
+                $db->query('DELETE FROM used_refresh WHERE until_at<=?',[$now]);
+                $row=$db->one('SELECT subject,device,until_at FROM tokens WHERE refresh=? AND until_at>?',[$digest,$now]);
+                if (!$row) {
+                    $old=$db->one('SELECT subject,used FROM used_refresh WHERE digest=?',[$digest]);
+                    // A spent token presented again means it was copied. A retry within 30 s is most likely a lost reply.
+                    if ($old && $old['used']<$now-30) {
+                        $db->query('DELETE FROM tokens WHERE subject=?',[$old['subject']]);
+                        return 'refresh_reuse';
+                    }
+                    return null;
+                }
                 $db->query('DELETE FROM tokens WHERE refresh=?',[$digest]);
+                $db->query('INSERT OR REPLACE INTO used_refresh VALUES(?,?,?,?)',[$digest,$row['subject'],$now,$row['until_at']]);
                 return self::issue($db,$row['subject'],$row['device']);
             });
+            if (!is_array($result)) throw new Fault($result ?? 'unauthorized',401);
+            return $result;
         }
         $id=self::subject($db,$token);
         switch ($op) {

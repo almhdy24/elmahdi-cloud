@@ -28,5 +28,15 @@ $stored=$db->one('SELECT password FROM users')['password'];
 verify(!Passwords::needsRehash($stored) && password_verify('a-long-enough-pass',$stored),'rehash on login');
 rejects('credentials',fn()=>Identity::handle($db,'login',['email'=>'nobody@example.com']+$in,''));
 rejects('credentials',fn()=>Identity::handle($db,'login',['password'=>'wrong-password-123']+$in,''));
+// Refresh rotation: a spent refresh token revokes every session once the 30 s retry window has passed.
+$first=Identity::handle($db,'login',$in,'');
+$second=Identity::handle($db,'refresh',['refresh'=>$first['refresh']],'');
+verify($second['refresh']!==$first['refresh']);
+rejects('unauthorized',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));   // lost-reply retry
+verify(Identity::subject($db,$second['access'])===$first['id']);
+$db->query('UPDATE used_refresh SET used=used-120');
+rejects('refresh_reuse',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));
+verify($db->one('SELECT count(*) n FROM tokens')['n']===0);
+rejects('unauthorized',fn()=>Identity::subject($db,$second['access']));
 array_map('unlink',glob($dir.'/*'));rmdir($dir);
-echo "PASS password hashing, rehash on login, decoy for unknown accounts\n";
+echo "PASS password hashing, rehash on login, decoy for unknown accounts, refresh reuse detection\n";
