@@ -73,14 +73,10 @@ const remaining=computed(()=>steps.value.filter(s=>!s.done).length)
 const nextStep=computed(()=>steps.value.find(s=>!s.done))
 </script>
 <template>
-<section class="hero" :data-state="worst" aria-labelledby="hero-title">
-  <h2 id="hero-title" class="hero-title"><Icon :name="worst==='ok'?'check-circle':worst==='warn'?'alert':'danger'" :size="26"/>{{heroText}}</h2>
- <small class="hero-time">آخر تحديث <bdi dir="ltr">{{clock(lastRefresh)}}</bdi> ({{tzLabel}})</small>
- <dl class="hero-stats">
-  <div><dt>الطلبات اليوم</dt><dd>{{today.requests}}</dd></div>
-  <div><dt>التخزين</dt><dd>{{formatBytes(data.used)}}</dd></div>
-  <div><dt>الأخطاء اليوم</dt><dd>{{today.errors}}</dd></div>
- </dl>
+<section class="status-strip" :data-state="worst" aria-label="حالة البيئة">
+ <span class="dot" aria-hidden="true"></span><b class="state-word">{{heroText}}</b>
+ <span class="strip-time">آخر تحديث <bdi dir="ltr">{{clock(lastRefresh)}}</bdi> ({{tzLabel}})</span>
+ <dl class="strip-stats"><div><dt>الطلبات</dt><dd>{{today.requests}}</dd></div><div><dt>التخزين</dt><dd><bdi dir="ltr">{{formatBytes(data.used)}}</bdi></dd></div><div><dt>الأخطاء</dt><dd>{{today.errors}}</dd></div></dl>
 </section>
 <InlineBanner v-if="singleEnv" tone="info"><p>هذا المشروع فيه بيئة واحدة فقط (<bdi dir="ltr">{{ctx.env}}</bdi>). أضف بيئة {{ctx.env==='prod'?'اختبار':'إنتاج'}} لتبقى بياناتها ومفاتيحها منفصلة.</p>
  <template #action><button type="button" class="block-btn" @click="creating='env'">إضافة بيئة</button></template></InlineBanner>
@@ -92,8 +88,8 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
   <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:{})">{{r.label}}</RouterLink>
  </li></ul>
 </section>
-<p v-else class="all-clear"><Icon name="check-circle"/> لا شيء يحتاج انتباهك</p>
-<section v-if="remaining" class="ui-card" aria-labelledby="steps-title">
+<details v-if="remaining&&remaining<=steps.length/2" class="ui-card steps-collapsed"><summary>الخطوات الأولى {{steps.length-remaining}} من {{steps.length}}</summary><ol class="stepper"><li v-for="s in steps.filter(x=>!x.done)" :key="s.title" :data-next="s===nextStep||undefined"><RouterLink :to="s.to"><span class="step-text"><span>{{s.title}}</span><small>{{s.note}}</small></span><Icon class="flip" name="forward" :size="20"/></RouterLink></li></ol></details>
+<section v-else-if="remaining" class="ui-card" aria-labelledby="steps-title">
  <h2 id="steps-title" class="ui-card-title">ابدأ في {{remaining}} {{remaining>2&&remaining<11?'خطوات':'خطوة'}}</h2>
  <div class="progress" role="progressbar" :aria-valuenow="steps.length-remaining" aria-valuemin="0" :aria-valuemax="steps.length" aria-label="تقدم الإعداد"><i :style="{inlineSize:((steps.length-remaining)*100/steps.length)+'%'}"/></div>
  <small>{{steps.length-remaining}} من {{steps.length}} اكتملت</small>
@@ -102,8 +98,8 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
    <span class="step-text"><span>{{s.title}}</span><small>{{s.done?'تم':s.note}}</small></span><Icon class="flip" name="forward" :size="20"/></RouterLink></li></ol>
 </section>
 <h2 class="section-title">اليوم · UTC</h2>
-<div class="metrics">
- <section v-for="r in cards" :key="r.name" class="ui-card kpi">
+<div class="tiles">
+ <section v-for="r in cards" :key="r.name" class="tile">
   <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter v-if="r.percent!==null" :label="r.name" :percent="r.percent"/>
  </section>
 </div>
@@ -115,9 +111,9 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
  <small>الفحص يقرأ إعدادات الخادم فقط ولا يتصل بالمزوّدين. لاختبار مزوّد افتح <RouterLink :to="link('providers')">المزوّدون</RouterLink>.</small></section>
 <div class="panes">
  <section class="ui-card"><h2 class="ui-card-title">آخر النشاط</h2><AuditList :rows="data.audit.slice(0,8)"/><RouterLink :to="link('activity')">كل السجل</RouterLink></section>
- <section class="ui-card"><h2 class="ui-card-title">الخدمات</h2><ul class="rows">
-  <li v-for="[key,detail] in services" :key="key"><RouterLink :to="link(key)">{{titles[key]}}</RouterLink>
-   <span><Badge :tone="service(key)?'ok':'neutral'">{{service(key)?'مفعّلة':'متوقفة'}}</Badge><small>{{detail}}</small></span></li>
+ <section class="ui-card" aria-labelledby="svc-title"><h2 id="svc-title" class="ui-card-title">الخدمات</h2><ul class="res-list">
+  <li v-for="[key,detail] in services" :key="key"><RouterLink :to="link(key)"><span class="status-dot" :data-on="service(key)||undefined" aria-hidden="true"></span>
+   <span class="res-name">{{titles[key]}}<small>{{service(key)?'مفعّلة':'متوقفة'}} · {{detail}}</small></span><Icon class="flip" name="forward" :size="18"/></RouterLink></li>
  </ul></section>
 </div>
 <div class="linkbar">
