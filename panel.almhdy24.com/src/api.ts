@@ -62,11 +62,11 @@ export function normalizeView(raw:Partial<View>|undefined|null):View{
   daily:Number(a.daily)||0,ai_daily:Number(a.ai_daily)||0,ai_budget:Number(a.ai_budget)||0,mail_daily:Number(a.mail_daily)||0,local_mb:Number(a.local_mb)||0,storage_mb:Number(a.storage_mb)||0}))
  return v as unknown as View
 }
-/** Arabic message for anything thrown. Raw English exceptions never reach the screen. */
+/** An error whose message is written for the owner. Anything else is replaced by a generic line. */
+export class UiError extends Error{}
 export function friendly(e:unknown):string{
- if(e instanceof SyntaxError)return 'الـ JSON غير صالح. راجع الصيغة.'
- const m=e instanceof Error?e.message:String(e)
- return /[\u0600-\u06FF]/.test(m)?m:'فشلت العملية. أعد المحاولة.'
+ if(e instanceof SyntaxError)return 'The JSON is not valid. Check its syntax.'
+ return e instanceof UiError?e.message:'The operation failed. Try again.'
 }
 export const fault=ref<{detail:string}|null>(null)
 export function reportFault(e:unknown){fault.value={detail:e instanceof Error?(e.stack||e.message).slice(0,800):String(e).slice(0,800)}}
@@ -98,14 +98,14 @@ export const typedFor=()=>ctx.project+'/'+ctx.env
 export const isProd=computed(()=>ctx.env==='prod')
 export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
 export function forgetSecret(){secret.value='';secretTitle.value='';secretMeta.value=undefined}
-const fmtDate=new Intl.DateTimeFormat('ar-u-nu-latn',{dateStyle:'short',timeStyle:'short',timeZone:'Africa/Khartoum',hourCycle:'h23'})
-const fmtClock=new Intl.DateTimeFormat('ar-u-nu-latn',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
+const fmtDate=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
+const fmtClock=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
 /** Any value that is not a plausible timestamp prints a dash instead of throwing a RangeError. */
 const validDate=(ms:number)=>Number.isFinite(ms)&&Math.abs(ms)<=8.64e15
 export const date=(time:number)=>time&&validDate(time*1000)?fmtDate.format(new Date(time*1000)):'—'
 export const isoTime=(sec:number)=>sec&&validDate(sec*1000)?new Date(sec*1000).toISOString():''
 export const clock=(ms:number)=>ms&&validDate(ms)?fmtClock.format(new Date(ms)):''
-export const tzLabel='بتوقيت الخرطوم'
+export const tzLabel='GMT+2 (Africa/Khartoum)'
 export const usd=(micro:number)=>'$'+((Number(micro)||0)/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
@@ -117,7 +117,7 @@ const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
- catch{errorCode.value='network';errorStatus.value=0;throw Error('تعذّر الاتصال بالخادم. تحقق من الشبكة وأعد المحاولة.')}
+ catch{errorCode.value='network';errorStatus.value=0;throw new UiError('Could not reach the server. Check your connection and try again.')}
  const raw:unknown=await res.json().catch(()=>null)
  const result=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Dict&{ok?:boolean;code?:string;details?:{retry_after?:number}}
  if(res.status===401&&session.value)sessionLost.value=true
@@ -125,8 +125,8 @@ export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
   const code=String(result.code||statusCodes[res.status]||'')
   errorCode.value=code;errorStatus.value=res.status
   const wait=Math.round(Number(res.headers.get('Retry-After')||result.details?.retry_after))
-  if(code==='too_many'&&wait>0&&wait<=3600)throw Error('تجاوزت الـ rate limit. أعد المحاولة بعد '+wait+' ثانية.')
-  throw Error(errors[code]||'فشل الطلب. أعد المحاولة، وإذا تكرر أرسل الـ code للمطوّر.')
+  if(code==='too_many'&&wait>0&&wait<=3600)throw new UiError('Rate limit reached. Try again in '+wait+' s.')
+  throw new UiError(errors[code]||'The request failed. Try again, and share the error code if it keeps happening.')
  }
  return result as T
 }
@@ -165,11 +165,11 @@ export async function change(action:string,body:object={}){
    const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
    const scopes=meta.scopes||(key?parseList(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
    secretMeta.value={kind,scopes,until:Number(r.until)||undefined}
-   secretTitle.value=r.until?'رمز لمرة واحدة حتى '+date(Number(r.until)):'انسخ الـ Key الآن'
+   secretTitle.value=r.until?'One-time code, valid until '+date(Number(r.until)):'Copy the key now'
    secret.value=String(r.secret)
   }
   await refresh()
-  if(!secret.value)inform(Object.hasOwn(done,action)?done[action]:'تم الحفظ')
+  if(!secret.value)inform(Object.hasOwn(done,action)?done[action]:'Saved.')
  })
 }
 export async function choose(project:string,env:string,target=''){
@@ -182,7 +182,7 @@ export async function choose(project:string,env:string,target=''){
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
-export {relTime,isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText,BLOCKED} from './format'
+export {relTime,isolate,num,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText,BLOCKED} from './format'
 export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
 export function formatState(value:string){return Object.hasOwn(states,value)?states[value]:value}
 

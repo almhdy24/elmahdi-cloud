@@ -9,7 +9,7 @@ const platform=computed(()=>selected.value?.platform||'android')
 const head=computed(()=>`import 'package:elmahdi_cloud/elmahdi_cloud_app.dart';\nimport 'package:elmahdi_cloud/elmahdi_cloud_auth.dart';\n`)
 const ids=computed(()=>`project: '${ctx.project}',\n  environment: '${ctx.env}',\n  app: '${app.value}',\n  publicKey: 'ecp_...',   // the key shown once when issued`)
 const items=computed(()=>[
- {title:'Config وNotices وEvents وCrashes',need:['config.read','notices.read','events.write','crash.write'],code:
+ {title:'Config, notices, events and crashes',need:['config.read','notices.read','events.write','crash.write'],code:
 `${head.value}
 final cloud = CloudApp(
   ${ids.value}
@@ -54,12 +54,12 @@ const missing=(need:string[])=>need.filter(s=>!scopesFor(app.value).includes(s))
 </script>
 <template>
 <section class="ui-card" aria-labelledby="sdk-title"><h2 id="sdk-title" class="ui-card-title">SDK · Flutter</h2>
- <p class="hint">الأمثلة تستخدم الـ endpoint <bdi dir="ltr">https://api.almhdy24.com</bdi> والـ Key العام <bdi dir="ltr">ecp_</bdi>. ضع الـ Key الذي أصدرته مكان النقاط. لا تضع Server Key <bdi dir="ltr">ecs_</bdi> في أي App.</p>
+ <p class="hint">Examples use the endpoint <code>https://api.almhdy24.com</code> and a public key <code>ecp_</code>. Replace the dots with the key you issued. Never put a server key <code>ecs_</code> in an app.</p>
  <label v-if="data.apps.length">App<select v-model="app"><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
- <p v-else>سجّل App أولاً من صفحة Apps.</p>
+ <p v-else>Register an app in Apps first.</p>
  <template v-if="app"><div v-for="i in items" :key="i.title" class="snippet"><h3>{{i.title}}</h3>
-  <p class="hint">الـ Scopes المطلوبة في الـ Key: <bdi dir="ltr">{{i.need.join(' · ')}}</bdi>
-   <Badge v-if="missing(i.need).length" tone="warn">ناقصة في الـ App: {{missing(i.need).join('، ')}}</Badge><Badge v-else tone="ok">متاحة للـ App</Badge></p>
+  <p class="hint">Scopes the key needs: <code>{{i.need.join(' · ')}}</code>
+   <Badge v-if="missing(i.need).length" tone="warn">Missing on the app: {{missing(i.need).join(', ')}}</Badge><Badge v-else tone="ok">Available on the app</Badge></p>
   <CodeSnippet :code="i.code" lang="dart" :label="i.title"/></div></template>
 </section>
 </template>

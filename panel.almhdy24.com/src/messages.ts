@@ -1,51 +1,50 @@
-// Error code -> "cause. fix." in developer Arabic. The raw code is always shown next to it as a chip (ErrorChip.vue).
+// Error code -> "what happened. How to fix it." The raw code and HTTP status are shown next to it as a chip (ErrorChip.vue).
 export const errors:Record<string,string>={
  // session and request
- credentials:'الـ password أو الـ OTP غلط. استخدم OTP جديد.',session:'انتهت الـ session. سجّل الدخول من جديد.',
- request:'الخادم رفض الطلب. حدّث الصفحة وأعد المحاولة.',origin:'الـ Origin غير مسموح. افتح الـ Console من نفس الـ domain.',
- too_many:'تجاوزت الـ rate limit. انتظر دقيقة وأعد المحاولة.',busy:'الخادم مشغول. أعد المحاولة بعد ثواني.',unavailable:'الخادم غير متاح مؤقتاً. أعد المحاولة بعد قليل.',
- not_initialized:'قاعدة المنصة غير مجهّزة. شغّل `php tools/init.php` على الخادم.',unknown_action:'Action غير معروف. حدّث الصفحة وأعد المحاولة.',
- too_large:'الطلب أكبر من الحد المسموح. صغّره وأعد المحاولة.',invalid_json:'الـ JSON غير صالح. راجع الصيغة.',invalid_input:'قيمة ناقصة أو غير صالحة. راجع الحقول.',
- stale:'الـ revision قديم. حدّث الصفحة وأعد المحاولة.',duplicate:'الـ ID مستخدم من قبل. اختر غيره.',not_found:'العنصر غير موجود. حدّث الصفحة.',
- invalid_operation:'العملية غير مدعومة هنا.',invalid_version:'رقم الإصدار غير صالح. استخدم صيغة مثل `1.2.0`.',
+ credentials:'Wrong password or one-time code. Use a fresh code and try again.',session:'Your session expired. Sign in again.',
+ request:'The server rejected the request. Refresh the page and try again.',origin:'This origin is not allowed. Open the console from its own domain.',
+ too_many:'Rate limit reached. Wait a minute and try again.',busy:'The server is busy. Try again in a few seconds.',unavailable:'The server is temporarily unavailable. Try again shortly.',
+ not_initialized:'The platform database is not set up. Run php tools/init.php on the server.',unknown_action:'Unknown action. Refresh the page and try again.',
+ too_large:'The request is larger than the limit. Reduce its size and try again.',invalid_json:'The JSON is not valid. Check its syntax.',invalid_input:'A value is missing or invalid. Check the fields.',
+ stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
+ invalid_operation:'This operation is not supported here.',invalid_version:'The version is not valid. Use a format like 1.2.0.',
  // ids and projects
- invalid_id:'الـ ID: حروف إنجليزية صغيرة وأرقام و `-`، يبدأ بحرف.',unknown_project:'الـ Project أو الـ Environment غير موجود. اختر من القائمة.',
- project_limit:'وصلت حد الـ Environments (12). احذف واحداً قبل الإضافة.',unknown_app:'الـ App غير موجود أو متوقف.',app_limit:'وصلت حد الـ Apps (16).',
- invalid_origin:'الـ Origin لازم يكون HTTPS بدون path.',native_origin:'الـ Origin لتطبيقات Web فقط. اتركه فاضياً لغيرها.',
- invalid_package:'اسم الـ package غير صالح. مثال: `com.example.app`.',invalid_bundle:'الـ bundle ID غير صالح. مثال: `com.example.app`.',
- invalid_limit:'حد غير صالح. راجع القيم والحدود.',sharing_requires_auth:'مشاركة الـ Database تحتاج مشاركة الـ Authentication.',
+ invalid_id:'An ID uses lowercase letters, digits and hyphens, and starts with a letter.',unknown_project:'The project or environment does not exist. Pick one from the list.',
+ project_limit:'You reached the limit of 12 environments. Delete one before adding another.',unknown_app:'The app does not exist or is suspended.',app_limit:'You reached the limit of 16 apps.',
+ invalid_origin:'The origin must be HTTPS with no path.',native_origin:'Origin applies to Web apps only. Leave it empty for other platforms.',
+ invalid_package:'The package name is not valid. Example: com.example.app.',invalid_bundle:'The bundle ID is not valid. Example: com.example.app.',
+ invalid_limit:'A limit is not valid. Check the values and ranges.',sharing_requires_auth:'Sharing Database requires sharing Authentication.',
  // keys and scopes
- invalid_scope:'Scope غير مسموح لهذا النوع من الـ Key. اختر من القائمة.',key_limit:'وصلت حد الـ Keys (64). اعمل Revoke لقديم.',unknown_key:'الـ Key غير موجود أو تم Revoke من قبل.',
- denied:'الـ App ما عنده الـ scope المطلوب. أضفه من Apps.',disabled:'الخدمة غير مفعّلة في هذا الـ Environment. فعّلها من الإعدادات.',
+ invalid_scope:'This scope is not allowed for this key type. Pick from the list.',key_limit:'You reached the limit of 64 keys. Revoke an old one.',unknown_key:'The key does not exist or is already revoked.',
+ denied:'The app does not have the required scope. Add it in Apps.',disabled:'This service is off in this environment. Turn it on in Project settings.',
  // config
- invalid_flags:'قائمة الـ flags غير صالحة: حتى 100 flag، لكل واحد key وtype وdefault.',invalid_key:'اسم الـ key: حروف صغيرة وأرقام و `_`، وبدون أسرار.',
- invalid_rule:'قاعدة الاستهداف غير صالحة. راجع platform والإصدارات والنسبة.',invalid_type:'القيمة لا تطابق الـ type.',unknown_revision:'هذا الـ revision غير موجود.',
+ invalid_flags:'The flag list is not valid: up to 100 flags, each with a key, type and default.',invalid_key:'A key uses lowercase letters, digits and underscores, and must not hold secrets.',
+ invalid_rule:'The targeting rule is not valid. Check platform, versions and percentage.',invalid_type:'The value does not match the type.',unknown_revision:'This revision does not exist.',
  // database
- invalid_schema:'الـ schema غير صالح. راجع أسماء الحقول وأنواعها.',invalid_document:'المستند لا يطابق الـ schema.',invalid_index:'Index غير صالح: حتى 4 حقول من نوع بسيط.',
- invalid_filter:'الـ filter لا يطابق حقول الـ Collection.',schema_in_use:'لا تعديل للـ schema بعد حفظ مستندات. أنشئ Collection جديدة.',
- unknown_collection:'الـ Collection غير موجودة.',collection_limit:'وصلت حد الـ Collections (100).',
+ invalid_schema:'The schema is not valid. Check field names and types.',invalid_document:'The document does not match the schema.',invalid_index:'The index is not valid: up to 4 fields of a simple type.',
+ invalid_filter:'The filter does not match the collection fields.',schema_in_use:'A schema cannot change once documents exist. Create a new collection.',
+ unknown_collection:'The collection does not exist.',collection_limit:'You reached the limit of 100 collections.',
  // licenses
- invalid_features:'أسماء الـ features: حروف إنجليزية صغيرة، افصل بفاصلة.',invalid_user:'الحساب غير موجود أو معلّق.',seat_limit:'اكتملت الأجهزة. حرّر جهازاً أولاً.',
- invalid_seats:'عدد الأجهزة من 1 إلى 25.',pin_single_device:'الـ pin يحتاج جهازاً واحداً (seats = 1).',fingerprint_required:'أدخل الـ fingerprint: 64 خانة hex صغيرة.',
- remove_guards:'أزل شروط الـ License من صفحة Licenses أولاً.',auth_required:'فعّل Authentication أولاً.',inactive_license:'الـ License منتهي أو ملغي.',
- invalid_duration:'المدة من 1 إلى 3650 يوم.',
+ invalid_features:'Feature names use lowercase letters. Separate them with commas.',invalid_user:'The user does not exist or is suspended.',seat_limit:'All seats are taken. Free a device first.',
+ invalid_seats:'Seats must be from 1 to 25.',pin_single_device:'Pinning needs a single device (seats = 1).',fingerprint_required:'Enter the fingerprint: 64 lowercase hex characters.',
+ remove_guards:'Remove the license policy in Licenses first.',auth_required:'Turn on Authentication first.',inactive_license:'The license is expired or revoked.',
+ invalid_duration:'Duration must be from 1 to 3650 days.',
  // backup and disk
- pause_first:'أوقف الـ Environment قبل الـ Restore.',wrong_digest:'الـ digest لا يطابق أي Backup محفوظ.',backup_failed:'فشل إنشاء الـ Backup. لم يتغير شيء.',
- restore_failed:'فشل الـ Restore. البيانات الحالية بقيت كما هي.',checksum_mismatch:'الـ checksum لا يطابق. ما تم الـ Restore.',
- backup_exists:'يوجد Backup بنفس الاسم. أعد المحاولة.',below_usage:'الـ Quota أقل من الاستخدام الحالي. ارفعها أو احذف ملفات.',
- invalid_budget:'الميزانية غير صالحة. الـ critical لازم يكون أعلى من الـ warning.',disk_busy:'قياس المساحة شغّال. أعد المحاولة بعد قليل.',
- store_missing:'ملف بيانات هذا الـ Environment غير موجود على الخادم.',invalid_store:'ملف بيانات هذا الـ Environment تالف أو من إصدار آخر.',
- invalid_range:'الفترة لازم تكون ضمن آخر 30 يوم (UTC).',
+ pause_first:'Pause the environment before restoring.',wrong_digest:'The digest does not match any saved backup.',backup_failed:'Backup failed. Nothing changed.',
+ restore_failed:'Restore failed. The current data is unchanged.',checksum_mismatch:'The checksum does not match. Nothing was restored.',
+ backup_exists:'A backup with that name exists. Try again.',below_usage:'The quota is below current usage. Raise it or delete files.',
+ invalid_budget:'The budget is not valid. The critical level must be above the warning level.',disk_busy:'A disk measurement is running. Try again shortly.',
+ store_missing:'The data file of this environment is missing on the server.',invalid_store:'The data file of this environment is damaged or from another version.',
+ invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
- vault_unavailable:'خزنة الأسرار غير متاحة. تحقق من `openssl` والـ secret على الخادم.',missing_secret:'أدخل الـ secret للـ Provider.',secret_required:'أدخل بيانات الـ Provider.',
- invalid_secret:'الـ secret غير صالح. الصق القيمة كاملة بدون مسافات.',invalid_provider:'إعدادات الـ Provider غير صالحة.',connector_disabled:'الـ Provider معطّل. فعّله من Providers.',
- invalid_bucket:'راجع الـ account ID (32 hex) واسم الـ bucket.',bucket_in_use:'لا تغيّر الـ bucket وفيه ملفات.',invalid_email:'عنوان Email غير صالح.',
- invalid_template:'متغيرات القالب غير صالحة. ضع `{{code}}` في النص فقط.',route_limit:'وصلت حد الـ AI Routes.',notice_limit:'وصلت حد الرسائل (500).',
- provider_unavailable:'تعذّر الاتصال بالـ Provider. أعد المحاولة بعد قليل.',provider_transient:'الـ Provider مشغول مؤقتاً. أعد المحاولة.',
- provider_response:'ردّ الـ Provider غير مفهوم. راجع إعداداته.',curl_unavailable:'إضافة `curl` غير مفعّلة على الخادم.',
- sigv4_unavailable:'الـ curl على الخادم بدون SigV4، فلا يعمل R2. حدّث PHP/curl.',mail_failed:'فشل إرسال Email. راجع إعدادات الـ Provider.',
- invalid_backends:'أماكن التخزين المسموحة غير صالحة.',invalid_storage_default:'الـ Storage الافتراضي لازم يكون من الأماكن المسموحة.',
- refresh_reuse:'وصل طلب بـ refresh token مستخدم من قبل، فأنهينا كل sessions الحساب.'
+ vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
+ invalid_secret:'The secret is not valid. Paste the whole value with no spaces.',invalid_provider:'The provider settings are not valid.',connector_disabled:'The provider is disabled. Turn it on in Providers.',
+ invalid_bucket:'Check the account ID (32 hex characters) and the bucket name.',bucket_in_use:'Do not change the bucket while it holds files.',invalid_email:'The email address is not valid.',
+ invalid_template:'The template variables are not valid. Put {{code}} in the text only.',route_limit:'You reached the limit of AI routes.',notice_limit:'You reached the limit of 500 messages.',
+ provider_unavailable:'Could not reach the provider. Try again shortly.',provider_transient:'The provider is busy. Try again.',
+ provider_response:'The provider reply was not understood. Check its settings.',curl_unavailable:'The curl extension is not enabled on the server.',
+ sigv4_unavailable:'curl on the server has no SigV4 support, so R2 cannot work. Update PHP or curl.',mail_failed:'Sending the email failed. Check the provider settings.',
+ invalid_backends:'The allowed storage backends are not valid.',invalid_storage_default:'The default storage must be one of the allowed backends.',
+ refresh_reuse:'A refresh token was reused, so every session of that account was ended.'
 }
-// Identifiers written between backticks become LTR isolates, so punctuation never jumps around them.
-for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,(_m,x:string)=>'\u2066'+x+'\u2069')
+for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,'$1')

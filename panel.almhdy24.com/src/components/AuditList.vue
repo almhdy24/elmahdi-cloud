@@ -12,5 +12,5 @@ const open=ref(-1)
   <button type="button" class="time-btn" :title="date(a.created)" :aria-label="date(a.created)" @click="open=open===i?-1:i"><time :datetime="isoTime(a.created)">{{open===i?date(a.created):relTime(a.created)}}</time></button>
  </li>
 </ul>
-<p v-else>لا نشاط بعد.</p>
+<p v-else>No activity yet.</p>
 </template>

@@ -16,9 +16,9 @@ import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
- ['', 'overview'],['البناء','config','auth','database','storage','licenses'],
- ['التفاعل','notifications','email','analytics','ai'],
- ['الإدارة','apps','keys','providers','activity','usage','settings']
+ ['', 'overview'],['Build','config','auth','database','storage','licenses'],
+ ['Engage','notifications','email','analytics','ai'],
+ ['Manage','apps','keys','providers','activity','usage','settings']
 ]
 const menu=computed(()=>groups.map(([name,...items])=>({name,items:items.filter(k=>router.hasRoute(k))})))
 const fresh=()=>({project:'',name:'',env:'test',description:''})
@@ -30,8 +30,8 @@ function selectEnvironment(){form.value.env=environment.value==='custom'?'':envi
 const targetArea=computed(()=>['auth','database','licenses','storage','activity','overview'].includes(ctx.section))
 const selected=computed(()=>data.value?.apps.find(a=>a.slug===ctx.target))
 const updated=computed(()=>clock(lastRefresh.value))
-const tabs:Record<string,string>={overview:'الرئيسية',config:'Config',keys:'Keys',activity:'النشاط'}
-const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'عام',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
+const tabs:Record<string,string>={overview:'Home',config:'Config',keys:'Keys',activity:'Activity'}
+const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'General',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
 const pageFailed=ref(false)
 router.onError(()=>{pageFailed.value=true})
 function retryPage(){window.location.reload()}
@@ -81,16 +81,16 @@ function skip(){document.getElementById('page')?.focus()}
 </script>
 <template>
 <div v-if="pageFailed" class="warning" role="alert">
- فشل تحميل ملفات الصفحة. حدّث الصفحة. <button @click="retryPage">تحديث الصفحة</button>
+ Could not load the page files. Reload the page. <button @click="retryPage">Reload page</button>
 </div>
 <RouterView v-if="route.path==='/login'"/>
 <div v-else-if="session" id="shell">
- <a class="skip" href="#page" @click.prevent="skip">تخطّ إلى المحتوى</a>
- <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>أنت في Production. أي تغيير هنا يصل لمستخدمي الـ Apps الفعليين.</span></div>
+ <a class="skip" href="#page" @click.prevent="skip">Skip to content</a>
+ <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>You are in Production. Any change here reaches real app users.</span></div>
  <aside>
-  <div class="brand" dir="ltr"><b>EC</b> Elmahdi Cloud</div>
+  <div class="brand"><b>EC</b> Elmahdi Cloud</div>
   <ScopePicker v-if="view" @create="create" @create-env="addEnv"/>
-  <nav v-if="ctx.project&&ctx.env" aria-label="أقسام المنصة">
+  <nav v-if="ctx.project&&ctx.env" aria-label="Platform sections">
    <template v-for="g in menu" :key="g.name">
     <small v-if="g.name">{{g.name}}</small>
     <RouterLink v-for="k in g.items" :key="k" :data-nav="k" :class="{'router-link-active':k==='storage'&&ctx.section==='objects'}" :to="link(k)"><NavIcon :name="k"/>{{titles[k]}}</RouterLink>
@@ -98,71 +98,71 @@ function skip(){document.getElementById('page')?.focus()}
   </nav>
  </aside>
  <main id="page" tabindex="-1">
-  <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="يتم التحديث"></div>
+  <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="Refreshing"></div>
   <header>
-   <button v-if="view" class="scope-pill" aria-label="تبديل الـ Project والـ Environment" @click="sheet='scope'">
+   <button v-if="view" class="scope-pill" aria-label="Switch project and environment" @click="sheet='scope'">
     <bdi>{{p.name}}</bdi><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
-   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="نطاق البيانات" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-    <option value="">الـ Project · مشترك</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
+   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+    <option value="">Project (shared)</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
    </select>
    <div class="session-tools">
-    <button class="icon-btn" aria-label="بحث (Ctrl+K)" title="بحث" @click="paletteOpen=true"><Icon name="search"/></button>
-    <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="تحديث" :title="updated?'آخر تحديث '+updated:'تحديث'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
-    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="قائمة المالك"><Icon name="user"/></summary><div><small v-if="local">Local mode</small><SegmentedControl label="الكثافة" :model-value="density" :options="[{value:'comfortable',label:'مريحة'},{value:'compact',label:'مضغوطة'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">تسجيل خروج</button></div></details>
+    <button class="icon-btn" aria-label="Search (Ctrl+K)" title="Search" @click="paletteOpen=true"><Icon name="search"/></button>
+    <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="Refresh" :title="updated?'Last refreshed '+updated:'Refresh'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><Icon name="user"/></summary><div><small v-if="local">Local mode</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
    </div>
   </header>
   <section class="workspace" :data-section="ctx.section">
-   <p v-if="view&&!p.enabled" class="paused" role="status">الـ Environment متوقف. الـ Apps ما تقدر تصل.</p>
+   <p v-if="view&&!p.enabled" class="paused" role="status">This environment is paused. Apps cannot reach any service.</p>
    <div v-if="error&&!dialogCount&&!sessionLost" class="warning" role="alert">{{error}} <ErrorChip/>
-    <template v-if="!view"><button @click="recoverScope">افتح الـ Project الافتراضي</button> <button class="primary" @click="create">أنشئ أول Project</button></template>
+    <template v-if="!view"><button @click="recoverScope">Open the default project</button> <button class="primary" @click="create">Create your first project</button></template>
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
     <div class="page-head">
-     <nav class="crumbs" aria-label="مسار الصفحة"><ol><li v-if="ctx.section!=='usage'"><bdi dir="ltr">{{ctx.project}}</bdi></li><li v-if="ctx.section!=='usage'"><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span></li><li v-if="targetArea&&ctx.target"><bdi dir="ltr">{{ctx.target}}</bdi></li><li aria-current="page">{{titles[ctx.section]}}</li></ol></nav>
+     <nav class="crumbs" aria-label="Breadcrumb"><ol><li v-if="ctx.section!=='usage'"><span>{{ctx.project}}</span></li><li v-if="ctx.section!=='usage'"><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span></li><li v-if="targetArea&&ctx.target"><span>{{ctx.target}}</span></li><li aria-current="page">{{titles[ctx.section]}}</li></ol></nav>
      <h1 tabindex="-1">{{titles[ctx.section]}}</h1>
      <p v-if="pageInfo[ctx.section]" class="page-about">{{pageInfo[ctx.section].about}}</p>
-     <details v-if="pageInfo[ctx.section]" class="how"><summary>كيف يشتغل؟</summary><p>{{pageInfo[ctx.section].help}}</p></details>
-     <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="أقسام الصفحة"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
+     <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p>{{pageInfo[ctx.section].help}}</p></details>
+     <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="Page sections"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
     </div>
-    <p v-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'مشترك داخل الـ Environment':'خاص بهذا الـ App'}}</p>
-    <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>تعذّر عرض الصفحة</h2>
-     <p>خطأ غير متوقع في العرض. البيانات ما تغيّرت.</p>
-     <details><summary>تفاصيل تقنية</summary><pre dir="ltr">{{fault.detail}}</pre></details>
-     <div class="fault-actions"><button class="primary" @click="retryFault">أعد المحاولة</button><button @click="homeFault">ارجع إلى نظرة عامة</button></div></section>
+    <p v-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'Shared across the environment':'Private to this app'}}</p>
+    <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>This page could not be displayed</h2>
+     <p>An unexpected rendering error occurred. Your data did not change.</p>
+     <details><summary>Technical details</summary><pre dir="ltr">{{fault.detail}}</pre></details>
+     <div class="fault-actions"><button class="primary" @click="retryFault">Try again</button><button @click="homeFault">Back to Overview</button></div></section>
     <RouterView v-else :key="[ctx.section,ctx.project,ctx.env,ctx.target].join('/')"/>
    </template>
   </section>
  </main>
- <nav class="phone-tabs" aria-label="تنقل سريع" v-if="view">
+ <nav class="phone-tabs" aria-label="Quick navigation" v-if="view">
   <RouterLink v-for="(title,k) in tabs" :key="k" :to="link(k)"><NavIcon :name="k"/>{{title}}</RouterLink>
-  <button :aria-expanded="sheet==='more'" @click="sheet='more'"><NavIcon name="more"/>المزيد</button>
+  <button :aria-expanded="sheet==='more'" @click="sheet='more'"><NavIcon name="more"/>More</button>
  </nav>
- <Dialog v-if="sheet==='more'" title="المزيد" @close="sheet=''">
-  <nav aria-label="كل الصفحات" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
-   <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon class="flip" name="forward" :size="18"/></RouterLink></section></nav>
+ <Dialog v-if="sheet==='more'" title="More" @close="sheet=''">
+  <nav aria-label="All pages" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
+   <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon name="forward" :size="18"/></RouterLink></section></nav>
  </Dialog>
- <Dialog v-if="sheet==='scope'&&view" title="اختر الـ Environment" @close="sheet=''">
+ <Dialog v-if="sheet==='scope'&&view" title="Choose environment" @close="sheet=''">
   <ScopePicker show-target @create="create" @create-env="addEnv"/>
  </Dialog>
- <Dialog v-if="creating==='project'" title="Project جديد" confirm="أنشئ الـ Project" :submit="()=>change('create',form)" @close="finish">
- <label>اسم الـ Project<input v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
- <label>الـ Project ID<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
- <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'حروف صغيرة وأرقام و - ، يبدأ بحرف.':'ابدأ بحرف صغير. الطول 2 إلى 40، وحروف وأرقام و - فقط.'}}</small>
- <label>أول Environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · تجارب</option><option value="dev">dev</option><option value="prod">prod · Production</option><option value="custom">Custom</option></select></label>
- <label v-if="environment==='custom'">الـ Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
- <p v-if="form.env==='prod'" class="warning">هذا Production. ابدأ بـ test وأضف prod لاحقاً لنفس الـ Project.</p>
- <label>الوصف<textarea v-model="form.description"/></label></Dialog>
- <Dialog v-if="creating==='env'" :title="'إضافة Environment إلى '+form.project" confirm="أضف الـ Environment" :submit="()=>change('create',form)" @close="finish"
-  description="كل Environment منفصل: data وusers وKeys وLicenses وconfig. لا شيء ينتقل من غيره.">
+ <Dialog v-if="creating==='project'" title="New project" confirm="Create project" :submit="()=>change('create',form)" @close="finish">
+ <label>Project name<input dir="auto" v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
+ <label>Project ID<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
+ <small id="slug-note" :class="{danger:form.project&&!validSlug(form.project)}">{{!form.project||validSlug(form.project)?'Lowercase letters, digits and hyphens. Starts with a letter.':'Start with a lowercase letter. Use 2 to 40 characters: letters, digits and hyphens.'}}</small>
+ <label>First environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · experiments</option><option value="dev">dev</option><option value="prod">prod · Production</option><option value="custom">Custom</option></select></label>
+ <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
+ <p v-if="form.env==='prod'" class="warning">This is Production. Start with test and add prod to the same project later.</p>
+ <label>Description<textarea dir="auto" v-model="form.description"/></label></Dialog>
+ <Dialog v-if="creating==='env'" :title="'Add environment to '+form.project" confirm="Add environment" :submit="()=>change('create',form)" @close="finish"
+  description="Each environment is separate: data, users, keys, licenses and config. Nothing carries over from another.">
  <label>Project<select v-model="form.project" @change="pickProject"><option v-for="id in projectIds" :key="id" :value="id">{{id}}</option></select></label>
  <label>Environment<select v-model="environment" @change="selectEnvironment">
-  <option v-for="e in freeEnvs" :key="e" :value="e">{{e}}{{e==='prod'?' · Production':e==='test'?' · تجارب':''}}</option><option value="custom">Custom</option></select></label>
- <label v-if="environment==='custom'">الـ Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
- <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'هذا الـ Environment موجود في الـ Project.':form.env&&!validSlug(form.env)?'ID غير صالح.':'بعد الإنشاء تنتقل للـ Environment الجديد.'}}</small>
- <p v-if="form.env==='prod'" class="warning">Production يخدم مستخدمين فعليين. يبدأ فاضياً: فعّل الـ services، Publish للـ config، وأصدر Keys.</p>
- <label>الوصف<textarea v-model="form.description"/></label></Dialog>
+  <option v-for="e in freeEnvs" :key="e" :value="e">{{e}}{{e==='prod'?' · Production':e==='test'?' · experiments':''}}</option><option value="custom">Custom</option></select></label>
+ <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40"></label>
+ <small :class="{danger:form.env&&!envOk}" role="status">{{envTaken?'This environment already exists in the project.':form.env&&!validSlug(form.env)?'The ID is not valid.':'You switch to the new environment after it is created.'}}</small>
+ <p v-if="form.env==='prod'" class="warning">Production serves real users. It starts empty: turn on services, publish Remote Config and create keys.</p>
+ <label>Description<textarea v-model="form.description"/></label></Dialog>
 <SecretDialog v-if="secret"/>
  <Relogin v-if="sessionLost"/>
 </div>

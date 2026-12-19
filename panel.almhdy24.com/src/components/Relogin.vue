@@ -9,7 +9,7 @@ async function login(){
   await request('login',{password:password.value,otp:otp.value,remember:false})
   sessionLost.value=false
   if(!view.value)await refresh()
-  else inform('رجعت الـ session. أعد إرسال الطلب.')
+  else inform('Signed in again. Repeat your last action.')
  })
 }
 function cancel(){if(!busy.value)clear()}
@@ -17,13 +17,13 @@ function cancel(){if(!busy.value)clear()}
 <template>
 <dialog ref="modal" @cancel.prevent="cancel" aria-labelledby="resume-title">
  <form @submit.prevent="login">
-  <h2 id="resume-title">انتهت الـ session</h2>
-  <p>سجّل الدخول للمتابعة. الطلب ما يُرسل تلقائياً.</p>
+  <h2 id="resume-title">Session expired</h2>
+  <p>Sign in to continue. Your last request is not sent again automatically.</p>
   <label>Password<input dir="ltr" type="password" required v-model="password" autocomplete="current-password"></label>
   <label>OTP<input dir="ltr" inputmode="numeric" maxlength="6" required pattern="[0-9]{6}" autocomplete="one-time-code" v-model="otp"></label>
   <p class="error-text" role="alert">{{error}} <ErrorChip/></p>
-  <div class="actions"><button class="primary" :disabled="busy">دخول</button>
-  <button type="button" :disabled="busy" @click="cancel">خروج وتجاهل التعديلات</button></div>
+  <div class="actions"><button class="primary" :disabled="busy">Sign in</button>
+  <button type="button" :disabled="busy" @click="cancel">Log out and discard changes</button></div>
  </form>
 </dialog>
 </template>

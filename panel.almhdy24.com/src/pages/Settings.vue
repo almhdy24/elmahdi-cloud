@@ -20,17 +20,17 @@ const removed=computed(()=>original.value.services.filter(k=>!next.value.service
 const dataOff=computed(()=>removed.value.some(k=>['auth','database','storage','licenses'].includes(k)))
 const pausing=computed(()=>mode.value==='enabled'&&!next.value.enabled)
 const dangerous=computed(()=>pausing.value||dataOff.value)
-const verb=computed(()=>mode.value==='enabled'?(next.value.enabled?'شغّل الـ Environment':'أوقف الـ Environment'):
- mode.value==='registration'?(next.value.registration?'افتح الـ registration':'أغلق الـ registration'):
- removed.value.length?'عطّل الـ services المحددة':'احفظ التغييرات')
+const verb=computed(()=>mode.value==='enabled'?(next.value.enabled?'Resume environment':'Pause environment'):
+ mode.value==='registration'?(next.value.registration?'Open registration':'Close registration'):
+ removed.value.length?'Turn off selected services':'Save changes')
 const changes=computed(()=>{
  const a=original.value,b=next.value,rows:string[]=[]
- for(const [k,label] of [['name','الاسم'],['description','الوصف'],['quota','Quota']] as const)
+ for(const [k,label] of [['name','Name'],['description','Description'],['quota','Quota']] as const)
   if(a[k]!==b[k])rows.push(label+' · '+(a[k]||'—')+' ← '+(b[k]||'—'))
  for(const [k,label] of Object.entries(options))
-  if(a.services.includes(k)!==b.services.includes(k))rows.push(label+' · '+(b.services.includes(k)?'متوقف ← مفعّل':'مفعّل ← متوقف'))
- if(a.enabled!==b.enabled)rows.push(b.enabled?'Environment متوقف ← يعمل':'Environment يعمل ← متوقف')
- if(a.registration!==b.registration)rows.push(b.registration?'Registration مغلق ← مفتوح':'Registration مفتوح ← مغلق')
+  if(a.services.includes(k)!==b.services.includes(k))rows.push(label+' · '+(b.services.includes(k)?'off → on':'on → off'))
+ if(a.enabled!==b.enabled)rows.push(b.enabled?'Environment paused → running':'Environment running → paused')
+ if(a.registration!==b.registration)rows.push(b.registration?'Registration closed → open':'Registration open → closed')
  return rows
 })
 function sync(){original.value=read();f.value=read()}
@@ -47,26 +47,26 @@ function review(){
 </script>
 <template>
 <form id="settings" @submit.prevent="review">
- <label>اسم الـ Project<input v-model.trim="f.name" required maxlength="90"></label>
- <label>الوصف<textarea v-model="f.description" maxlength="512"/></label>
+ <label>Project name<input dir="auto" v-model.trim="f.name" required maxlength="90"></label>
+ <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
  <h2>Services</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
- <label>Local storage Quota لكل Database (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
- <button class="primary" :disabled="busy">حفظ التغييرات</button> <small v-if="!dirty" role="status">لا تغييرات</small>
- <button type="button" v-if="dirty" :disabled="busy" @click="sync">تجاهل التغييرات</button>
+ <label>Local storage quota per Database (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
+ <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
+ <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>
 <section class="danger-zone">
  <h2 class="danger">Danger zone</h2>
- <p v-if="dirty">احفظ تغييرات النموذج أو تجاهلها أولاً.</p>
- <div class="row"><p>{{original.enabled?'عند الإيقاف الـ Apps ما تقدر تصل.':'الوصول يرجع للـ services المفعّلة.'}}</p>
- <button :class="{danger:original.enabled}" :disabled="busy||dirty" @click="mode='enabled'">{{original.enabled?'إيقاف الـ Environment':'تشغيل الـ Environment'}}</button></div>
- <div class="row"><p>{{original.registration?'الـ registration مفتوح. إغلاقه لا يمس الحسابات الحالية.':'فتحه يسمح لأي شخص بإنشاء حساب عند تفعيل Authentication.'}}</p>
- <button :disabled="busy||dirty" @click="mode='registration'">{{original.registration?'إغلاق الـ registration':'فتح الـ registration'}}</button></div>
+ <p v-if="dirty">Save or discard the form changes first.</p>
+ <div class="row"><p>{{original.enabled?'While paused, apps cannot reach any service.':'Apps regain access to the enabled services.'}}</p>
+ <button :class="{danger:original.enabled}" :disabled="busy||dirty" @click="mode='enabled'">{{original.enabled?'Pause environment':'Resume environment'}}</button></div>
+ <div class="row"><p>{{original.registration?'Registration is open. Closing it does not affect existing users.':'Opening it lets anyone create a user when Authentication is on.'}}</p>
+ <button :disabled="busy||dirty" @click="mode='registration'">{{original.registration?'Close registration':'Open registration'}}</button></div>
 </section>
-<Dialog v-if="mode" title="مراجعة التغييرات" :submit="save" :confirm="verb" :tone="dangerous?'danger':'default'" :typed="isProd&&dangerous?typedFor():undefined" @close="mode=undefined">
+<Dialog v-if="mode" title="Review changes" :submit="save" :confirm="verb" :tone="dangerous?'danger':'default'" :typed="isProd&&dangerous?typedFor():undefined" @close="mode=undefined">
  <ul><li v-for="row in changes" :key="row">{{row}}</li></ul>
- <p v-if="pausing" class="warning">الـ Apps ما تقدر تصل.</p>
- <p v-if="removed.includes('auth')" class="warning">تعطيل Authentication ينهي sessions المستخدمين.</p>
- <p v-if="dataOff" class="warning">الـ Apps ما تصل لبيانات الـ services المعطّلة. البيانات تبقى محفوظة.</p>
+ <p v-if="pausing" class="warning">Apps will not be able to reach any service.</p>
+ <p v-if="removed.includes('auth')" class="warning">Turning off Authentication ends all user sessions.</p>
+ <p v-if="dataOff" class="warning">Apps lose access to the data of disabled services. The data is kept.</p>
 </Dialog>
 </template>

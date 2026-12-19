@@ -8,7 +8,7 @@ const dialog=ref<HTMLDialogElement>(),passwordText=ref('')
 let opener:HTMLElement|null=null
 const match=ref('')
 const ready=computed(()=>!props.typed||match.value.trim()===props.typed)
-const verb=computed(()=>props.confirm||(props.tone==='danger'?props.title.split(/\s+/)[0]:'حفظ'))
+const verb=computed(()=>props.confirm||(props.tone==='danger'?props.title.split(/\s+/)[0]:'Save'))
 onMounted(()=>{
  opener=document.activeElement as HTMLElement|null
  dialogCount.value++
@@ -20,8 +20,8 @@ async function send(){if(busy.value||!ready.value||!props.submit)return;await pr
 </script>
 <template><dialog ref="dialog" :class="{wide,destructive:tone==='danger'}"  :aria-label="title" @cancel.prevent="close">
 <form id="editor" @submit.prevent="send"><h2>{{title}}</h2><p v-if="description" class="hint">{{description}}</p><slot/>
-<label v-if="typed"><span>اكتب <bdi dir="ltr">{{typed}}</bdi> للتأكيد</span><input dir="ltr" autocomplete="off" required v-model="match"></label>
-<label v-if="password">password المالك<input required type="password" autocomplete="current-password" v-model="passwordText" name="password" dir="ltr"></label>
+<label v-if="typed"><span>Type <code>{{typed}}</code> to confirm</span><input dir="ltr" autocomplete="off" required v-model="match"></label>
+<label v-if="password">Owner password<input required type="password" autocomplete="current-password" v-model="passwordText" name="password" dir="ltr"></label>
 <p role="alert" class="error-text" v-if="error&&!sessionLost">{{error}} <ErrorChip/></p>
-<div class="actions"><button v-if="submit" id="save" :class="tone==='danger'?'danger-action':'primary'" :disabled="busy||!ready" >{{busy?'يتم التنفيذ…':verb}}</button>
-<button type="button" data-act="close" @click="close">{{submit?'إلغاء':'إغلاق'}}</button></div></form></dialog></template>
+<div class="actions"><button v-if="submit" id="save" :class="tone==='danger'?'danger-action':'primary'" :disabled="busy||!ready" >{{busy?'Working…':verb}}</button>
+<button type="button" data-act="close" @click="close">{{submit?'Cancel':'Close'}}</button></div></form></dialog></template>

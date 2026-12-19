@@ -6,7 +6,7 @@ const value=computed(()=>Math.min(100,Math.max(0,props.percent)))
 </script>
 <template>
 <div class="meter" :data-level="level">
- <small>{{level==='critical'?'حرج':level==='warn'?'تنبيه':'طبيعي'}} · <bdi>{{Math.round(percent)}}%</bdi></small>
+ <small>{{level==='critical'?'Critical':level==='warn'?'Warning':'Normal'}} · <bdi>{{Math.round(percent)}}%</bdi></small>
  <progress :aria-label="label" role="progressbar" :value="value" :aria-valuenow="value" max="100"/>
 </div>
 </template>

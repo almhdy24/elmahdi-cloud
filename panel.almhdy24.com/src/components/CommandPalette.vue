@@ -8,7 +8,7 @@ const pageIds=Object.keys(titles).filter(k=>!['security','recovery'].includes(k)
 function recents():string[]{try{return parseList(localStorage.getItem('cloud.recent'))}catch{return[]}}
 function remember(id:string){try{localStorage.setItem('cloud.recent',JSON.stringify([id,...recents().filter(x=>x!==id)].slice(0,5)))}catch{/* optional */}}
 const all=computed<Item[]>(()=>{
- const items:Item[]=pageIds.map(k=>({id:'p:'+k,label:titles[k],hint:'صفحة',go:()=>router.push(link(k))}))
+ const items:Item[]=pageIds.map(k=>({id:'p:'+k,label:titles[k],hint:'Page',go:()=>router.push(link(k))}))
  if(view.value){
   for(const a of data.value.apps)items.push({id:'a:'+a.slug,label:a.name,hint:'App',go:()=>router.push(link('apps'))})
   for(const k of data.value.keys)items.push({id:'k:'+k.id,label:k.id+' · '+(k.app||''),hint:'Key',go:()=>router.push(link('keys'))})
@@ -19,7 +19,7 @@ const results=computed(()=>{
  const t=q.value.trim().toLowerCase()
  const list:Item[]=t?all.value.filter(i=>i.label.toLowerCase().includes(t)):recents().map(id=>all.value.find(i=>i.id===id)).filter((i):i is Item=>!!i)
  const out=list.slice(0,9)
- if(t.length>=2)out.push({id:'u:'+t,label:'ابحث عن حساب: '+q.value.trim(),hint:'Authentication',go:()=>router.push(link('auth'))})
+ if(t.length>=2)out.push({id:'u:'+t,label:'Find user: '+q.value.trim(),hint:'Authentication',go:()=>router.push(link('auth'))})
  return out
 })
 function close(){paletteOpen.value=false}
@@ -34,12 +34,12 @@ onMounted(()=>{document.addEventListener('keydown',global);dlg.value?.showModal(
 onBeforeUnmount(()=>document.removeEventListener('keydown',global))
 </script>
 <template>
-<dialog ref="dlg" class="palette" aria-label="بحث" @cancel.prevent="close" @click.self="close">
- <input ref="input" v-model="q" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" :aria-activedescendant="results[active]?'opt-'+active:undefined" aria-label="ابحث عن صفحة أو App أو Key أو حساب" placeholder="ابحث عن صفحة أو App أو Key…" autocomplete="off" @keydown="key" @input="active=0">
- <ul id="palette-list" role="listbox" aria-label="النتائج">
+<dialog ref="dlg" class="palette" aria-label="Search" @cancel.prevent="close" @click.self="close">
+ <input ref="input" v-model="q" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" :aria-activedescendant="results[active]?'opt-'+active:undefined" aria-label="Search pages, apps, keys and users" placeholder="Search pages, apps, keys, users" autocomplete="off" @keydown="key" @input="active=0">
+ <ul id="palette-list" role="listbox" aria-label="Results">
   <li v-for="(r,i) in results" :id="'opt-'+i" :key="r.id" role="option" :aria-selected="i===active" @click="pick(r)" @mousemove="active=i"><span>{{r.label}}</span><small>{{r.hint}}</small></li>
-  <li v-if="!results.length" class="none">{{q?'لا نتائج':'اكتب للبحث. الاختصار Ctrl+K'}}</li>
+  <li v-if="!results.length" class="none">{{q?'No results':'Type to search. Shortcut: Ctrl+K'}}</li>
  </ul>
- <button type="button" class="palette-close" @click="close">إغلاق</button>
+ <button type="button" class="palette-close" @click="close">Close</button>
 </dialog>
 </template>

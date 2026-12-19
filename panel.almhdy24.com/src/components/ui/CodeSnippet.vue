@@ -4,10 +4,10 @@ import {ref} from 'vue'
 const props=defineProps<{code:string;lang?:string;label?:string}>()
 const state=ref('')
 async function copy(){
- try{await navigator.clipboard.writeText(props.code);state.value='تم النسخ'}
- catch{state.value='تعذّر النسخ تلقائياً، حدّد النص وانسخه'}
+ try{await navigator.clipboard.writeText(props.code);state.value='Copied'}
+ catch{state.value='Could not copy automatically. Select the text and copy it.'}
  setTimeout(()=>{state.value=''},2500)
 }
 </script>
-<template><figure class="snippet-box"><figcaption><span class="lang" dir="ltr">{{lang||'text'}}</span><span v-if="label">{{label}}</span><button type="button" @click="copy">نسخ</button></figcaption>
-<pre tabindex="0" dir="ltr" :aria-label="label||lang||'مثال'">{{code}}</pre><small role="status">{{state}}</small></figure></template>
+<template><figure class="snippet-box"><figcaption><span class="lang" dir="ltr">{{lang||'text'}}</span><span v-if="label">{{label}}</span><button type="button" @click="copy">Copy</button></figcaption>
+<pre tabindex="0" dir="ltr" :aria-label="label||lang||'Example'">{{code}}</pre><small role="status">{{state}}</small></figure></template>

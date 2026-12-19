@@ -7,7 +7,7 @@ import Button from '../components/ui/Button.vue'
 import Field from '../components/ui/Field.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import {ref,computed} from 'vue'
-import {p,data,date,change,formatFlagType,parseList} from '../api'
+import {p,data,date,change,formatFlagType,parseList,UiError} from '../api'
 type Entry={key:string;type:string;default:unknown;rules?:unknown[]}
 const entries=computed<Entry[]>(()=>parseList<Entry>(p.value.draft))
 const query=ref(''),action=ref(''),key=ref(''),type=ref('boolean'),value=ref(''),rules=ref(''),enabled=ref(false),reason=ref(''),revision=ref(0),index=ref(-1)
@@ -19,7 +19,7 @@ function open(mode:string,entry?:Entry,v=0){
  value.value=entry?(entry.type==='string'?String(entry.default):JSON.stringify(entry.default,null,2)):''
  rules.value=JSON.stringify(entry?.rules||[],null,2)
 }
-const labels:Record<string,string>={gate:'Forced update والصيانة',edit:'تعديل القيمة',add:'أضف قيمة',remove:'حذف القيمة من الـ Draft؟',publish:'Publish للـ Draft؟',rollback:'Rollback لإصدار سابق؟'}
+const labels:Record<string,string>={gate:'Maintenance and forced update',edit:'Edit value',add:'Add value',remove:'Remove value from draft?',publish:'Publish draft?',rollback:'Roll back to an earlier revision?'}
 const published=computed<Entry[]>(()=>parseList<Entry>(data.value.published))
 const find=(list:Entry[],k:string)=>list.find(e=>e.key===k)?.default
 const gate=computed(()=>({
@@ -34,7 +34,7 @@ function put(list:Entry[],k:string,t:string,v:unknown){
  if(i>=0)list[i]=e;else list.push(e)
 }
 async function saveGate(){
- if(!versionOk.value)throw Error('اكتب الإصدار بصيغة 1.2.0')
+ if(!versionOk.value)throw new UiError('Enter the version like 1.2.0')
  const list=entries.value.slice(),f=gateForm.value
  put(list,'maintenance','boolean',f.maintenance)
  put(list,'maintenance_message','string',f.message)
@@ -55,37 +55,37 @@ async function save(){
 if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)open('publish')
 </script>
 <template>
-<div class="tools"><input v-model="query" type="search" aria-label="بحث في الـ keys" placeholder="بحث في الـ Draft">
-<button data-act="flag" @click="open('add')">أضف قيمة</button><button data-act="publish" class="primary" title="لا تغييرات في الـ Draft" :disabled="p.draft===data.published" @click="open('publish')">Publish</button><small v-if="p.draft===data.published" role="status">لا تغييرات للـ Publish</small></div>
-<p class="hint">الإصدار المنشور {{p.revision}} · {{p.draft===data.published?'الـ Draft = المنشور':'تغييرات بانتظار Publish'}} · القيم ظاهرة للـ Apps.</p>
-<section class="ui-card gate" aria-label="حالة الـ Apps">
-<h2 class="ui-card-title">حالة الـ Apps للمستخدمين</h2>
+<div class="tools"><input v-model="query" type="search" aria-label="Search keys" placeholder="Search the draft">
+<button data-act="flag" @click="open('add')">Add value</button><button data-act="publish" class="primary" title="No changes in the draft" :disabled="p.draft===data.published" @click="open('publish')">Publish</button><small v-if="p.draft===data.published" role="status">No changes to publish</small></div>
+<p class="hint">Published revision {{p.revision}} · {{p.draft===data.published?'Draft matches published':'Unpublished changes'}} · Values are visible to apps.</p>
+<section class="ui-card gate" aria-label="App status">
+<h2 class="ui-card-title">What users see in apps</h2>
 <ul class="rows">
- <li><span>وضع الصيانة</span><Badge :tone="gate.live?'danger':'ok'">{{gate.live?'مفعّل الآن':'متوقف'}}</Badge></li>
- <li><span>أقل إصدار مسموح</span><Badge :tone="gate.liveMin?'warn':'neutral'"><bdi dir="ltr">{{gate.liveMin||'بلا حد'}}</bdi></Badge></li>
+ <li><span>Maintenance mode</span><Badge :tone="gate.live?'danger':'ok'">{{gate.live?'On now':'Off'}}</Badge></li>
+ <li><span>Minimum app version</span><Badge :tone="gate.liveMin?'warn':'neutral'"><code>{{gate.liveMin||'No minimum'}}</code></Badge></li>
 </ul>
-<InlineBanner v-if="gate.maintenance!==gate.live||gate.min!==gate.liveMin" tone="warn">في الـ Draft تغييرات لم تُنشر. الـ Apps ما تشوفها قبل Publish.</InlineBanner>
-<p class="hint">الصيانة تعرض رسالتك داخل الـ App. الحد الأدنى يجبر الإصدارات الأقدم على التحديث. الـ App يقرأ الحقل <code dir="ltr">status</code> من رد <code dir="ltr">/config</code>.</p>
-<Button @click="openGate">عدّل الصيانة والـ forced update</Button>
+<InlineBanner v-if="gate.maintenance!==gate.live||gate.min!==gate.liveMin" tone="warn">The draft has unpublished changes. Apps do not see them until you publish.</InlineBanner>
+<p class="hint">Maintenance shows your message inside the app. The minimum version forces older releases to update. The app reads the <code>status</code> field of the <code>/config</code> response.</p>
+<Button @click="openGate">Edit maintenance and forced update</Button>
 </section>
-<Grid :rows="filtered" :headers="['Key','النوع','Default','Rules']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
-<button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('remove',row)">حذف</button></Grid>
-<details><summary>القيم المنشورة</summary><pre>{{JSON.stringify(published,null,2)}}</pre></details>
-<h2>سجل الـ Publish</h2><Grid :rows="data.history" :headers="['الإصدار','السبب','التوقيت']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Rollback لهذا الإصدار</button></Grid>
-<Dialog v-if="action" :tone="action==='remove'?'danger':'default'" :confirm="action==='publish'?'Publish':action==='rollback'?'Rollback إلى '+revision:action==='remove'?'احذف من الـ Draft':'احفظ الـ Draft'" :title="labels[action]" :submit="save" @close="action=''">
+<Grid :rows="filtered" :headers="['Key','Type','Default','Rules']" :cells="e=>[e.key,formatFlagType(e.type),JSON.stringify(e.default),e.rules?.length||0]" v-slot="{row}">
+<button @click="open('edit',row)">Edit</button><button class="danger" @click="open('remove',row)">Delete</button></Grid>
+<details><summary>Published values</summary><pre>{{JSON.stringify(published,null,2)}}</pre></details>
+<h2>Publish history</h2><Grid :rows="data.history" :headers="['Revision','Reason','Time']" :cells="h=>[h.revision,h.reason,date(h.created)]" v-slot="{row}"><button v-if="row.revision!==p.revision" data-act="rollback" @click="open('rollback',undefined,row.revision)">Roll back to this revision</button></Grid>
+<Dialog v-if="action" :tone="action==='remove'?'danger':'default'" :confirm="action==='publish'?'Publish':action==='rollback'?'Roll back to '+revision:action==='remove'?'Remove from draft':'Save draft'" :title="labels[action]" :submit="save" @close="action=''">
 <template v-if="['publish','rollback'].includes(action)">
-<p v-if="revision" class="warning">الإصدار {{revision}} يحل محل الـ Draft الحالي.</p>
-<label>سبب التغيير<input name="reason" required v-model.trim="reason" maxlength="180"></label></template>
+<p v-if="revision" class="warning">Revision {{revision}} replaces the current draft.</p>
+<label>Reason for the change<input name="reason" required v-model.trim="reason" maxlength="180"></label></template>
 <template v-else-if="action==='gate'">
-<label class="check"><input type="checkbox" v-model="gateForm.maintenance">فعّل وضع الصيانة</label>
-<Field label="رسالة الصيانة" hint="تظهر داخل الـ App (حتى 300 حرف)"><textarea v-model="gateForm.message" maxlength="300" dir="auto"/></Field>
-<Field label="أقل إصدار مسموح" hint="اتركه فاضياً بدون forced update" :error="versionOk?'':'أرقام ونقاط مثل 1.2.0'"><input dir="ltr" inputmode="decimal" v-model.trim="gateForm.min" placeholder="1.2.0"></Field>
-<InlineBanner tone="info">يُحفظ في الـ Draft. اعمل Publish ليصل للـ Apps.</InlineBanner></template>
+<label class="check"><input type="checkbox" v-model="gateForm.maintenance">Turn on maintenance mode</label>
+<Field label="Maintenance message" hint="Shown inside the app (up to 300 characters)"><textarea v-model="gateForm.message" maxlength="300" dir="auto"/></Field>
+<Field label="Minimum app version" hint="Leave empty for no forced update" :error="versionOk?'':'Use numbers and dots, like 1.2.0'"><input dir="ltr" inputmode="decimal" v-model.trim="gateForm.min" placeholder="1.2.0"></Field>
+<InlineBanner tone="info">Saved to the draft. Publish it to reach apps.</InlineBanner></template>
 <bdi v-else-if="action==='remove'">{{key}}</bdi>
 <template v-else><label>Key<input name="key" required dir="ltr" v-model.trim="key" pattern="[a-z][a-z0-9_]{0,63}"></label>
-<label>النوع<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
-<label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">فعّل هذا الـ flag</label>
+<label>Type<select v-model="type"><option v-for="t in ['boolean','number','string','json']" :key="t">{{t}}</option></select></label>
+<label v-if="type==='boolean'" class="check"><input type="checkbox" v-model="enabled">Enable this flag</label>
 <label v-else>Default<textarea v-model="value" :class="{mono:type!=='string'}" dir="auto"/></label>
 <label>Targeting (JSON)<textarea class="mono" rows="5" v-model="rules" required/></label>
-<small>أول rule مطابقة تنطبق. مثال لقيمة boolean</small><pre>[{"app":"mobile","platform":"android","min":"1.0","percent":25,"value":true}]</pre></template></Dialog>
+<small>The first matching rule applies. Example for a boolean value</small><pre>[{"app":"mobile","platform":"android","min":"1.0","percent":25,"value":true}]</pre></template></Dialog>
 </template>

@@ -44,15 +44,15 @@ async function renderObj(component,name,raw,query={},target=''){
  const html=await renderToString(app)
  return {html,errors}
 }
-// Developer-Arabic rules: service terms stay English, no backticks reach the screen
-const oldTerms=/التطبيقات|التطبيق|المفاتيح|المفتاح|البيئة|المشروع|المصادقة|قاعدة البيانات|الذكاء الاصطناعي|المزوّد|نسخة احتياطية|النسخ الاحتياطية|الإشعارات|التراخيص|الإعدادات عن بُعد/
+// The console is English. Fixtures hold no Arabic, so any Arabic in a normal render is UI chrome that was not translated.
+const arabicChars=/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/
 const latin=new Map()
 function check(label,{html,errors}){
  if(process.env.LATIN){for(const m of html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<code[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>/g,'').matchAll(/>([^<>]*[A-Za-z]{3,}[^<>]*)</g)){const k=m[1].trim().slice(0,70);if(!latin.has(k))latin.set(k,label)}}
  cases++
  if(errors.length)return fail(label+' threw: '+errors[0]?.message)
  const text=html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g,'').replace(/<!--[\s\S]*?-->/g,'')
- {const t=text.replace(/<[^>]*>/g,' ');const m=oldTerms.exec(t)||/`/.exec(t);if(m&&!label.startsWith('hostile'))return fail(label+' uses a term that must stay English (or a stray backtick): "'+m[0]+'" near: '+t.slice(Math.max(0,m.index-50),m.index+40).replace(/\s+/g,' '))}
+ {const t=text.replace(/<[^>]*>/g,' ');const m=arabicChars.exec(t)||/`/.exec(t);if(m&&!label.startsWith('hostile'))return fail(label+' shows Arabic UI text or a stray backtick: "'+m[0]+'" near: '+t.slice(Math.max(0,m.index-50),m.index+40).replace(/\s+/g,' '))}
  for(const re of bad){const m=re.exec(text);if(m)return fail(label+' contains "'+m[0]+'" near: '+text.slice(Math.max(0,m.index-60),m.index+40).replace(/\s+/g,' '))}
  if(rawEnglishError.test(text))fail(label+' shows a raw English error')
 }
@@ -131,52 +131,52 @@ console.log(hostile+' hostile renders over '+variants.length+' variants')
  for(const [name,query] of [['storage',{}],['objects',{}],['usage',{}]]){
   const r=await renderObj(comps[name],name,zero,query,slug);cases++
   const text=r.html.replace(/<style[\s\S]*?<\/style>/g,'')
-  if(name!=='usage'&&!text.includes('غير مسموح'))fail('zero quota on '+name+' is not shown as "not allowed"')
-  if(name!=='usage'&&/بدون حد/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
+  if(name!=='usage'&&!text.includes('Not allowed'))fail('zero quota on '+name+' is not shown as "not allowed"')
+  if(name!=='usage'&&/No limit/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
  }
 }
 
-// Every scope the API can grant has an Arabic hint in the console
+// Every scope the API can grant has an English hint in the console
 {
  const php=['Projects.php','Platform.php'].map(f=>readFileSync(join(here,'../../../api.almhdy24.com/app/Cloud',f),'utf8')).join('\n')
  const known=new Set([...php.matchAll(/'([a-z]+\.(?:read|write|use|start|send))'/g)].map(m=>m[1]))
- for(const sc of known)if(!api.scopeInfo[sc])fail('scope without an Arabic description: '+sc)
+ for(const sc of known)if(!api.scopeInfo[sc])fail('scope without a description: '+sc)
  cases++;if(known.size<14)fail('scope scan found only '+known.size)
 }
 // Pure helpers
 const f=await load('/format.ts')
 const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected '+JSON.stringify(b))}
-eq(f.formatQty(20,0),'⁦20⁩ · بدون حد','no limit')
-eq(f.qtyBytes(20971520,0),'⁦20 MiB⁩ · بدون حد','bytes no limit')
-eq(f.qtyBytes(20971520,1073741824),'⁦20 MiB / 1 GiB⁩','bytes with limit')
-eq(f.qtyBytes(0,0,'blocked'),'⁦0 B⁩ · '+f.BLOCKED,'zero quota blocked');eq(f.formatQty(0,null,'','blocked'),'⁦0⁩ · بدون حد','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
+eq(f.formatQty(20,0),'20 · No limit','no limit')
+eq(f.qtyBytes(20971520,0),'20 MiB · No limit','bytes no limit')
+eq(f.qtyBytes(20971520,1073741824),'20 MiB of 1 GiB','bytes with limit')
+eq(f.qtyBytes(0,0,'blocked'),'0 B · '+f.BLOCKED,'zero quota blocked');eq(f.formatQty(0,null,'','blocked'),'0 · No limit','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
 eq(f.bytesText(NaN),'0 B','nan bytes')
 
-// request(): every failure shape ends as Arabic text, never a raw exception
-const arabic=/[؀-ۿ]/
+// request(): every failure shape ends as a readable English message, never a raw exception
+const readable=m=>/^[A-Z][^\n]*[.?]$/.test(m)&&!/Failed to fetch|SyntaxError|TypeError|Unexpected token|NaN|undefined/.test(m)
 const reply=(status,body,headers={})=>async()=>({status,headers:{get:k=>headers[k]??null},json:async()=>{if(body===SyntaxError)throw new SyntaxError('Unexpected token <');return body}})
 async function failure(fetcher,{signedIn=false}={}){
  globalThis.fetch=fetcher;api.session.value=signedIn;api.sessionLost.value=false
  try{await api.request('view');return {ok:true}}catch(e){return {message:e.message,lost:api.sessionLost.value,code:api.errorCode.value,status:api.errorStatus.value}}
 }
 {
- let r=await failure(async()=>{throw new TypeError('Failed to fetch')});cases++;if(!arabic.test(r.message))fail('network failure not Arabic: '+r.message)
- r=await failure(reply(401,{ok:false,code:'session'}),{signedIn:true});cases++;if(!r.lost||!arabic.test(r.message))fail('401 mid-session: '+JSON.stringify(r))
+ let r=await failure(async()=>{throw new TypeError('Failed to fetch')});cases++;if(!readable(r.message))fail('network failure not readable: '+r.message)
+ r=await failure(reply(401,{ok:false,code:'session'}),{signedIn:true});cases++;if(!r.lost||!readable(r.message))fail('401 mid-session: '+JSON.stringify(r))
  r=await failure(reply(401,{ok:false,code:'credentials'}));cases++;if(r.lost)fail('401 on login must not flag a lost session')
  r=await failure(reply(409,{ok:false,code:'stale'}));cases++;if(r.message!==(await load('/messages.ts')).errors.stale)fail('409 stale message: '+r.message)
- r=await failure(reply(429,{ok:false,code:'too_many',details:{retry_after:9}},{'Retry-After':'12'}));cases++;if(!/12/.test(r.message)||!arabic.test(r.message))fail('429 Retry-After: '+r.message)
- r=await failure(reply(429,{ok:false,code:'too_many'}));cases++;if(!arabic.test(r.message)||/NaN/.test(r.message))fail('429 without header: '+r.message)
- r=await failure(reply(503,SyntaxError));cases++;if(!arabic.test(r.message)||r.code!=='unavailable')fail('503 with an HTML body must show the code chip: '+JSON.stringify(r))
- r=await failure(reply(502,SyntaxError));cases++;if(!arabic.test(r.message))fail('502 proxy page: '+r.message)
- r=await failure(reply(200,SyntaxError));cases++;if(r.ok||!arabic.test(r.message))fail('malformed JSON on 200 must fail in Arabic: '+JSON.stringify(r))
- r=await failure(reply(200,null));cases++;if(r.ok||!arabic.test(r.message))fail('JSON null on 200: '+JSON.stringify(r))
- r=await failure(reply(500,{ok:false,code:'brand_new_code'}));cases++;if(!arabic.test(r.message)||r.code!=='brand_new_code'||r.status!==500)fail('unknown code keeps its chip: '+JSON.stringify(r))
+ r=await failure(reply(429,{ok:false,code:'too_many',details:{retry_after:9}},{'Retry-After':'12'}));cases++;if(!/12/.test(r.message)||!readable(r.message))fail('429 Retry-After: '+r.message)
+ r=await failure(reply(429,{ok:false,code:'too_many'}));cases++;if(!readable(r.message)||/NaN/.test(r.message))fail('429 without header: '+r.message)
+ r=await failure(reply(503,SyntaxError));cases++;if(!readable(r.message)||r.code!=='unavailable')fail('503 with an HTML body must show the code chip: '+JSON.stringify(r))
+ r=await failure(reply(502,SyntaxError));cases++;if(!readable(r.message))fail('502 proxy page: '+r.message)
+ r=await failure(reply(200,SyntaxError));cases++;if(r.ok||!readable(r.message))fail('malformed JSON on 200 must fail readably: '+JSON.stringify(r))
+ r=await failure(reply(200,null));cases++;if(r.ok||!readable(r.message))fail('JSON null on 200: '+JSON.stringify(r))
+ r=await failure(reply(500,{ok:false,code:'brand_new_code'}));cases++;if(!readable(r.message)||r.code!=='brand_new_code'||r.status!==500)fail('unknown code keeps its chip: '+JSON.stringify(r))
  r=await failure(reply(409,{ok:false,code:'stale'}));cases++;if(r.code!=='stale'||r.status!==409)fail('known code also keeps its chip: '+JSON.stringify(r))
- // refresh() stores only Arabic in error
+ // refresh() stores only owner-readable text in error
  globalThis.fetch=reply(200,null);api.view.value=undefined;api.ctx.project='demo';api.ctx.env='test';api.ctx.section='overview';await api.refresh();cases++
- if(!arabic.test(api.error.value))fail('refresh error not Arabic: '+api.error.value)
+ if(!readable(api.error.value))fail('refresh error not readable: '+api.error.value)
 }
-// Every error code the PHP can raise on an owner route has an Arabic message
+// Every error code the PHP can raise on an owner route has a message
 {
  const {errors}=await load('/messages.ts');const apiSrc=readFileSync(join(here,'../../src/api.ts'),'utf8')
  const walk=d=>readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(d,e.name)):e.name.endsWith('.php')?[join(d,e.name)]:[])
@@ -184,8 +184,41 @@ async function failure(fetcher,{signedIn=false}={}){
  const appOnly=new Set(['idempotency_mismatch','in_progress','invalid_idempotency_key','invalid_password','unauthorized','invalid_code','mail_not_configured','invalid_mail','mail_disabled','recipient_suppressed','request_conflict','invalid_webhook','invalid_event','invalid_events','event_limit','daily_limit','ai_budget','json_required','license_required','private_download_required','registration','registration_closed','server_only','denied','installation_required','invalid_backend','backend_denied','storage_disabled','unsupported_type','upload_failed','unknown_route','prompt','invalid_subject','invalid_invite','claimed','permanent','device','already_bound','hardware_mismatch','stack','quota','all','mail','resend','current','disable','edit','type','whsec_','invalid_prompt','invalid_crash','invalid_platform'])
  const seen=new Map()
  for(const f of walk(php))for(const m of readFileSync(f,'utf8').matchAll(/(?:Fault::check\([^;\n]*?,|new Fault\()\s*'([a-z0-9_]+)'\s*(?:,\s*\d+\s*)?\)/g))seen.set(m[1],f)
- for(const [c,f] of seen)if(!appOnly.has(c)&&!errors[c]&&!apiSrc.includes("'"+c+"'"))fail('error code without an Arabic message: '+c+' ('+f.split('/').pop()+')')
+ for(const [c,f] of seen)if(!appOnly.has(c)&&!errors[c]&&!apiSrc.includes("'"+c+"'"))fail('error code without a message: '+c+' ('+f.split('/').pop()+')')
  cases++
+}
+
+// No Arabic characters may remain in the source outside fixtures (user data is Arabic only at runtime).
+{
+ const walkSrc=d=>readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walkSrc(join(d,e.name)):[join(d,e.name)])
+ for(const f of walkSrc(join(here,'../../src')).filter(f=>/\.(vue|ts|css|html)$/.test(f))){
+  cases++;const m=arabicChars.exec(readFileSync(f,'utf8'));if(m)fail('Arabic character in source '+f.split('/src/')[1]+': '+m[0])
+ }
+}
+// Arabic and mixed-direction user data must render inside a direction-aware element (bdi, dir=auto, code or pre).
+{
+ const mixed=JSON.parse(JSON.stringify(rich))
+ const ar='تطبيق Waraqatak 12'
+ mixed.selected.name=ar;mixed.selected.description='وصف '+ar
+ mixed.apps.forEach((a,i)=>{a.name=ar+' '+i})
+ mixed.users=(mixed.users||[]).map((u,i)=>({...u,name:'أحمد Ali '+i,email:'user'+i+'@example.com'}))
+ mixed.notices=(mixed.notices||[]).map(n=>({...n,title:'عنوان '+ar,body:'نص '+ar}))
+ mixed.licenses=mixed.licenses.map(l=>({...l,label:'ترخيص '+ar}))
+ let seenArabic=0
+ for(const name of Object.keys(pagesMap)){
+  try{
+   const r=await renderObj(comps[name],name,mixed);cases++
+   if(arabicChars.test(r.html.replace(/<style[\s\S]*?<\/style>/g,'')))seenArabic++
+   if(r.errors.length){fail('mixed data · '+name+' threw: '+r.errors[0].message);continue}
+   const stripped=r.html.replace(/<style[\s\S]*?<\/style>/g,'').replace(/<(bdi|pre|code|textarea|option|script)\b[^>]*>[\s\S]*?<\/\1>/g,'').replace(/<[^>]+dir="auto"[^>]*>[^<]*/g,'').replace(/<[^>]*>/g,' ')
+   const m=arabicChars.exec(stripped)
+   if(m)fail('mixed data · '+name+': Arabic user text outside bdi/dir=auto near: '+stripped.slice(Math.max(0,m.index-50),m.index+40).replace(/\s+/g,' '))
+  }catch(e){fail('mixed data · '+name+' threw: '+e.message)}
+ }
+ cases++;if(seenArabic<6)fail('mixed data reached only '+seenArabic+' pages, the fixture is not exercised')
+ const r=await renderObj(Shell,'overview',mixed);cases++
+ const s2=r.html.replace(/<(bdi|pre|code|textarea|option)\b[^>]*>[\s\S]*?<\/\1>/g,'').replace(/<[^>]+dir="auto"[^>]*>[^<]*/g,'').replace(/<[^>]*>/g,' ')
+ if(arabicChars.test(s2))fail('mixed data · shell: Arabic user text outside bdi/dir=auto')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)

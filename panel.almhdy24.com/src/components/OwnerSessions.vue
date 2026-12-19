@@ -10,9 +10,9 @@ onMounted(load)
 async function end(){return run(async()=>{if(id.value==='all'){await request('logout-all');clear()}else{await request('disconnect-session',{id:id.value});await load()}})}
 </script>
 <template>
-<div class="tools"><p>Sessions المالك · {{data.keys_active}} API Keys نشطة في الـ Environment</p><button class="danger" @click="id='all'">خروج من كل الأجهزة</button></div>
-<Grid v-if="sessions" :rows="sessions" :headers="['البداية','آخر استخدام','الانتهاء']" :cells="s=>[date(s.created),date(s.seen),date(s.expires)]" v-slot="{row}">
-<span v-if="row.current">الـ session الحالية</span><button v-else @click="id=row.id">إنهاء</button></Grid>
-<Dialog v-if="id" :tone="id==='all'?'danger':'default'" :confirm="id==='all'?'اخرج من كل الأجهزة':'أنهِ الـ session'" 
-:description="id==='all'?'كل sessions المالك تنتهي بما فيها هذه. الدخول بعدها يحتاج password وOTP.':'هذا الجهاز يخرج فوراً.'" :title="id==='all'?'خروج من كل الأجهزة؟':'إنهاء الـ session؟'" :submit="end" @close="id=''"/>
+<div class="tools"><p>Owner sessions · {{data.keys_active}} active API keys in this environment</p><button class="danger" @click="id='all'">Log out everywhere</button></div>
+<Grid v-if="sessions" :rows="sessions" :headers="['Started','Last used','Expires']" :cells="s=>[date(s.created),date(s.seen),date(s.expires)]" v-slot="{row}">
+<span v-if="row.current">Current session</span><button v-else @click="id=row.id">End</button></Grid>
+<Dialog v-if="id" :tone="id==='all'?'danger':'default'" :confirm="id==='all'?'Log out everywhere':'End session'" 
+:description="id==='all'?'Every owner session ends, including this one. Signing in again needs your password and a one-time code.':'That device is signed out immediately.'" :title="id==='all'?'Log out everywhere?':'End this session?'" :submit="end" @close="id=''"/>
 </template>
