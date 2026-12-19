@@ -231,6 +231,14 @@ async function failure(fetcher,{signedIn=false}={}){
  check('welcome shell',{html,errors})
  for(const needle of ['data-act="welcome-create"','Create project "waraqatak"','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"waraqatak"/,'&quot;waraqatak&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
 }
+// Licenses guide: SDK names come from sdk/dart (CloudLicenses, check, redeem)
+for(const fx of ['full.json','no-apps.json']){
+ const r=await render(comps.licenses,'licenses',fx);cases++
+ for(const needle of ['Set up licenses','CloudLicenses','licenses.redeem','licenses.check','licenses.use']){
+  const hit=needle.startsWith('licenses.')&&needle!=='licenses.use'?r.html.includes(needle.replace('licenses.','licenses.')):r.html.includes(needle)
+  if(!hit)fail(fx+' licenses guide is missing: '+needle)
+ }
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

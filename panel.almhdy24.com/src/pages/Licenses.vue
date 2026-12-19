@@ -2,15 +2,66 @@
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
+import CodeSnippet from '../components/ui/CodeSnippet.vue'
+import Badge from '../components/ui/Badge.vue'
+import SegmentedControl from '../components/ui/SegmentedControl.vue'
+import Icon from '../components/ui/Icon.vue'
 import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
-import {data,service,ctx,change,refresh,date,type License} from '../api'
+import {data,service,ctx,change,refresh,date,parseList,featureProblem,type License} from '../api'
 const route=useRoute()
+const hasApp=computed(()=>data.value.apps.length>0)
 const active=computed(()=>!!data.value?.licenses&&service('licenses'))
 const user=computed(()=>active.value&&service('auth')?data.value.users.find(u=>u.id===route.query.user)?.id:'')
 const fresh=(subject='')=>({label:'',subject,mode:subject?'account':'device',hardware:'off',fingerprint:'',features:['pro'],permanent:false,seats:1,days:30})
 const f=ref(fresh(user.value)),op=ref(user.value?'issue':''),current=ref<License>(),seat=ref(''),days=ref(30),q=ref(ctx.search)
 const guards=ref(['database','storage'].filter(s=>service('require_'+s)))
+const licApp=computed(()=>data.value.apps.find(a=>a.enabled&&a.scopes.includes('licenses.use'))||data.value.apps[0])
+const appScope=computed(()=>data.value.apps.some(a=>a.scopes.includes('licenses.use')))
+const hasKey=computed(()=>data.value.keys.some(k=>!k.revoked&&k.kind==='public'&&parseList(k.scopes).includes('licenses.use')))
+const guideSteps=computed(()=>[
+ {done:!!active.value,title:'Turn on Licenses',note:'Project settings, Services.',to:link('settings'),label:'Open settings'},
+ {done:appScope.value,title:'Give an app the licenses.use scope',note:hasApp.value?'Edit the app and tick Redeem and check licenses.':'Register the app first, for example Waraqatak.',to:link('apps',hasApp.value?{}:{intent:'register'}),label:hasApp.value?'Open apps':'Register app'},
+ {done:hasKey.value,title:'Create a public key with licenses.use',note:'The key (ecp_) ships inside the app. It is shown once.',to:link('keys',{intent:'issue'}),label:'Create key'},
+ {done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:'',label:'Issue license'}
+])
+const guideOpen=computed(()=>guideSteps.value.some(x=>!x.done))
+const sdkMode=ref('device')
+const sdkCode=computed(()=>{
+ const id=`  project: '${ctx.project}',\n  environment: '${ctx.env}',\n  app: '${licApp.value?.slug||'your-app-id'}',\n  publicKey: 'ecp_...', // the public key from Keys`
+ if(sdkMode.value==='account')return `import 'package:elmahdi_cloud/elmahdi_cloud.dart';
+
+final licenses = CloudLicenses(
+${id}
+);
+try {
+  // accessToken: the signed-in user's token from Authentication (auth.start)
+  final access = await licenses.check(accessToken: token);
+  if (access.allows('pro')) { /* unlock the feature */ }
+} finally {
+  licenses.close();
+}`
+ return `import 'package:elmahdi_cloud/elmahdi_cloud.dart';
+
+// Create once with newInstallationKey(), keep it in secure storage, never regenerate it.
+final licenses = CloudLicenses(
+${id}
+  installationKey: installationKey,
+);
+try {
+  // code: the one-time code you issued (lic_...), needed on the first launch only.
+  final access = firstLaunch
+      ? await licenses.redeem(code, deviceName: 'Phone')
+      : await licenses.check();
+  if (access.allows('pro')) { /* unlock the feature */ }
+} finally {
+  licenses.close();
+}`
+})
+const modeInfo:Record<string,string>={device:'One phone or PC, no sign-in. The user enters the code once in the app.',account:'The license follows the signed-in user on any device. Needs Authentication.',combined:'Needs both the user and the device. Needs Authentication.'}
+const quick=[30,90,365]
+const featureError=computed(()=>featureProblem(custom.value))
+if(route.query.intent==='issue'&&active.value&&!op.value){op.value='issue'}
 watch(user,id=>{if(id&&!op.value){f.value=fresh(id);op.value='issue'}})
 watch(()=>data.value?.selected.version,()=>{
  if(!data.value?.licenses)return
@@ -19,10 +70,11 @@ watch(()=>data.value?.selected.version,()=>{
 const custom=ref('')
 function addFeature(){
  const feature=custom.value.trim()
- if(!/^[a-z][a-z0-9_]{0,39}$/.test(feature))return
+ if(!feature||featureProblem(feature))return
  if(!f.value.features.includes(feature))f.value.features.push(feature)
  custom.value=''
 }
+const hardwareText:Record<string,string>={off:'not used',required:'bound on first redeem',pinned:'pinned'}
 const names:Record<string,string>={account:'Account',device:'Device',combined:'Account + Device'}
 const states:Record<string,string>={active:'Active',pending:'Pending',expired:'Expired',revoked:'Revoked'}
 const verbs:Record<string,string>={issue:'Issue license',invite:'Issue code',extend:'Extend license',release:'Release device',cancel:'Cancel code',revoke:'Revoke license',policy:'Save policy'}
@@ -40,16 +92,25 @@ async function save(password:string){
 }
 </script>
 <template>
-<div class="empty" v-if="!active">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink> and add the <code>licenses.use</code> scope to an app.</div>
+<section class="ui-card guide" aria-labelledby="lic-guide"><details :open="guideOpen||undefined"><summary id="lic-guide">Set up licenses<small v-if="guideOpen"> · {{guideSteps.filter(x=>!x.done).length}} of {{guideSteps.length}} steps left</small><small v-else> · all steps done</small></summary>
+<ol class="stepper"><li v-for="(x,i) in guideSteps" :key="x.title" :data-done="x.done||undefined" :data-next="x===guideSteps.find(y=>!y.done)||undefined">
+<component :is="x.to?'RouterLink':'button'" v-bind="x.to?{to:x.to}:{type:'button','data-act':'guide-issue',disabled:!active,onClick:()=>{f=fresh();custom='';op='issue'}}"><span class="step-mark" aria-hidden="true"><Icon :name="x.done?'check':'key'" :size="20"/></span><span class="step-text"><span>{{i+1}}. {{x.title}}</span><small>{{x.done?'Done':x.note}}</small></span><span class="step-go">{{x.label}}</span></component></li></ol>
+<h3 class="form-group">5. Call it from the app</h3>
+<p>The Dart SDK (<code>elmahdi_cloud</code>) has <code>CloudLicenses</code> with <code>check()</code> and <code>redeem(code)</code>. Use the public key, never a server key.</p>
+<SegmentedControl label="License type" v-model="sdkMode" :options="[{value:'device',label:'Device'},{value:'account',label:'Account'}]"/>
+<CodeSnippet lang="dart" label="Check or redeem a license" :code="sdkCode"/>
+<small>Combined (account + device) licenses pass both the installation key and <code>accessToken</code>. A client-side check can be bypassed by a modified app: also check on your server for anything that must stay protected.</small>
+</details></section>
+<div class="empty" v-if="!active">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink>, then follow the steps above.</div>
 <template v-else>
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="Name, license ID or user" aria-label="Search licenses" maxlength="80">
 <button>Search</button><button type="button" @click="op='policy'">License policy</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">Issue license</button></form>
 <p class="hint">Licenses belong to the environment. The selected app decides which users you can bind.</p>
-<Grid :rows="data.licenses" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" v-slot="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></Grid>
+<Grid :rows="data.licenses" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
 <div class="tools"><button v-if="ctx.offset" @click="search(ctx.offset-25)">Previous</button><button v-if="data.more" @click="search(ctx.offset+25)">Next</button></div>
 <h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/>
 <Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
-<p>{{names[current.mode]}} · {{states[current.status]}} · {{current.hardware}}</p><pre>{{current.id}}</pre>
+<p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
 <template v-if="current.subject"><p>User</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>
 <Grid v-if="current.seats" :rows="current.devices" :headers="['Device','Redeem']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
 <button @click="seat=row.id;op='release'">Release</button></Grid>
@@ -60,25 +121,22 @@ async function save(password:string){
 </Dialog>
 <Dialog v-else-if="op" :confirm="verbs[op]" :tone="op==='revoke'?'danger':'default'" :title="actions[op]" :description="op==='revoke'?'The license stops working on every device. This cannot be undone.':undefined" password :submit="save" @close="op=''">
 <template v-if="op==='issue'">
-<div class="tools">
-<button type="button" @click="f.mode='device';f.seats=1;f.hardware='off'">Single-device license</button>
-<button type="button" v-if="service('auth')" @click="f.mode='account'">Account license</button></div>
-<small>Device: needs an installation key and no sign-in.</small>
-<small>Account: features follow the user wherever they sign in.</small>
-<small>Account + Device: requires both the user and the device.</small>
-<label>License name<input required name="label" v-model.trim="f.label" maxlength="80"></label>
-<small v-if="!service('auth')">Binding to a user needs Authentication turned on in Project settings.</small><label>Binding<select name="mode" v-model="f.mode"><option v-for="(title,key) in names" :key="key" :value="key" :disabled="key!=='device'&&!service('auth')">{{title}}</option></select></label>
+<fieldset class="mode-pick"><legend>What does the license belong to?</legend>
+<label class="check radio-card" v-for="(title,key) in names" :key="key"><input type="radio" name="mode" :value="key" v-model="f.mode" :disabled="key!=='device'&&!service('auth')" @change="f.mode==='device'&&(f.seats=1);f.mode==='account'&&(f.hardware='off')"><span>{{title}}<small>{{modeInfo[key]}}</small></span></label>
+<small v-if="!service('auth')">Turn on Authentication in Project settings to bind licenses to users.</small></fieldset>
+<label>License name<input required name="label" v-model.trim="f.label" maxlength="80" placeholder="Waraqatak Pro, Ahmed"></label>
 <label v-if="f.mode!=='device'">User<select v-model="f.subject" name="subject"><option value="">First user who redeems the code</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}} {{u.verified?'':' · unconfirmed'}}</option></select></label>
 <template v-if="f.mode!=='account'"><label>Hardware ID<select v-model="f.hardware" name="hardware"><option value="off">No fingerprint</option><option value="required">Bind on redeem</option><option value="pinned">Pinned fingerprint</option></select></label>
-<label v-if="f.hardware==='pinned'">SHA-256 fingerprint<input name="fingerprint" class="mono" v-model.trim="f.fingerprint" required pattern="[a-f0-9]{64}"></label>
+<label v-if="f.hardware==='pinned'">SHA-256 fingerprint<input name="fingerprint" class="mono" dir="ltr" v-model.trim="f.fingerprint" required pattern="[a-f0-9]{64}" :aria-invalid="!!f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)"><small :class="{danger:f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)}">{{f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)?'Exactly 64 lowercase hex characters ('+f.fingerprint.length+' now). The SDK prints it with CloudLicenses.fingerprint().':'Use the value of CloudLicenses.fingerprint() from the device.'}}</small></label>
 <label v-else>Seats<input v-model.number="f.seats" type="number" required min="1" max="25"></label>
-<small>Each code activates one device.</small></template>
+<small>Each code activates one device. Seats is how many devices may redeem codes for this license.</small></template>
 <fieldset><legend>Features</legend><div class="chips">
  <label class="check" v-for="feature in new Set(['pro','database','storage','ai',...f.features])" :key="feature"><input type="checkbox" v-model="f.features" :value="feature" :required="!f.features.length">{{feature}}</label>
-</div><div class="tools"><input dir="ltr" placeholder="custom_feature" aria-label="Custom feature" pattern="[a-z][a-z0-9_]{0,39}" v-model="custom" @keydown.enter.prevent="addFeature"><button type="button" @click="addFeature">Add</button></div></fieldset>
+</div><div class="tools"><input dir="ltr" placeholder="custom_feature" aria-label="Custom feature" aria-describedby="feat-note" :aria-invalid="!!featureError" v-model="custom" @keydown.enter.prevent="addFeature"><button type="button" :disabled="!custom.trim()||!!featureError" @click="addFeature">Add feature</button></div><small id="feat-note" :class="{danger:featureError}" role="status">{{featureError||'The app checks a feature by name, for example access.allows(\'pro\').'}}</small></fieldset>
 <div class="tools"><label class="check"><input type="radio" :value="true" v-model="f.permanent">Permanent</label>
 <label class="check"><input type="radio" :value="false" v-model="f.permanent">Fixed duration</label></div>
-<label v-if="!f.permanent">Duration in days<input name="days" type="number" required min="1" max="3650" v-model.number="f.days"></label></template>
+<template v-if="!f.permanent"><div class="tools"><button v-for="d in quick" :key="d" type="button" :aria-pressed="f.days===d" @click="f.days=d">{{d}} days</button></div>
+<label>Duration in days<input name="days" type="number" inputmode="numeric" required min="1" max="3650" v-model.number="f.days"></label></template></template>
 <template v-else-if="op==='policy'"><p>Require a license with the matching feature for each service. Storage covers Local and R2.</p><label v-for="key in ['database','storage']" :key="key" class="check"><input type="checkbox" v-model="guards" :value="key">{{key}}</label></template>
 <template v-else><p>{{current?.label}}</p>
 <label v-if="op==='extend'">Extra days<input type="number" v-model.number="days" required min="1" max="3650"></label>

@@ -13,6 +13,7 @@ function close(){if(ack.value)forgetSecret()}
  <pre v-if="secretMeta?.scopes?.length">{{secretMeta.scopes.join(' · ')}}</pre>
  <CopyValue :value="secret" :message="secretMeta?.until?'Activation code: '+secret+'\nValid until '+date(secretMeta.until):undefined"  :label="secretMeta?.until?'Copy code':'Copy key'"/>
  <p v-if="secretMeta?.kind==='public'">This public key goes inside your app. Secret keys (<code>ecs_</code>) are for servers only and never ship in an app.</p>
+ <p v-else-if="secretMeta?.until">Give this code to the user. In the app they call <code>redeem(code)</code> once. It cannot be shown again, but you can issue a replacement from the license.</p>
  <p v-else>This value is not shown again.</p>
  <label class="check"><input v-model="ack" type="checkbox">{{secretMeta?.until?'I copied and saved the code':'I copied and saved the key'}}</label>
  <button :disabled="!ack" @click="close">Close</button>

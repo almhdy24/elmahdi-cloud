@@ -79,6 +79,22 @@ export const creating=ref<''|'project'|'env'>(''),sessionLost=ref(false),refresh
 let router:Router
 export function bindRouter(instance:Router){router=instance}
 export const validSlug=(v:unknown):v is string=>typeof v==='string'&&/^[a-z][a-z0-9-]{1,39}$/.test(v)
+// Live field checks. They return '' when the value is fine or empty (empty is handled by `required`), otherwise a sentence for the owner.
+export const idRule='Lowercase letters, digits and hyphens. Starts with a letter. 2 to 40 characters.'
+export function idProblem(v:string,example='waraqatak'):string{
+ if(!v||/^[a-z][a-z0-9-]{1,39}$/.test(v))return ""
+ if(/[A-Z]/.test(v))return 'Use lowercase letters only. Example: '+example
+ if(/^[^a-z]/.test(v))return 'Start with a lowercase letter. Example: '+example
+ if(v.length<2)return 'Use at least 2 characters. Example: '+example
+ if(v.length>40)return 'Use at most 40 characters.'
+ return 'Use only letters a to z, digits and hyphens (no spaces or underscores). Example: '+example
+}
+export const versionRule=/^\d{1,6}(\.\d{1,6}){0,3}$/
+export const versionProblem=(v:string)=>!v||versionRule.test(v)?'':'Use numbers and dots, like 1.2.0'
+export const featureRule=/^[a-z][a-z0-9_]{0,39}$/
+export const featureProblem=(v:string)=>!v||featureRule.test(v)?'':'Use lowercase letters, digits and underscores, starting with a letter. Example: pro_export'
+export const scopeRule=/^[a-z]+(\.[a-z]+)+$/
+export const scopeProblem=(v:string)=>!v||scopeRule.test(v)?'':'A scope looks like documents.read'
 export function link(section:string,extraQuery:Record<string,string>={}){
  return {name:section,params:{project:ctx.project,env:ctx.env},query:{...(ctx.target?{app:ctx.target}:{}),...extraQuery}}
 }

@@ -294,3 +294,17 @@ label small,.ui-field-hint,.hint{color:var(--muted);font-size:13px}
 .welcome .stepper>li{padding:10px 12px;border-radius:var(--radius-control);background:var(--surface-2);border:1px solid transparent}
 .welcome .stepper>li[data-next]{background:var(--accent-soft);border-color:var(--accent)}
 .welcome .ui-empty-action{justify-content:flex-start}
+/* Guide cards and choice cards */
+.guide summary{cursor:pointer;min-block-size:44px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-weight:500;font-size:16px}
+.guide summary small{color:var(--muted);font-weight:400}
+.stepper button{display:flex;align-items:center;gap:12px;min-block-size:56px;inline-size:100%;padding:8px 12px;border-radius:var(--radius-control);background:var(--surface-2);color:var(--text);font-weight:400;text-align:start;border:1px solid transparent}
+.stepper li[data-next] button{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.stepper button:disabled{opacity:.6}
+.step-go{margin-inline-start:auto;font-size:13px;color:var(--accent-ink);white-space:nowrap}
+.guide .stepper a,.guide .stepper button{flex-wrap:wrap}
+.mode-pick{display:grid;gap:8px}
+.radio-card{display:flex;align-items:flex-start;gap:10px;min-block-size:56px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--surface)}
+.radio-card:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.radio-card input{margin-block-start:3px}
+.radio-card span{display:grid;gap:2px}.radio-card small{color:var(--muted)}
+.tools button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
