@@ -29,7 +29,7 @@ async function submit(password:string){
 <small v-if="data.backups?.length && p.enabled">أوقف البيئة من <RouterLink :to="link('settings')">الإعدادات</RouterLink> قبل الاستعادة.</small>
 
 <Dialog v-if="op" :title="restoring?'استعادة البيانات؟':'إنشاء نسخة احتياطية؟'"
- :description="restoring?'تُستبدل بيانات SQLite وتنتهي الجلسات المخزّنة فيها.':'يُحتفظ بآخر 3 نسخ، وتُحذف الأقدم عند إنشاء رابعة.'"
+ :description="restoring?'تُستبدل بيانات هذه البيئة وتنتهي جلسات المستخدمين. تُحفظ البيانات الحالية أولاً في نسخة «ما قبل الاستعادة» (خانة واحدة، تُستبدل عند استعادة تالية).':'يُحتفظ بآخر 3 نسخ، وتُحذف الأقدم عند إنشاء رابعة.'"
  :confirm="restoring?'استعد البيانات':'أنشئ النسخة'" :password="restoring" :tone="restoring?'danger':'default'"
  :typed="restoring&&isProd?typedFor():undefined" :submit="submit" @close="op='';digest=''">
  <label v-if="restoring">SHA-256<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}"></label>

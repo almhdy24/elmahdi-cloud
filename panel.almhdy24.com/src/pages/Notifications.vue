@@ -16,5 +16,5 @@ if(useRoute().query.intent==='notify'&&data.value.apps.some(a=>a.scopes.includes
 <Dialog confirm="انشر" v-if="open" title="نشر رسالة" :submit="()=>change('notify',form)" @close="open=false">
 <label>التطبيق<select required v-model="form.app"><option value="" disabled>اختر تطبيقاً</option><option v-for="a in data.apps.filter(a=>a.scopes.includes('notices.read'))" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
 <label>العنوان<input v-model="form.title" required maxlength="120"></label><label>النص<textarea v-model="form.body" required maxlength="1500"/></label><label>مدة العرض بالأيام<input type="number" v-model.number="form.days" min="1" max="90" required></label></Dialog>
-<Dialog confirm="اسحب الرسالة" v-if="id" title="سحب الرسالة؟" :submit="()=>change('withdraw',{id})" @close="id=0"/>
+<Dialog confirm="اسحب الرسالة" tone="danger" v-if="id" title="سحب الرسالة؟" :submit="()=>change('withdraw',{id})" @close="id=0"/>
 </template>
