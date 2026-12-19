@@ -7,7 +7,7 @@ Biggest finding: the Dart SDK (`sdk/dart/lib/elmahdi_cloud.dart`, 235 lines) onl
 | # | Capability | Status | Where | What the app developer still builds | Pri |
 |---|---|---|---|---|---|
 | 1a | Email/password accounts | Have (API) | `Identity.php`; `test/passwords.php`, `test/api.py` | SDK client and UI | P0 |
-| 1a2 | Email verification and password reset | Partial | `Identity.php` ops `request-*`, `verify`, `reset`; no test calls `request-reset` anywhere | needs a test before it is trusted | P0 |
+| 1a2 | Email verification and password reset | Have (API) | `Identity.php` ops `request-*`, `verify`, `reset`; `test/passwords.php` covers single use, expiry, wrong purpose, session end after reset, no reply difference for unknown emails | SDK client | P0 |
 | 1b | Refresh rotation with reuse detection | Have | `Identity::handle` refresh; `test/passwords.php` | nothing | P0 |
 | 1c | Account deletion (self-service, removes documents and local files) | Have (API) | `Identity::delete`, route `auth/delete-account`; `test/passwords.php`. R2 objects are not removed | SDK method; R2 cleanup | P0 |
 | 1d | Session list and revoke | Have (API) | `Identity` ops `sessions`, `revoke`, `logout-all` | SDK client | P1 |

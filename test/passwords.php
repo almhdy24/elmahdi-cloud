@@ -38,6 +38,27 @@ $db->query('UPDATE used_refresh SET used=used-120');
 rejects('refresh_reuse',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));
 verify($db->one('SELECT count(*) n FROM tokens')['n']===0);
 rejects('unauthorized',fn()=>Identity::subject($db,$second['access']));
+// Reset and verification: single-use codes, expiry, hashed at rest, sessions end after a reset.
+$codes=[];
+$mail=function($to,$purpose,$code) use (&$codes){$codes[$purpose]=$code;};
+$who=Identity::handle($db,'login',$in,'');
+Identity::handle($db,'request-reset',['email'=>'owner@example.com'],'',$mail);
+Identity::handle($db,'request-reset',['email'=>'nobody@example.com'],'',$mail);       // same reply, nothing sent
+verify(count($codes)===1 && !$db->one('SELECT 1 FROM challenges WHERE digest=?',[$codes['reset']]));
+rejects('invalid_code',fn()=>Identity::handle($db,'reset',['code'=>str_repeat('a',40),'password'=>'reset-new-password']+$in,''));
+rejects('invalid_code',fn()=>Identity::handle($db,'verify',['code'=>$codes['reset']],''));          // wrong purpose
+Identity::handle($db,'reset',['code'=>$codes['reset'],'password'=>'reset-new-password'],'');
+rejects('invalid_code',fn()=>Identity::handle($db,'reset',['code'=>$codes['reset'],'password'=>'yet-another-password'],''));
+rejects('credentials',fn()=>Identity::handle($db,'login',$in,''));
+rejects('unauthorized',fn()=>Identity::subject($db,$who['access']));
+$in['password']='reset-new-password';
+Identity::handle($db,'login',$in,'');
+Identity::handle($db,'request-verification',['email'=>'owner@example.com'],'',$mail);
+$db->query('UPDATE challenges SET expires=expires-2000');
+rejects('invalid_code',fn()=>Identity::handle($db,'verify',['code'=>$codes['verify']],''));
+Identity::handle($db,'request-verification',['email'=>'owner@example.com'],'',$mail);
+Identity::handle($db,'verify',['code'=>$codes['verify']],'');
+verify($db->one('SELECT verified v FROM users WHERE email=?',['owner@example.com'])['v']===1);
 // Account deletion removes the account, its sessions, documents and files, and nobody else's.
 Store::init($dir.'/data.sqlite','project');
 $data=new Store($dir.'/data.sqlite');
@@ -50,12 +71,12 @@ foreach ([[$a['id'],'1'],[$a['id'],'2'],[$other['id'],'3']] as [$who,$n]) {
 }
 rejects('credentials',fn()=>Identity::delete($db,$data,$a['access'],['password'=>'wrong-password-123']));
 verify($db->one('SELECT count(*) n FROM users WHERE id=?',[$a['id']])['n']===1);
-Identity::delete($db,$data,$a['access'],['password'=>'a-long-enough-pass']);
+Identity::delete($db,$data,$a['access'],['password'=>'reset-new-password']);
 verify($db->one('SELECT count(*) n FROM users WHERE id=?',[$a['id']])['n']===0);
 verify($db->one('SELECT count(*) n FROM tokens WHERE subject=?',[$a['id']])['n']===0);
 verify($data->one('SELECT count(*) n FROM documents WHERE subject=?',[$a['id']])['n']===0);
 verify($data->one('SELECT count(*) n FROM files WHERE subject=?',[$a['id']])['n']===0);
 verify($data->one('SELECT count(*) n FROM documents')['n']===1 && $data->one('SELECT count(*) n FROM files')['n']===1);
-rejects('unauthorized',fn()=>Identity::delete($db,$data,$a['access'],['password'=>'a-long-enough-pass']));
+rejects('unauthorized',fn()=>Identity::delete($db,$data,$a['access'],['password'=>'reset-new-password']));
 array_map('unlink',glob($dir.'/*'));rmdir($dir);
-echo "PASS password hashing, rehash on login, decoy for unknown accounts, refresh reuse detection, account deletion\n";
+echo "PASS password hashing, rehash on login, decoy for unknown accounts, refresh reuse detection, reset and verification codes, account deletion\n";
