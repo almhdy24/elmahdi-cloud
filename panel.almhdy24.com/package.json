@@ -5,7 +5,8 @@
   "scripts": {
     "build": "vue-tsc --noEmit && vite build",
     "check": "vue-tsc --noEmit",
-    "dev": "vite --host 127.0.0.1 --port 8787 --strictPort"
+    "dev": "vite --host 127.0.0.1 --port 8787 --strictPort",
+    "test:ui": "node test/ui/run.mjs"
   },
   "dependencies": {
     "vue": "^3.5.30",

@@ -1,0 +1,22 @@
+{
+ "selected": {
+  "project": "demo",
+  "env": "test",
+  "name": "Demo",
+  "enabled": 1,
+  "services": [],
+  "version": 3,
+  "revision": 0,
+  "draft": "[]",
+  "description": "",
+  "quota": 0,
+  "registration": true
+ },
+ "projects": [
+  {
+   "project": "demo",
+   "env": "test",
+   "name": "Demo"
+  }
+ ]
+}

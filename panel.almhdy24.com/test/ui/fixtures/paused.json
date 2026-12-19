@@ -1,0 +1,281 @@
+{
+ "selected": {
+  "project": "demo",
+  "env": "prod",
+  "name": "Demo",
+  "enabled": 0,
+  "services": [
+   "auth",
+   "config",
+   "database",
+   "storage",
+   "licenses"
+  ],
+  "version": 3,
+  "revision": 2,
+  "draft": "[{\"key\":\"new_ui\",\"type\":\"boolean\",\"default\":true,\"rules\":[]}]",
+  "description": "",
+  "quota": 5,
+  "registration": true
+ },
+ "projects": [
+  {
+   "project": "demo",
+   "env": "test",
+   "name": "Demo"
+  },
+  {
+   "project": "demo",
+   "env": "prod",
+   "name": "Demo"
+  }
+ ],
+ "apps": [
+  {
+   "slug": "mobile",
+   "name": "Mobile",
+   "platform": "android",
+   "client": "com.example.app",
+   "origin": "",
+   "enabled": 1,
+   "share_data": 0,
+   "share_auth": 0,
+   "scopes": [
+    "config.read",
+    "flags.read",
+    "auth.start",
+    "notices.read",
+    "events.write",
+    "crash.write",
+    "documents.read",
+    "documents.write"
+   ],
+   "daily": 1000,
+   "ai_daily": 10,
+   "ai_budget": 1000000,
+   "mail_daily": 20,
+   "default_storage": "local",
+   "allowed_backends": [
+    "local"
+   ],
+   "local_mb": 5,
+   "storage_mb": 0
+  },
+  {
+   "slug": "web",
+   "name": "Web",
+   "platform": "web",
+   "client": "com.example.app",
+   "origin": "https://x.example",
+   "enabled": 1,
+   "share_data": 0,
+   "share_auth": 0,
+   "scopes": [
+    "config.read",
+    "flags.read",
+    "auth.start",
+    "notices.read",
+    "events.write",
+    "crash.write",
+    "documents.read",
+    "documents.write"
+   ],
+   "daily": 1000,
+   "ai_daily": 10,
+   "ai_budget": 1000000,
+   "mail_daily": 20,
+   "default_storage": "r2",
+   "allowed_backends": [
+    "local",
+    "r2"
+   ],
+   "local_mb": 5,
+   "storage_mb": 100
+  }
+ ],
+ "allowed_scopes": [
+  "config.read",
+  "auth.start"
+ ],
+ "usage": [
+  {
+   "app": "mobile",
+   "metric": "requests",
+   "day": "2026-12-19",
+   "count": 42,
+   "cost": 0,
+   "failures": 0,
+   "units_in": 0,
+   "units_out": 0
+  },
+  {
+   "app": "mobile",
+   "metric": "ai",
+   "day": "2026-12-19",
+   "count": 3,
+   "cost": 1200,
+   "failures": 1,
+   "units_in": 10,
+   "units_out": 20
+  }
+ ],
+ "audit": [
+  {
+   "action": "issue",
+   "created": 1766000000
+  },
+  {
+   "action": "weird-code",
+   "created": 1765990000
+  }
+ ],
+ "keys_active": 2,
+ "used": 1048576,
+ "collection_count": 2,
+ "backup": {
+  "created": 1765000000,
+  "bytes": 2048,
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ "published": "[{\"key\":\"new_ui\",\"type\":\"boolean\",\"default\":true,\"rules\":[]},{\"key\":\"maintenance\",\"type\":\"boolean\",\"default\":false,\"rules\":[]}]",
+ "providers": [
+  {
+   "service": "r2",
+   "enabled": 1,
+   "settings": {},
+   "updated": 1765000000
+  }
+ ],
+ "history": [
+  {
+   "revision": 2,
+   "reason": "first",
+   "created": 1765000000
+  }
+ ],
+ "keys": [
+  {
+   "id": "k1",
+   "app": "mobile",
+   "kind": "public",
+   "scopes": "[\"config.read\"]",
+   "created": 1765000000,
+   "revoked": 0
+  },
+  {
+   "id": "k2",
+   "app": "mobile",
+   "kind": "server",
+   "scopes": "not json",
+   "created": 1765000000,
+   "revoked": 1765000001
+  }
+ ],
+ "users": [
+  {
+   "id": "u1",
+   "name": "A",
+   "email": "a@example.com",
+   "active": 1,
+   "verified": 0,
+   "created": 1765000000
+  }
+ ],
+ "licenses": [],
+ "files": [
+  {
+   "id": "f1",
+   "name": "a.png",
+   "public": 0,
+   "folder": "",
+   "bytes": 1500
+  }
+ ],
+ "objects": [
+  {
+   "id": "o1",
+   "app": "web",
+   "bytes": 0,
+   "name": "x",
+   "state": "weird",
+   "created": 1765000000
+  }
+ ],
+ "remote": [
+  {
+   "app": "web",
+   "bytes": 0,
+   "files": 0
+  }
+ ],
+ "collections": [
+  {
+   "name": "notes",
+   "schema_json": "{\"title\":\"string\"}",
+   "version": 1,
+   "indexes": [],
+   "unique": []
+  }
+ ],
+ "documents": [],
+ "routes": [
+  {
+   "app": "mobile",
+   "alias": "chat",
+   "model": "m",
+   "provider": "openai",
+   "price_in": 1,
+   "price_out": 1,
+   "max_output": 100,
+   "enabled": 1
+  }
+ ],
+ "notices": [
+  {
+   "id": 1,
+   "title": "t",
+   "body": "b",
+   "app": "mobile",
+   "active": 1,
+   "expires": 1999999999
+  }
+ ],
+ "deliveries": [
+  {
+   "app": "mobile",
+   "purpose": "verify",
+   "provider": "resend",
+   "status": "delivered",
+   "attempts": 1,
+   "created": 1765000000,
+   "updated": 1765000000
+  }
+ ],
+ "email_settings": [],
+ "mail_usage": [],
+ "crashes": [
+  {
+   "app": "mobile",
+   "fingerprint": "f",
+   "message": "Boom",
+   "stack": "a\nb",
+   "version": "1.0.0",
+   "platform": "android",
+   "total": 3,
+   "first": 1765000000,
+   "last": 1765000100
+  }
+ ],
+ "backups": [
+  {
+   "created": 1765000000,
+   "bytes": 2048,
+   "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ ],
+ "local_usage": {
+  "bytes": 1000,
+  "files": 2
+ },
+ "bytes": 4096
+}

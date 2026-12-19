@@ -1,0 +1,40 @@
+{
+ "selected": {
+  "project": "demo",
+  "env": "test",
+  "name": "Demo",
+  "enabled": 1,
+  "services": [
+   "auth",
+   "config",
+   "database",
+   "storage",
+   "licenses"
+  ],
+  "version": 3,
+  "revision": 2,
+  "draft": "[{\"key\":\"new_ui\",\"type\":\"boolean\",\"default\":true,\"rules\":[]}]",
+  "description": "",
+  "quota": 5,
+  "registration": true
+ },
+ "projects": [
+  {
+   "project": "demo",
+   "env": "test",
+   "name": "Demo"
+  }
+ ],
+ "apps": [],
+ "allowed_scopes": [
+  "config.read"
+ ],
+ "usage": [],
+ "audit": [],
+ "keys_active": 0,
+ "used": 0,
+ "collection_count": 0,
+ "backup": null,
+ "published": "[]",
+ "providers": []
+}

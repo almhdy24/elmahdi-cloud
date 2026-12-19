@@ -1,0 +1,92 @@
+{
+ "selected": {
+  "project": "demo",
+  "env": "test",
+  "name": "Demo",
+  "enabled": 1,
+  "services": [
+   "auth",
+   "config",
+   "database",
+   "storage",
+   "licenses"
+  ],
+  "version": 3,
+  "revision": 2,
+  "draft": "[{\"key\":\"new_ui\",\"type\":\"boolean\",\"default\":true,\"rules\":[]}]",
+  "description": "",
+  "quota": 5,
+  "registration": true
+ },
+ "projects": [
+  {
+   "project": "demo",
+   "env": "test",
+   "name": "Demo"
+  }
+ ],
+ "apps": [
+  {
+   "slug": "mobile",
+   "name": "Mobile",
+   "platform": "android",
+   "client": "com.example.app",
+   "origin": "",
+   "enabled": 1,
+   "share_data": 0,
+   "share_auth": 0,
+   "scopes": [
+    "config.read",
+    "flags.read",
+    "auth.start",
+    "notices.read",
+    "events.write",
+    "crash.write",
+    "documents.read",
+    "documents.write"
+   ],
+   "daily": 1000,
+   "ai_daily": 10,
+   "ai_budget": 1000000,
+   "mail_daily": 20,
+   "default_storage": "local",
+   "allowed_backends": [
+    "local"
+   ],
+   "local_mb": 5,
+   "storage_mb": 0
+  }
+ ],
+ "allowed_scopes": [
+  "config.read",
+  "auth.start"
+ ],
+ "usage": [],
+ "audit": [
+  {
+   "action": "publish",
+   "created": 1766000000
+  }
+ ],
+ "keys_active": 1,
+ "used": 0,
+ "collection_count": 0,
+ "backup": null,
+ "published": "[]",
+ "providers": [],
+ "history": [],
+ "keys": [],
+ "users": [],
+ "licenses": [],
+ "files": [],
+ "objects": [],
+ "remote": [],
+ "collections": [],
+ "documents": [],
+ "routes": [],
+ "notices": [],
+ "deliveries": [],
+ "email_settings": [],
+ "mail_usage": [],
+ "crashes": []
+}
