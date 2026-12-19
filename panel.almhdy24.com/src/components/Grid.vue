@@ -4,7 +4,7 @@ defineProps<{rows:T[];headers:string[];empty?:string;cells:(row:T)=>unknown[]}>(
 // Status words get a dot (shape + word, never colour alone). ID-like columns are monospace with a copy button.
 const tones:Record<string,string>={'نشط':'ok','مؤكد':'ok','جاهز':'ok','مفعّلة':'ok','مفعّل':'ok','delivered':'ok','accepted':'info','failed':'bad','bounced':'bad','complained':'bad','limited':'warn','queued':'warn','سليم':'ok','عام':'info','متوقف':'off','معلّق':'warn','غير مؤكد':'warn','قيد المعالجة':'warn','فشل':'bad','ملغى':'off','مسحوب':'off','محذوف':'off'}
 const tone=(cell:unknown)=>typeof cell==='string'?tones[cell]:undefined
-const idLike=(h:string)=>/معرّف|المفتاح|البصمة|الإصدار|^ID$|Key ID/i.test(h)
+const idLike=(h:string)=>/معرّف|المفتاح|البصمة|الإصدار|^ID$|^الـ ID$|Key|Revision|fingerprint|License ID/i.test(h)
 const copied=ref(-1)
 async function copy(text:unknown,key:number){
  try{await navigator.clipboard.writeText(String(text));copied.value=key;setTimeout(()=>{if(copied.value===key)copied.value=-1},1500)}catch{copied.value=-1}
