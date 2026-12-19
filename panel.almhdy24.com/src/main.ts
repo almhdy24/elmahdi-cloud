@@ -4,6 +4,7 @@ import Shell from './Shell.vue'
 import {ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
  bindRouter,validSlug,lastContext,loading,sessionLost} from './api'
 import './style.css'
+import './ui.css'
 
 const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue')
 const pages:Record<string,string>={

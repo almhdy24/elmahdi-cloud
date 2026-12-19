@@ -49,7 +49,7 @@ export function lastContext(){
  }catch{}
  return null
 }
-export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''), secret=ref(''),secretTitle=ref('')
+export const session=ref(false), busy=ref(false), loading=ref(false), error=ref(''), toast=ref(''),toastTone=ref<'ok'|'danger'>('ok'), secret=ref(''),secretTitle=ref('')
 export const view=shallowRef<View>(), p=computed(()=>view.value!.selected), data=computed(()=>view.value!)
 export const ctx=reactive({project:'',env:'',target:'',section:'overview',collection:'',after:'',search:'',offset:0})
 let loadedKey=''
@@ -62,7 +62,7 @@ export const date=(time:number)=>time?new Date(time*1000).toLocaleString('ar-EG'
 export const usd=(micro:number)=>'$'+(micro/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
-export function inform(message:string){toast.value=message;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
+export function inform(message:string,tone:'ok'|'danger'='ok'){toast.value=message;toastTone.value=tone;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
 export function clear(){session.value=false;sessionLost.value=false;refreshing.value=false;error.value='';errorCode.value='';epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 export async function request<T=Dict>(action:string,body:object={}):Promise<T>{

@@ -6,6 +6,7 @@ import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,ch
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
+import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
 const router=useRouter(),route=useRoute(),sheet=ref(''),creating=ref(false)
@@ -120,5 +121,5 @@ function skip(){document.getElementById('page')?.focus()}
  <Relogin v-if="sessionLost"/>
 </div>
 <div v-else-if="error" class="warning">{{error}}</div>
-<div id="notice" v-if="toast" role="status" aria-live="polite">{{toast}}</div>
+<Toast/>
 </template>
