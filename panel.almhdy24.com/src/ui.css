@@ -135,3 +135,15 @@ html[dir=rtl] .flip,:root .flip{transform:scaleX(-1)}
 .more-nav a .flip{margin-inline-start:auto;color:var(--muted)}.more-nav svg{flex-shrink:0}
 .form-group{font-size:16px;color:var(--accent-ink);margin:var(--space-5) 0 var(--space-2);padding-block-end:6px;border-block-end:1px solid var(--line)}.check small{display:block}
 .fault-panel{display:grid;gap:var(--space-3);justify-items:start;margin-block:var(--space-4)}.fault-panel h2{margin:0}.fault-actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
+
+/* Page anatomy */
+:root{--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.mono,code,pre{font-family:var(--font-mono)}
+.page-head{margin-block-end:var(--space-4)}.page-head h1{margin:2px 0 4px;font-size:22px}
+.crumbs ol{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted)}
+.crumbs li+li::before{content:"/";margin-inline-end:6px;color:var(--border)}.crumbs [aria-current]{color:var(--text)}.crumbs .env{font-size:12px;padding:1px 8px;border-radius:999px}
+.page-about{margin:0;color:var(--muted)}.how{margin:6px 0 0}.how summary{font-weight:400;font-size:14px;min-block-size:32px;display:inline-flex;align-items:center}.how p{margin:4px 0 0;max-inline-size:44rem;font-size:14px}
+.tabs{display:flex;gap:4px;margin-block-start:var(--space-3);border-block-end:1px solid var(--line);overflow-x:auto}
+.tabs a{padding:10px 14px;min-block-size:44px;display:flex;align-items:center;color:var(--muted);font-weight:400;border-block-end:3px solid transparent;white-space:nowrap}
+.tabs a[aria-current=page]{color:var(--accent-ink);border-color:var(--accent);font-weight:500}
+.time-btn{border:0;background:transparent;padding:0 4px;min-block-size:32px;color:var(--muted);font-weight:400;font-size:14px}

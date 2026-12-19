@@ -2,7 +2,7 @@
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,formatEnv,clock,fault,reportFault,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
+ local,link,creating,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,dialogCount,lastRefresh,validSlug} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -111,9 +111,13 @@ function skip(){document.getElementById('page')?.focus()}
    </div>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
-    <div class="page-heading"><h1 tabindex="-1">{{titles[ctx.section]}}</h1>
-    <small v-if="ctx.section!=='usage'"><bdi dir="ltr">{{ctx.project}} / {{ctx.env}}{{targetArea&&ctx.target?' / '+ctx.target:''}}</bdi></small>
-    <small v-else>كل المشاريع والبيئات</small></div>
+    <div class="page-head">
+     <nav class="crumbs" aria-label="مسار الصفحة"><ol><li v-if="ctx.section!=='usage'"><bdi dir="ltr">{{ctx.project}}</bdi></li><li v-if="ctx.section!=='usage'"><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span></li><li v-if="targetArea&&ctx.target"><bdi dir="ltr">{{ctx.target}}</bdi></li><li aria-current="page">{{titles[ctx.section]}}</li></ol></nav>
+     <h1 tabindex="-1">{{titles[ctx.section]}}</h1>
+     <p v-if="pageInfo[ctx.section]" class="page-about">{{pageInfo[ctx.section].about}}</p>
+     <details v-if="pageInfo[ctx.section]" class="how"><summary>كيف يعمل هذا؟</summary><p>{{pageInfo[ctx.section].help}}</p></details>
+     <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="أقسام الصفحة"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
+    </div>
     <p v-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'مشترك ضمن البيئة':'خاص بهذا التطبيق'}}</p>
     <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>تعذّر عرض هذه الصفحة</h2>
      <p>حدث خطأ غير متوقع أثناء عرض الصفحة. بياناتك لم تتغير.</p>

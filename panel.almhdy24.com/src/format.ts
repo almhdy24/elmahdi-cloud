@@ -24,3 +24,15 @@ export function qtyBytes(used:number,limit?:number|null){
 export const formatOf=formatQty
 /** Percentage of limit, or null when there is no limit (no bar, no percent). */
 export const pctOf=(used:number,limit?:number|null):number|null=>hasLimit(limit)?Math.max(0,Number(used)||0)*100/Number(limit):null
+
+/** "قبل 5 دقائق". `nowSec` is injectable so tests stay deterministic. */
+export function relTime(sec:number,nowSec=Math.floor(Date.now()/1000)){
+ if(!sec)return '—'
+ const d=Math.max(0,nowSec-sec)
+ if(d<45)return 'الآن'
+ const unit=(n:number,one:string,two:string,few:string,many:string)=>n===1?one:n===2?two:n<=10?n+' '+few:n+' '+many
+ if(d<3600)return 'قبل '+unit(Math.round(d/60),'دقيقة','دقيقتين','دقائق','دقيقة')
+ if(d<86400)return 'قبل '+unit(Math.round(d/3600),'ساعة','ساعتين','ساعات','ساعة')
+ if(d<86400*30)return 'قبل '+unit(Math.round(d/86400),'يوم','يومين','أيام','يوماً')
+ return 'قبل '+unit(Math.round(d/2592000),'شهر','شهرين','أشهر','شهراً')
+}

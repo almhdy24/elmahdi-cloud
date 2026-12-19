@@ -175,7 +175,7 @@ export async function choose(project:string,env:string,target=''){
 }
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
-export {isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText} from './format'
+export {relTime,isolate,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText} from './format'
 const actions:Record<string,string>={
  create:'أُنشئت البيئة',application:'سُجّلت بيانات التطبيق',settings:'تغيّرت إعدادات البيئة',
  issue:'صدر مفتاح API',rotate:'استُبدل مفتاح API',revoke:'سُحب مفتاح API',
@@ -203,3 +203,27 @@ export const formatFlagType=(v:string)=>Object.hasOwn(flagTypes,v)?flagTypes[v]:
 
 const envNames:Record<string,string>={prod:'إنتاج',test:'اختبار',dev:'تطوير'}
 export const formatEnv=(v:string)=>Object.hasOwn(envNames,v)?envNames[v]:v
+
+export const pageInfo:Record<string,{about:string;help:string}>={
+ overview:{about:'حالة هذه البيئة في نظرة واحدة.',help:'تجمع هذه الصفحة ما يحتاج انتباهك، واستهلاك اليوم، وحالة الخدمات، وآخر العمليات. تتحدث عند الضغط على زر التحديث.'},
+ config:{about:'قيم وميزات يقرؤها التطبيق دون تحديث.',help:'عدّل المسودة أولاً ثم انشرها. لا يرى التطبيق إلا الإصدار المنشور، ويمكنك الرجوع إلى إصدار سابق.'},
+ auth:{about:'حسابات مستخدمي تطبيقاتك.',help:'يسجّل المستخدمون من التطبيق نفسه. من هنا تبحث عن حساب وتعلّقه أو تنهي جلساته.'},
+ database:{about:'مجموعات ومستندات يحفظها التطبيق.',help:'كل مجموعة لها بنية حقول ثابتة. لا تُعدَّل الحقول بعد حفظ مستندات.'},
+ storage:{about:'ملفات التطبيقات على الاستضافة نفسها.',help:'الحد الأقصى للملف الواحد 1 ميبيبايت. ملفات أكبر تحتاج Cloudflare R2.'},
+ objects:{about:'ملفات التطبيقات على Cloudflare R2.',help:'تتطلب إعداد المزوّد R2 ومنح التطبيق صلاحيته.'},
+ licenses:{about:'تراخيص التفعيل لتطبيقاتك.',help:'يربط الترخيص بجهاز أو بحساب. الرمز يظهر مرة واحدة عند الإصدار.'},
+ notifications:{about:'رسائل داخل التطبيق.',help:'يقرأ التطبيق الرسائل النشطة غير المنتهية، ويمكنك سحبها في أي وقت.'},
+ email:{about:'رسائل التحقق والاستعادة من التطبيقات.',help:'لكل تطبيق مزوّد وحد في الدقيقة وقوالب. حالة «قُبلت» لا تعني التسليم.'},
+ analytics:{about:'استخدام التطبيقات والأحداث والأعطال.',help:'الأرقام يومية بتوقيت UTC لآخر 30 يوماً.'},
+ ai:{about:'مسارات نماذج الذكاء الاصطناعي.',help:'لكل مسار نموذج وتسعير. تحدّ المنصة الطلبات والتكلفة لكل تطبيق.'},
+ apps:{about:'التطبيقات المسجّلة في هذه البيئة.',help:'لكل تطبيق هوية وصلاحيات وحدود يومية. أصدر له مفتاحاً من صفحة المفاتيح.'},
+ providers:{about:'ربط خدمات خارجية مثل R2 وResend.',help:'تُحفظ أسرار المزوّدين مشفّرة ولا تُعرض بعد الحفظ.'},
+ keys:{about:'مفاتيح اتصال التطبيقات.',help:'المفتاح العام داخل التطبيق، ومفتاح الخادم سرّي ولا يوضع في تطبيق أبداً.'},
+ activity:{about:'سجل العمليات والجلسات والنسخ.',help:'أنشئ نسخة احتياطية قبل أي تغيير كبير. الاستعادة تحتاج إيقاف البيئة.'},
+ usage:{about:'المساحة المستخدمة على الاستضافة.',help:'القياس يقرأ ملفات المنصة فقط. أدخل ميزانية الاستضافة للتنبيهات.'},
+ settings:{about:'إعدادات المشروع والبيئة.',help:'الإيقاف والتسجيل المفتوح في منطقة الخطر أسفل الصفحة.'}
+}
+export const sectionTabs:Record<string,{to:string;label:string}[]>={
+ storage:[{to:'storage',label:'التخزين المحلي'},{to:'objects',label:'Cloudflare R2'}],
+ objects:[{to:'storage',label:'التخزين المحلي'},{to:'objects',label:'Cloudflare R2'}]
+}
