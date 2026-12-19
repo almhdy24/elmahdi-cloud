@@ -18,6 +18,7 @@ const router=createRouter({history:createWebHashHistory(),routes:[
   path:'/p/:project/:env/'+name,component:modules['./pages/'+page+'.vue'],name
  })),
  ...['security','recovery'].map(section=>({path:'/p/:project/:env/'+section,redirect:(to:import('vue-router').RouteLocationGeneric)=>({name:'activity',params:to.params,query:{...to.query,tab:section==='security'?'sessions':'backups'}})})),
+ {path:'/welcome',name:'welcome',component:{template:''}},
  {path:'/:section',name:'shortcut',component:{template:''}},
  {path:'/:pathMatch(.*)*',redirect:'/overview'}
 ]})
@@ -44,11 +45,16 @@ router.beforeEach(async to=>{
    try{
     const {selected}=await request<{selected:{project:string;env:string}}>('view',{section:'apps'})
     params={project:selected.project,env:selected.env}
-   }catch(e){error.value=friendly(e);return false}
+   }catch(e){
+    // A fresh install has no project yet: the server answers invalid_id. Show the shell with a "create your first project" prompt.
+    if(errorCode.value==='invalid_id'){errorCode.value='';error.value='No projects yet. Create your first project to get started.';return {path:'/welcome',replace:true}}
+    error.value=friendly(e);return false
+   }
    finally{loading.value=false}
   }
   return {name,params,query:tab?{...to.query,tab}:to.query,replace:true}
  }
+ if(to.name==='welcome')return true
  const {project,env}=to.params
  if(!validSlug(project)||!validSlug(env))return '/overview'
  const target=to.query.app??''
@@ -57,7 +63,7 @@ router.beforeEach(async to=>{
 })
 // A cancelled or failed lazy import must leave the current workspace intact.
 router.afterEach((to,_from,failure)=>{
- if(failure||!session.value||!to.name||to.name==='shortcut')return
+ if(failure||!session.value||!to.name||to.name==='shortcut'||to.name==='welcome')return
  const project=String(to.params.project),env=String(to.params.env)
  const target=String(to.query.app??''),section=String(to.name)
  const scopeChanged=project!==ctx.project||env!==ctx.env
