@@ -1,5 +1,5 @@
 import {ctx,request} from './api'
-export const categories={database:'قواعد البيانات',files:'الملفات المحلية',mail:'البريد',analytics:'التحليلات',backups:'النسخ الاحتياطية',logs:'السجلات',system:'النظام'}
+export const categories={database:'Databases',files:'ملفات Local',mail:'Email',analytics:'Analytics',backups:'Backups',logs:'Logs',system:'System'}
 export type Category=keyof typeof categories
 export interface Budget{budget_mb:number|null;external_mb:number;warn_pct:number;crit_pct:number;version:number}
 export interface Snapshot{

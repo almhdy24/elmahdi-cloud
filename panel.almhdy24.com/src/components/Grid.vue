@@ -15,4 +15,4 @@ async function copy(text:unknown,key:number){
 <bdi v-if="tone(cell)" class="status"><i class="status-dot" :data-tone="tone(cell)" aria-hidden="true"></i>{{cell}}</bdi>
 <bdi v-else>{{cell??'—'}}</bdi><button v-if="idLike(headers[j])&&cell" type="button" class="copy-mini" :aria-label="'نسخ '+headers[j]" @click="copy(cell,i*100+j)">{{copied===i*100+j?'تم':'نسخ'}}</button></td>
 <td v-if="$slots.default" data-label=""><slot :row="row" :index="i"/></td></tr></tbody></table></div>
-<div v-else class="ui-empty"><p>{{empty||'لا توجد بيانات بعد.'}}</p><div v-if="$slots.empty" class="ui-empty-action"><slot name="empty"/></div></div></template>
+<div v-else class="ui-empty"><p>{{empty||'لا data بعد.'}}</p><div v-if="$slots.empty" class="ui-empty-action"><slot name="empty"/></div></div></template>

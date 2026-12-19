@@ -26,16 +26,16 @@ async function submit(){
 }
 </script>
 <template>
-<div class="tools"><bdi dir="ltr">SQLite · {{formatBytes(data.bytes)}}</bdi><button @click="open('collection')">إنشاء مجموعة</button></div>
+<div class="tools"><bdi dir="ltr">SQLite · {{formatBytes(data.bytes)}}</bdi><button @click="open('collection')">أنشئ Collection</button></div>
 <div class="tools"><button v-for="c in data.collections" :key="c.name" :aria-pressed="ctx.collection===c.name" @click="choose(c.name)">{{c.name}}</button></div>
-<template v-if="ctx.collection"><details><summary>Schema · v{{collection?.version}}</summary><pre>{{schema}}</pre><button @click="open('schema')">إدارة بنية الحقول والفهارس</button></details>
-<div class="tools"><input type="search" placeholder="بحث في الصفحة الحالية" aria-label="بحث في المستندات" v-model="q"><button class="primary" @click="open('create')">إضافة مستند</button></div>
-<Grid :rows="(data.documents||[]).filter(d=>JSON.stringify(d).toLowerCase().includes(q.toLowerCase()))" :headers="['البيانات','المالك','رقم النسخة']" :cells="d=>[JSON.stringify(d.data),d.subject,d.revision]" v-slot="{row}">
+<template v-if="ctx.collection"><details><summary>Schema · v{{collection?.version}}</summary><pre>{{schema}}</pre><button @click="open('schema')">الـ schema والـ indexes</button></details>
+<div class="tools"><input type="search" placeholder="بحث في الصفحة الحالية" aria-label="بحث في الـ documents" v-model="q"><button class="primary" @click="open('create')">أضف document</button></div>
+<Grid :rows="(data.documents||[]).filter(d=>JSON.stringify(d).toLowerCase().includes(q.toLowerCase()))" :headers="['Data','Owner','Revision']" :cells="d=>[JSON.stringify(d.data),d.subject,d.revision]" v-slot="{row}">
 <button @click="open('edit',row)">تعديل</button><button class="danger" @click="open('delete',row)">حذف</button></Grid>
 <div class="tools"><button v-if="ctx.after" @click="choose(ctx.collection)">البداية</button><button v-if="data.next" @click="choose(ctx.collection,data.next)">التالي</button></div></template>
-<p v-else>{{data.collections.length?'اختر مجموعة لعرض البيانات.':'أنشئ مجموعة وحدد أنواع الحقول لبدء حفظ البيانات.'}}</p>
-<Dialog v-if="op" :tone="op==='delete'?'danger':'default'" :confirm="op==='delete'?'احذف المستند نهائياً':op==='collection'?'أنشئ Collection':op==='create'?'أضف المستند':'احفظ التغييرات'" :title="op==='schema'?'Schema':op==='collection'?'إنشاء مجموعة':op==='delete'?'حذف المستند؟':op==='edit'?'تعديل المستند':'إضافة مستند'" :description="op==='delete'?'يُحذف المستند من التطبيق نهائياً. يمكن للتطبيقات التي تزامن التغييرات رؤية حذفه لمدة 30 يوماً.':undefined" :submit="submit" @close="op=''">
+<p v-else>{{data.collections.length?'اختر Collection لعرض الـ data.':'أنشئ Collection وحدد أنواع الحقول لتبدأ.'}}</p>
+<Dialog v-if="op" :tone="op==='delete'?'danger':'default'" :confirm="op==='delete'?'احذف الـ document نهائياً':op==='collection'?'أنشئ Collection':op==='create'?'أضف الـ document':'احفظ التغييرات'" :title="op==='schema'?'Schema':op==='collection'?'أنشئ Collection':op==='delete'?'حذف الـ document؟':op==='edit'?'تعديل الـ document':'أضف document'" :description="op==='delete'?'الـ document يُحذف نهائياً. الـ Apps اللي تزامن تشوف الحذف (tombstone) لمدة 30 يوم.':undefined" :submit="submit" @close="op=''">
 <template v-if="['collection','schema'].includes(op)"><label>الاسم<input name="name" :readonly="op==='schema'" dir="ltr" v-model="name" required></label><small>كل الحقول مطلوبة · string, number, boolean, json</small></template>
-<template v-else><pre>{{schema}}</pre><small v-if="op==='create'">تُنشأ هذه البيانات بحساب الخادم.</small></template>
+<template v-else><pre>{{schema}}</pre><small v-if="op==='create'">تُنشأ هذه الـ data بحساب الخادم.</small></template>
 <label>JSON<textarea class="mono" rows="9" v-model="json" :readonly="op==='delete'" required/></label></Dialog>
 </template>

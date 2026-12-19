@@ -21,16 +21,16 @@ async function submit(password:string){
 </div>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">
-<p class="hint">تضم النسخة قاعدة SQLite المحددة وملفاتها المحلية. تبقى إعدادات المشروع وتراخيصه وملفات R2 خارج النسخة.</p>
-<ul v-if="data.backups?.length" class="plain"><li v-for="(b,i) in data.backups" :key="b.digest">{{i?'نسخة أقدم':'آخر نسخة'}} · {{date(b.created)}} · <bdi>{{formatBytes(b.bytes)}}</bdi>
- <CopyValue :value="b.digest" label="نسخ البصمة"/>
- <button :disabled="!!p.enabled" @click="digest=b.digest;op='restore'">استعادة هذه</button></li></ul><p v-else>لم تُنشأ نسخة بعد.</p>
-<div class="tools"><button @click="op='backup'" class="primary">إنشاء نسخة احتياطية</button></div>
-<small v-if="data.backups?.length && p.enabled">أوقف البيئة من <RouterLink :to="link('settings')">الإعدادات</RouterLink> قبل الاستعادة.</small>
+<p class="hint">الـ Backup = ملف SQLite للـ Environment مع ملفات Local. إعدادات الـ Project وLicenses وملفات R2 خارجه.</p>
+<ul v-if="data.backups?.length" class="plain"><li v-for="(b,i) in data.backups" :key="b.digest">{{i?'Backup أقدم':'آخر Backup'}} · {{date(b.created)}} · <bdi>{{formatBytes(b.bytes)}}</bdi>
+ <CopyValue :value="b.digest" label="انسخ الـ digest"/>
+ <button :disabled="!!p.enabled" @click="digest=b.digest;op='restore'">Restore</button></li></ul><p v-else>لا يوجد Backup بعد.</p>
+<div class="tools"><button @click="op='backup'" class="primary">أنشئ Backup</button></div>
+<small v-if="data.backups?.length && p.enabled">أوقف الـ Environment من <RouterLink :to="link('settings')">Project Settings</RouterLink> قبل الـ Restore.</small>
 
-<Dialog v-if="op" :title="restoring?'استعادة البيانات؟':'إنشاء نسخة احتياطية؟'"
- :description="restoring?'تُستبدل بيانات هذه البيئة وتنتهي جلسات المستخدمين. تُحفظ البيانات الحالية أولاً في نسخة «ما قبل الاستعادة» (خانة واحدة، تُستبدل عند استعادة تالية).':'يُحتفظ بآخر 3 نسخ، وتُحذف الأقدم عند إنشاء رابعة.'"
- :confirm="restoring?'استعد البيانات':'أنشئ النسخة'" :password="restoring" :tone="restoring?'danger':'default'"
+<Dialog v-if="op" :title="restoring?'Restore للبيانات؟':'إنشاء Backup؟'"
+ :description="restoring?'بيانات هذا الـ Environment تتبدّل وتنتهي sessions المستخدمين. البيانات الحالية تتحفظ أولاً في ⁦prerestore.backup⁩ (خانة واحدة، يغطيها الـ Restore التالي).':'نحتفظ بآخر 3 Backups. الرابع يحذف الأقدم.'"
+ :confirm="restoring?'استعد الـ Backup':'أنشئ الـ Backup'" :password="restoring" :tone="restoring?'danger':'default'"
  :typed="restoring&&isProd?typedFor():undefined" :submit="submit" @close="op='';digest=''">
  <label v-if="restoring">SHA-256<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}"></label>
 </Dialog>
