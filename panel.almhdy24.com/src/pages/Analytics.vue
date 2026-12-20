@@ -68,7 +68,7 @@ function range(length:number){
 </Sheet>
 <Dialog v-if="report.event" :title="'Daily counts for '+report.event" @close="report.event=''">
 <Grid :rows="report.daily" :headers="['Day','App','Count']" :cells="r=>[r.day,r.app,r.count]"/></Dialog>
-<div class="tools"><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">Previous</button><button v-if="report.more" @click="apply(report.offset+50)">Next</button></div>
+<div v-if="report.offset||report.more" class="tools"><small v-if="report.rows.length" role="status">Showing {{report.offset+1}} to {{report.offset+report.rows.length}}</small><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">Previous</button><button v-if="report.more" @click="apply(report.offset+50)">Next</button></div>
 <h2>Compare environments</h2><p class="hint">Total of all apps in the project for this period.</p>
 <Grid :rows="report.environments" :headers="['Environment',...columns]" :cells="r=>[r.env,...cells(r)]" inline v-slot="{row}">
 <button v-if="row.env!==ctx.env" @click="choose(ctx.project,row.env)">Open</button><span v-else>Current</span></Grid>
