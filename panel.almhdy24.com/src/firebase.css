@@ -251,3 +251,7 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
 .scroll .copy-mini{min-block-size:32px;padding:0 10px;font-size:12px;border-radius:16px}
 @media(max-width:630px){.scroll td.secondary{display:none}.scroll td.mono{word-break:break-all}}
 @media(max-width:630px){.scroll td.mono .copy-mini{opacity:1}}
+/* Desktop tables: short columns keep whole words; ids stay on one line with their Copy button. */
+.scroll td,.scroll th{overflow-wrap:break-word}
+@media(min-width:631px){.scroll td.mono{white-space:nowrap}.scroll td.mono bdi{overflow-wrap:normal}}
+.scroll td bdi{overflow-wrap:break-word}
