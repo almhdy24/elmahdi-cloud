@@ -59,7 +59,7 @@ In Plesk they appear as toggles under Tools & Settings > PHP Settings > (version
 Needs MySQL 8.0.13+ or MariaDB 10.4+ (Plesk's default MariaDB is fine).
 
 1. Websites & Domains > `api.almhdy24.com` > Databases > Add Database. Use exactly the **database name, user and password** printed in `PRIVATE-credentials.txt` under "MySQL" (name and user are `ec_console`; the password is random and is also in the API's `.env`). Related site: `api.almhdy24.com`. Character set utf8mb4 if asked.
-2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 36 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
+2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 41 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
 3. If your host adds a prefix to names (for example `almhdy_ec_console`), edit `database.default.database` and `database.default.username` in the API's `.env` to match. Keep host `localhost`.
 3b. **Trash columns (existing databases only).** A database imported before the Trash feature has no `trashed_at`, `purge_after` and `purge_started` columns, and `CREATE TABLE IF NOT EXISTS` cannot add them, so importing the new `control-mysql.sql` again is not enough. Run this once in phpMyAdmin (SQL tab, with the console database selected):
 
