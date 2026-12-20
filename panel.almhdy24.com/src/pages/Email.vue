@@ -20,7 +20,7 @@ const rows=computed(()=>data.value.apps.map(a=>{
 </script>
 <template>
 <div class="tools"><p>Auth and app emails, today (UTC)</p><RouterLink :to="link('providers')">Providers and webhook</RouterLink></div>
-<Grid :rows="rows" :headers="['App','Provider','Sender','Used / limit','Delivered','Rate limit per minute']" :cells="r=>[r.a.name,r.cfg?.provider||'Resend',r.cfg?.sender||'Provider default',r.total+' / '+r.a.mail_daily,r.delivered,r.cfg?.per_minute??6]" v-slot="{row}">
+<Grid :rows="rows" :headers="['App','Provider','Sender','Used / limit','Delivered','Rate limit per minute']" :cells="r=>[r.a.name,r.cfg?.provider||'Resend',r.cfg?.sender||'Provider default',r.total+' / '+r.a.mail_daily,r.delivered,r.cfg?.per_minute??6]" inline v-slot="{row}">
 <button @click="edit(row.a.slug)">Edit</button></Grid>
 <small>Set the limit in <RouterLink :to="link('apps')">Apps</RouterLink>. Accepted means the provider took the request. Delivery is confirmed by the Resend webhook.</small>
 <div class="tools"><h2>Delivery log</h2><select v-model="filter" aria-label="Filter by app"><option value="">All apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></div>

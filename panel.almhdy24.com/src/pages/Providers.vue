@@ -15,7 +15,7 @@ function edit(row:typeof rows.value[number]){
 </script>
 <template>
 <p class="hint">Credentials belong to this environment. Enter the secret only when you set up or replace it.</p>
-<Grid :headers="['Provider','Status','Last updated']" :rows="rows" :cells="r=>[r.name,r.provider?(r.provider.enabled?'Enabled':'Disabled'):'Not configured',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'Manage':'Set up'}}</button></Grid>
+<Grid :headers="['Provider','Status','Last updated']" :rows="rows" inline :cells="r=>[r.name,r.provider?(r.provider.enabled?'Enabled':'Disabled'):'Not configured',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'Manage':'Set up'}}</button></Grid>
 <p class="hint">SMTP is set in <code>.env</code> on the server. Choose the provider per app in <RouterLink :to="link('email')">Email</RouterLink>.</p>
 <Dialog confirm="Save provider" v-if="f.service" :title="labels[f.service]" password :submit="password=>change('connector',{...f,password})" @close="f.service='';f.secret='';f.access=''">
 <label class="check"><input type="checkbox" v-model="f.enabled">Enabled</label>
