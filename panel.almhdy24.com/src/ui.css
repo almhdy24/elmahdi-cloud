@@ -309,3 +309,14 @@ label small,.ui-field-hint,.hint{color:var(--muted);font-size:13px}
 .radio-card span{display:grid;gap:2px}.radio-card small{color:var(--muted)}
 .tools button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .ui-toast-region{display:contents}
+
+/* Push tab (Notifications). Logical properties and tokens only. */
+.push-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--space-5);align-items:start}
+.push-form fieldset{margin-block:var(--space-3);border:1px solid var(--line);border-radius:var(--radius)}
+.push-form label small{display:block;color:var(--muted);text-align:end}.push-form label small[data-over=true]{color:var(--danger-ink);font-weight:500}
+.push-count{margin-block:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius);background:var(--surface-2)}
+.push-counts{margin-block-end:var(--space-3)}.push-topic{margin-inline-end:var(--space-2)}
+.push-preview{position:sticky;inset-block-start:calc(var(--space-5) + 56px)}.push-preview h3{margin-block:0 var(--space-2);font-size:16px}
+.push-card{display:grid;gap:4px;padding:var(--space-3) var(--space-4);border-radius:16px;background:var(--surface-3);border:1px solid var(--line);overflow-wrap:anywhere}
+.push-card small{color:var(--muted)}.push-card p{margin:0;white-space:pre-wrap}
+@media(max-width:760px){.push-layout{grid-template-columns:minmax(0,1fr)}.push-preview{position:static}}

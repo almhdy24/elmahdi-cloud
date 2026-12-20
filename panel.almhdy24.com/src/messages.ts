@@ -35,7 +35,7 @@ export const errors:Record<string,string>={
  idempotency_mismatch:'That Idempotency-Key was already used with a different request. Use a new key.',in_progress:'A request with that Idempotency-Key is still running. Retry in a few seconds.',
  claimed:'This license already belongs to a user, so it has no code to issue.',permanent:'A permanent license cannot be extended.',already_bound:'This device is already bound to the license.',
  invalid_invite:'The code is wrong, used, expired or replaced. Ask for a new code.',hardware_mismatch:'This device does not match the fingerprint the license is pinned to.',
- installation_required:'The installation key is missing or not 64 lowercase hex characters.',license_required:'A license with the needed feature is required.',daily_limit:'The daily request limit for this app was reached. Try again after 00:00 UTC.',
+ installation_required:'The installation key is missing or not 64 lowercase hex characters.',license_required:'A license with the needed feature is required.',daily_limit:'A daily limit for this app was reached (requests, or push messages and recipients). Try again after 00:00 UTC.',
  server_only:'Use a server key from your server, not from a browser.',
  // backup and disk
  pause_first:'Pause the environment before restoring.',wrong_digest:'The digest does not match any saved backup.',backup_failed:'Backup failed. Nothing changed.',
@@ -46,13 +46,23 @@ export const errors:Record<string,string>={
  invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
  vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
- invalid_secret:'The secret is not valid. Paste the whole value with no spaces.',invalid_provider:'The provider settings are not valid.',connector_disabled:'The provider is disabled. Turn it on in Providers.',
+ invalid_secret:'The secret is not valid. Paste the whole value exactly as given. For Firebase, paste the whole JSON file.',invalid_provider:'The provider settings are not valid.',connector_disabled:'The provider is disabled. Turn it on in Providers.',
  invalid_bucket:'Check the account ID (32 hex characters) and the bucket name.',bucket_in_use:'Do not change the bucket while it holds files.',invalid_email:'The email address is not valid.',
  invalid_template:'The template variables are not valid. Put {{code}} in the text only.',route_limit:'You reached the limit of AI routes.',notice_limit:'You reached the limit of 500 messages.',
  provider_unavailable:'Could not reach the provider. Try again shortly.',provider_transient:'The provider is busy. Try again.',
  provider_response:'The provider reply was not understood. Check its settings.',curl_unavailable:'The curl extension is not enabled on the server.',
  sigv4_unavailable:'curl on the server has no SigV4 support, so R2 cannot work. Update PHP or curl.',mail_failed:'Sending the email failed. Check the provider settings.',
  invalid_backends:'The allowed storage backends are not valid.',invalid_storage_default:'The default storage must be one of the allowed backends.',
- refresh_reuse:'A refresh token was reused, so every session of that account was ended.'
+ refresh_reuse:'A refresh token was reused, so every session of that account was ended.',
+ // push
+ invalid_token:'The push token is not valid.',invalid_platform:'The platform must be android, ios, web or macos.',invalid_locale:'The locale is not valid. Example: ar-SD.',
+ invalid_topic:'A topic uses lowercase letters, digits, hyphens and underscores, starts with a letter and holds no personal data or long numbers.',
+ topic_limit:'An installation can follow at most 20 topics.',not_registered:'This device has no registered push token yet.',device_limit:'This app reached its limit of 5000 push devices. Remove stale devices in Push, Devices.',
+ invalid_audience:'The audience is not valid. Check the type and its value.',invalid_push:'The message is not valid. Check the title, body, lifetime and priority against their limits.',
+ invalid_push_data:'The data is not valid: up to 20 keys, text values, 1800 bytes in total, and no reserved keys.',invalid_push_link:'The link must look like https://example.com/page or myapp://page.',
+ empty_audience:'No device matches this audience, so nothing was sent.',audience_too_large:'This audience is larger than one send can cover (5000 devices). Narrow it with a topic, platform or version range.',
+ push_not_found:'That message does not exist.',push_finished:'That send already finished or was cancelled.',
+ fcm_auth:'Firebase refused the service account. Upload a new key in Providers and use Test.',fcm_denied:'Firebase denied the request. Enable the Firebase Cloud Messaging API for the project and check the service account role.',
+ fcm_rejected:'Firebase rejected the message. Check the title, body and data.',fcm_unreachable:'Firebase could not be reached. Try again shortly.'
 }
 for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,'$1')

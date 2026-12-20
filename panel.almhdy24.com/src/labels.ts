@@ -24,7 +24,7 @@ export const scopeInfo:Record<string,string>={
  'events.write':'Send event counters to /events','crash.write':'Send crash reports to /crash',
  'auth.start':'Register and sign in users','documents.read':'Read documents','documents.write':'Create, edit and delete documents',
  'licenses.use':'Redeem and check licenses','licenses.manage':'Manage licenses and trials from a server (server keys only)','files.read':'Read Local files','files.write':'Upload and delete Local files',
- 'objects.read':'Read R2 files','objects.write':'Upload and delete R2 files','ai.use':'Call AI routes','mail.send':'Send email from a server (server keys only)'
+ 'objects.read':'Read R2 files','objects.write':'Upload and delete R2 files','ai.use':'Call AI routes','mail.send':'Send email from a server (server keys only)','push.register':'Register devices and topics for push notifications'
 }
 
 /** Toast after a successful owner action. */
@@ -34,7 +34,7 @@ export const done:Record<string,string>={
  restore:'Backup restored. Resume the environment when you have checked it.',user:'User updated.',file:'File deleted permanently.',document:'Document updated.',
  collection:'Schema saved.',notify:'Message published.',withdraw:'Message withdrawn.',license:'License updated.',
  'license-policy':'License policy saved.','trial-settings':'Trial settings saved.','trial-reset':'Trial reset. The device or account can start a new one.',connector:'Provider saved.','email-settings':'Email settings saved.',
- 'ai-route':'Route saved.','disk-settings':'Quota saved.'
+ 'ai-route':'Route saved.','disk-settings':'Quota saved.','push-purge':'Push data removed.'
 }
 /** Audit log wording. */
 export const actions:Record<string,string>={
@@ -43,7 +43,7 @@ export const actions:Record<string,string>={
  collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy','trial-settings':'Update trial settings','trial-reset':'Reset a trial',backup:'Create backup',
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',
  withdraw:'Withdraw message','disk-settings':'Update disk quota','owner-login':'Owner signed in','owner-login-failed':'Failed sign-in',
- 'owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
+ 'push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
 }
 
 export const pageInfo:Record<string,{about:string;help:string}>={
@@ -54,12 +54,12 @@ export const pageInfo:Record<string,{about:string;help:string}>={
  storage:{about:'App files on this host (Local).',help:'Files are limited to 1 MiB. Larger files need R2.'},
  objects:{about:'App files on Cloudflare R2.',help:'Needs an R2 provider and the objects.read or objects.write scope on the app.'},
  licenses:{about:'Activation keys for your apps.',help:'A license binds to a device or an account. The code is shown once when you issue it. The app needs the licenses.use scope.'},
- notifications:{about:'In-app messages.',help:'Apps read active messages from /notices (scope notices.read). Withdraw a message at any time.'},
+ notifications:{about:'In-app messages and push notifications.',help:'In-app messages are read from /notices (scope notices.read). Push messages go to devices through Firebase Cloud Messaging (scope push.register, provider in Providers).'},
  email:{about:'Verification and reset emails from your apps.',help:'Each app has a provider, a per-minute rate limit and templates. Accepted means the provider took the request, not that it was delivered.'},
  analytics:{about:'Requests, events and crashes.',help:'Daily counts in UTC for the last 30 days.'},
  ai:{about:'Routes to AI models.',help:'Each route has a model and a price. The platform caps requests and cost per app. Zero means disabled.'},
  apps:{about:'Apps registered in this environment.',help:'Each app has an identity, scopes and daily limits. Issue its key from API keys.'},
- providers:{about:'Connect external services: R2, Resend, OpenAI, Gemini.',help:'Secrets are encrypted and never shown again after you save.'},
+ providers:{about:'Connect external services: R2, Resend, OpenAI, Gemini, Firebase Cloud Messaging.',help:'Secrets are encrypted and never shown again after you save.'},
  keys:{about:'Keys your apps use to connect.',help:'The public key (ecp_) goes inside the app. The secret key (ecs_) is for servers only and never ships in an app.'},
  activity:{about:'Audit log, sessions and backups.',help:'Create a backup before any large change. Restore needs the environment paused.'},
  usage:{about:'Disk space on the host.',help:'Measurement covers platform files only. Enter the quota from Plesk to get warnings.'},

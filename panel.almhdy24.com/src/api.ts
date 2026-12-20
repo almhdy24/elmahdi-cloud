@@ -132,9 +132,9 @@ export function clear(){session.value=false;sessionLost.value=false;refreshing.v
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 /** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */
 const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_many',502:'unavailable',503:'unavailable',504:'unavailable'}
-export async function request<T=Dict>(action:string,body:object={}):Promise<T>{
+export async function request<T=Dict>(action:string,body:object={},headers:Record<string,string>={}):Promise<T>{
  let res:Response
- try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
+ try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
  catch{errorCode.value='network';errorStatus.value=0;throw new UiError('Could not reach the server. Check your connection and try again.')}
  const raw:unknown=await res.json().catch(()=>null)
  const result=(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as Dict&{ok?:boolean;code?:string;details?:{retry_after?:number}}
@@ -168,9 +168,9 @@ export async function run(work:()=>Promise<unknown>){
  try{return await work()}catch(e){error.value=friendly(e);throw e}
  finally{busy.value=false}
 }
-export async function change(action:string,body:object={}){
+export async function change(action:string,body:object={},headers:Record<string,string>={}){
  await run(async()=>{
-  const r=await request(action,{...ctx,version:view.value?.selected.version,...body})
+  const r=await request(action,{...ctx,version:view.value?.selected.version,...body},headers)
   if(action==='create'){
    const {project,env}=body as Project
    await router.push({name:'overview',params:{project,env}})

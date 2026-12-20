@@ -141,7 +141,7 @@ console.log(hostile+' hostile renders over '+variants.length+' variants')
 // Every scope the API can grant has an English hint in the console
 {
  const php=['Projects.php','Platform.php'].map(f=>readFileSync(join(here,'../../../api.almhdy24.com/app/Cloud',f),'utf8')).join('\n')
- const known=new Set([...php.matchAll(/'([a-z]+\.(?:read|write|use|start|send))'/g)].map(m=>m[1]))
+ const known=new Set([...php.matchAll(/'([a-z]+\.(?:read|write|use|start|send|register))'/g)].map(m=>m[1]))
  for(const sc of known)if(!api.scopeInfo[sc])fail('scope without a description: '+sc)
  cases++;if(known.size<14)fail('scope scan found only '+known.size)
 }
@@ -301,6 +301,69 @@ for(const fx of ['full.json','no-apps.json']){
    if(bad||minx<-0.01||miny<-0.01||maxx>24.01||maxy>24.01)fail(f+' icon "'+m[1]+'" is malformed or outside 24x24: '+[minx,miny,maxx,maxy].join(','))
   }
  }
+}
+
+// Push tab: renders without a network, with and without the scope or the provider, with hostile server data; helpers checked directly
+{
+ const push=await load('/push.ts')
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ // helpers
+ ok(push.bytes('abc')===3&&push.bytes('مرحبا')===10&&push.bytes(null)===0,'bytes counts UTF-8 bytes, 2 per Arabic letter')
+ const pem='-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n'
+ const sa=(o={})=>JSON.stringify({type:'service_account',project_id:'my-app-1a2b3',client_email:'sa@my-app-1a2b3.iam.gserviceaccount.com',private_key:pem,...o})
+ ok(push.checkServiceAccount(sa()).account?.project_id==='my-app-1a2b3','a valid service account is accepted')
+ ok(push.checkServiceAccount('').problem===''&&!push.checkServiceAccount('').account,'empty input is not an error')
+ for(const [label,text] of [['not json','{nope'],['wrong type',sa({type:'authorized_user'})],['bad project',sa({project_id:'X'})],['bad email',sa({client_email:'a@evil.com'})],['bad key',sa({private_key:'abc'})],['array','[]'],['null','null'],['too long',sa({private_key:pem+'x'.repeat(17000)})]]){
+  ok(push.checkServiceAccount(text).problem.length>10&&!push.checkServiceAccount(text).account,'service account check refuses: '+label)
+ }
+ ok(push.audienceText({type:'topic',topic:'news'})==='Topic news'&&push.audienceText(null)==='Unknown'&&push.audienceText({type:'zz'})==='zz'&&/from 1.0/.test(push.audienceText({type:'version',min:'1.0'})),'audience wording')
+ ok(push.stateWord('sending')==='Sending'&&push.stateWord('done')==='Sent'&&push.stateWord('zz_new')==='zz_new','state wording')
+ const withPush=(base,{scope=true,provider=true}={})=>{
+  const v=structuredClone(base)
+  v.apps=(v.apps||[]).map(a=>({...a,enabled:1,scopes:scope?[...(a.scopes||[]),'push.register']:(a.scopes||[]).filter(x=>x!=='push.register')}))
+  v.providers=(v.providers||[]).filter(r=>r.service!=='fcm').concat(provider?[{service:'fcm',enabled:1,settings:{project_id:'my-app-1a2b3',client_email:'sa@my-app-1a2b3.iam.gserviceaccount.com'},updated:now}]:[])
+  return v
+ }
+ const reset=()=>{Object.assign(push.pushState,{messages:[],more:false,next:null,summary:null,preview:null,current:null,problem:''})}
+ // every fixture, Push tab, default state
+ for(const fx of fixtures){
+  reset()
+  const raw=JSON.parse(readFileSync(join(here,'fixtures',fx),'utf8'))
+  check(fx+' · push tab',await renderObj(comps.notifications,'notifications',raw,{tab:'push'}))
+ }
+ reset()
+ let r=await renderObj(comps.notifications,'notifications',{...withPush(full,{scope:false})},{tab:'push'});check('push without scope',r)
+ ok(r.html.includes('push.register')&&r.html.includes('data-test="push-noscope"'),'no scope: the page explains how to turn push on')
+ r=await renderObj(comps.notifications,'notifications',withPush(full,{provider:false}),{tab:'push'});check('push without provider',r)
+ ok(r.html.includes('not set up')&&r.html.includes('Providers'),'no provider: the page says so and links to Providers')
+ r=await renderObj(comps.notifications,'notifications',withPush(full),{tab:'push'});check('push ready',r)
+ for(const needle of ['New push message','Preview','Review and send','Devices','Sent messages','In-app messages','aria-current="page"'])ok(r.html.includes(needle),'push tab is missing: '+needle)
+ ok(!r.html.includes('not set up'),'push ready shows no provider warning')
+ r=await renderObj(comps.notifications,'notifications',withPush(full),{});check('in-app tab keeps working',r)
+ ok(r.html.includes('Publish message')&&!r.html.includes('New push message'),'the in-app tab is the default')
+ // with data
+ const message=(o={})=>({id:'a'.repeat(32),app:full.apps?.[0]?.slug||'a',created:now,title:'Hello',body:'World',link:'',ttl:86400,priority:'normal',audience:{type:'topic',topic:'news'},state:'done',total:10,targeted:10,accepted:9,failed:1,removed:0,finished:now,error:null,...o})
+ const summary={app:full.apps?.[0]?.slug||'a',total:7,enabled:6,opted_out:1,installations:5,platforms:{android:4,ios:3},topics:[{topic:'news',count:3}],devices:[{id:1,installation:'b'.repeat(64),platform:'android',app_version:'1.2.0',locale:'ar',account:'u1',enabled:true,created:now,seen:now,token_tail:'abc123'}],more:false}
+ Object.assign(push.pushState,{summary,messages:[message(),message({state:'sending',targeted:200,total:450,id:'b'.repeat(32)}),message({state:'failed',error:'fcm_auth',id:'c'.repeat(32)}),message({state:'cancelled',id:'d'.repeat(32)})],current:message({state:'sending',targeted:200,total:450,id:'b'.repeat(32)}),preview:{audience:7,installations:5,opted_out:1,allowed:true}})
+ r=await renderObj(comps.notifications,'notifications',withPush(full),{tab:'push'});check('push with data',r)
+ for(const needle of ['7 devices','Android 4','iOS 3','1 opted out','Continue','Sent','Sending','Failed','Cancelled','data-test="push-progress"','200 of 450','news'])ok(r.html.includes(needle),'push with data is missing: '+needle)
+ // Arabic and hostile text from the server stays escaped and direction-aware
+ const evil='<img src=x onerror=alert(1)>"\'&<script>alert(1)</script>'
+ Object.assign(push.pushState,{messages:[message({title:'عنوان '+evil,audience:{type:'account',account:evil}}),message({title:null,body:null,audience:null,state:'zz_new',total:1e21,targeted:'abc',accepted:null,failed:-5,removed:NaN,created:'x',id:1})],summary:{...summary,total:1e21,platforms:{[evil]:3},topics:[{topic:evil,count:null}],devices:[{...summary.devices[0],installation:evil,account:null,seen:null,platform:evil}]}})
+ r=await renderObj(comps.notifications,'notifications',withPush(full),{tab:'push'});check('hostile push data',r)
+ ok(!/<img src=x|<script>alert/.test(r.html),'hostile push data is escaped')
+ Object.assign(push.pushState,{summary:null,messages:[],current:null,preview:{audience:1e21,installations:null,opted_out:'x',allowed:false}})
+ r=await renderObj(comps.notifications,'notifications',withPush(full),{tab:'push'});check('hostile push preview',r)
+ reset()
+ // the Firebase section of Providers
+ r=await renderObj(comps.providers,'providers',withPush(full));check('providers with FCM',r)
+ ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('my-app-1a2b3')&&r.html.includes('Test'),'providers lists Firebase with its project and a Test button')
+ r=await renderObj(comps.providers,'providers',withPush(full,{provider:false}));check('providers without FCM',r)
+ ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('Not configured')&&!r.html.includes('>Test<'),'an unconfigured Firebase has no Test button')
+ // no app name as an example, scope and error wording
+ const {errors}=await load('/messages.ts')
+ for(const c of ['invalid_token','invalid_topic','topic_limit','device_limit','invalid_audience','invalid_push','invalid_push_data','invalid_push_link','empty_audience','audience_too_large','push_not_found','push_finished','fcm_auth','fcm_denied','fcm_rejected','fcm_unreachable','not_registered','invalid_platform','invalid_locale'])ok(!!errors[c],'missing message for '+c)
+ ok(!!api.scopeInfo['push.register'],'push.register has a description')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
