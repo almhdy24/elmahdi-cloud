@@ -2,7 +2,7 @@ import {createApp,watch} from 'vue'
 import {createRouter,createWebHashHistory} from 'vue-router'
 import Shell from './Shell.vue'
 import {reportFault,ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
- bindRouter,validSlug,errorCode,lastContext,loading,sessionLost,friendly} from './api'
+ bindRouter,validSlug,errorCode,errorStatus,lastContext,loading,sessionLost,friendly} from './api'
 import '@fontsource/roboto/latin-400.css'
 import '@fontsource/roboto/latin-500.css'
 import {applyTheme} from './theme'
@@ -36,7 +36,9 @@ router.beforeEach(async to=>{
  if(!session.value){
   try{await request('sessions');session.value=true}
   catch(e){
-   if(errorCode.value!=='session')error.value=friendly(e)
+   // Having no session is the normal first state: show the login form, not an error chip.
+   if(errorCode.value==='session'){errorCode.value='';errorStatus.value=0}
+   else error.value=friendly(e)
    return {path:'/login',query:{to:to.fullPath}}
   }
  }
