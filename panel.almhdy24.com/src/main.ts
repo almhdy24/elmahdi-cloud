@@ -3,8 +3,13 @@ import {createRouter,createWebHashHistory} from 'vue-router'
 import Shell from './Shell.vue'
 import {reportFault,ctx,view,session,refresh,request,resetPage,titles,error,secret,forgetSecret,
  bindRouter,validSlug,errorCode,lastContext,loading,sessionLost,friendly} from './api'
+import '@fontsource/roboto/latin-400.css'
+import '@fontsource/roboto/latin-500.css'
+import {applyTheme} from './theme'
 import './style.css'
 import './ui.css'
+import './firebase.css'
+applyTheme()
 
 const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue')
 const pages:Record<string,string>={

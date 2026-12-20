@@ -14,6 +14,7 @@ import SegmentedControl from './components/ui/SegmentedControl.vue'
 import Toast from './components/ui/Toast.vue'
 import NavIcon from './components/NavIcon.vue'
 import ScopePicker from './components/ScopePicker.vue'
+import {theme,setTheme,type Theme} from './theme'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
  ['', 'overview'],['Build','config','auth','database','storage','licenses'],
@@ -50,8 +51,10 @@ watch([()=>route.fullPath,loading],async()=>{
 })
 watch(session,()=>{creating.value='';sheet.value=''})
 watch(density,v=>{document.documentElement.dataset.density=v},{immediate:typeof document!=='undefined'})
-onMounted(()=>document.addEventListener('keydown',paletteKey))
-onBeforeUnmount(()=>document.removeEventListener('keydown',paletteKey))
+const scrolled=ref(false)
+const onScroll=()=>{scrolled.value=window.scrollY>2}
+onMounted(()=>{document.addEventListener('keydown',paletteKey);window.addEventListener('scroll',onScroll,{passive:true});onScroll()})
+onBeforeUnmount(()=>{document.removeEventListener('keydown',paletteKey);window.removeEventListener('scroll',onScroll)})
 function paletteKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&session.value){e.preventDefault();paletteOpen.value=true}}
 async function signOut(){await run(async()=>{await request('logout');clear()})}
 function create(first=false){
@@ -90,11 +93,12 @@ function skip(){document.getElementById('page')?.focus()}
 <RouterView v-if="route.path==='/login'"/>
 <div v-else-if="session" id="shell" :class="{prod:isProd}">
  <a class="skip" href="#page" @click.prevent="skip">Skip to content</a>
- <div class="topstack">
+ <div class="topstack" :class="{scrolled}">
  <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>You are in Production. Any change here reaches real app users.</span></div>
   <header class="appbar">
-   <button class="icon-btn menu-btn" aria-label="Open menu" @click="sheet='more'"><NavIcon name="more"/></button>
+   <button class="icon-btn menu-btn" aria-label="Open menu" @click="sheet='more'"><NavIcon name="menu"/></button>
    <RouterLink class="brand" :to="link('overview')" aria-label="Elmahdi Cloud home"><b>EC</b><span>Elmahdi Cloud</span></RouterLink>
+   <Icon v-if="view" class="crumb-sep" name="forward" :size="20"/>
    <button v-if="view" class="scope-pill" aria-label="Switch project and environment" @click="sheet='scope'">
     <bdi class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
@@ -104,8 +108,8 @@ function skip(){document.getElementById('page')?.focus()}
    <button class="searchbox" aria-label="Search (Ctrl+K)" @click="paletteOpen=true"><Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
    <div class="session-tools">
     <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="Refresh" :title="updated?'Last refreshed '+updated+' ('+tzLabel+')':'Refresh'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
-    <button class="icon-btn" aria-label="Help" title="Help" @click="sheet='help'"><Icon name="info"/></button>
-    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><Icon name="user"/></summary><div><small>{{local?'Owner · Local mode':'Owner'}}</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
+    <button class="icon-btn" aria-label="Help" title="Help" @click="sheet='help'"><Icon name="help"/></button>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><span class="avatar" aria-hidden="true">O</span></summary><div><small>{{local?'Owner · Local mode':'Owner'}}</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><SegmentedControl label="Theme" :model-value="theme" :options="[{value:'system',label:'System'},{value:'light',label:'Light'},{value:'dark',label:'Dark'}]" @update:model-value="v=>setTheme(v as Theme)"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
    </div>
   </header>
  </div>
@@ -154,8 +158,8 @@ function skip(){document.getElementById('page')?.focus()}
   </section>
  </main>
  <nav class="phone-tabs" aria-label="Quick navigation" v-if="view">
-  <RouterLink v-for="(title,k) in tabs" :key="k" :to="link(k)"><NavIcon :name="k"/>{{title}}</RouterLink>
-  <button :aria-expanded="sheet==='more'" @click="sheet='more'"><NavIcon name="more"/>More</button>
+  <RouterLink v-for="(title,k) in tabs" :key="k" :to="link(k)"><span class="tab-ind"><NavIcon :name="k"/></span>{{title}}</RouterLink>
+  <button :aria-expanded="sheet==='more'" @click="sheet='more'"><span class="tab-ind"><NavIcon name="more"/></span>More</button>
  </nav>
  <Dialog v-if="sheet==='more'" title="More" @close="sheet=''">
   <nav aria-label="All pages" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
