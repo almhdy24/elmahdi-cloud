@@ -19,12 +19,13 @@ const idError=computed(()=>idProblem(f.value.app,ctx.env+'-app'))
 const clientError=computed(()=>identityProblem(f.value.platform,f.value.client))
 const identityOk=computed(()=>!!f.value.name&&!!f.value.app&&!idError.value&&!!f.value.client&&!clientError.value&&!data.value.apps.some(a=>a.slug===f.value.app))
 const taken=computed(()=>data.value.apps.some(a=>a.slug===f.value.app))
-const options=computed(()=>data.value.allowed_scopes.filter(s=>!SERVER_ONLY_SCOPES.includes(s)))
+// Server-only scopes (mail.send, licenses.manage) are offered to Server apps only: a public key must never hold them.
+const options=computed(()=>data.value.allowed_scopes.filter(s=>f.value.platform==='server'||!SERVER_ONLY_SCOPES.includes(s)))
 const missing=computed(()=>missingServices(f.value.scopes,p.value.services))
 const serviceNames:Record<string,string>={auth:'Authentication',config:'Remote Config',database:'Database',storage:'Storage',licenses:'Licenses'}
-function pick(platform:string){f.value.platform=platform;f.value.client='';step.value=2}
+function pick(platform:string){f.value.platform=platform;f.value.client='';f.value.scopes=platform==='server'?[]:['config.read','flags.read'];step.value=2}
 async function register(){
- const m=f.value,scopes=m.scopes.filter(s=>!SERVER_ONLY_SCOPES.includes(s))
+ const m=f.value,scopes=m.scopes.filter(s=>m.platform==='server'||!SERVER_ONLY_SCOPES.includes(s))
  const backends=[...(scopes.some(s=>s.startsWith('files.'))?['local']:[]),...(scopes.some(s=>s.startsWith('objects.'))?['r2']:[])]
  const body={app:m.app,name:m.name,platform:m.platform,client:m.client,origin:web.value?m.client:'',enabled:true,edit:false,share_auth:false,share_data:false,scopes,
   daily:1000,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0,local_mb:5,allowed_backends:backends,default_storage:backends[0]??null}
@@ -37,7 +38,7 @@ async function register(){
 }
 function close(){
  if(busy.value)return
- if(step.value===4&&!ack.value)return
+ if(step.value===4&&f.value.platform!=='server'&&!ack.value)return
  key.value='';error.value='';emit('close')
 }
 </script>

@@ -262,3 +262,8 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
 .scroll td,.scroll th{overflow-wrap:break-word}
 @media(min-width:631px){.scroll td.mono{white-space:nowrap}.scroll td.mono bdi{overflow-wrap:normal}}
 .scroll td bdi{overflow-wrap:break-word}
+/* Recent activity: opening a time shows the full date and ISO value on its own line instead of squeezing the row. */
+.rows li{flex-wrap:wrap}
+.rows li>:first-child{flex:1 1 8rem;min-inline-size:0;overflow-wrap:anywhere}
+.rows li .time-btn{flex:0 1 auto;white-space:normal;text-align:end;max-inline-size:100%}
+.rows li code.iso{flex:1 0 100%;order:3;overflow-wrap:anywhere;padding-block-end:4px}

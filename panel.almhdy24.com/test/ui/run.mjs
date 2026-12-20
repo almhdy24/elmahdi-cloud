@@ -445,6 +445,8 @@ for(const fx of ['full.json','no-apps.json']){
  r=await mount(Wizard,withApp(),{preset:{step:3,form:{platform:'android',name:'Mine',app:'mine-app',client:'com.example.mine',scopes:['config.read','files.write']}}});check('wizard step 3',r)
  for(const needle of ['Remote Config only','App with accounts and data','Owner password','Register app','Turned off in this environment'])ok(r.html.includes(needle),'wizard step 3 is missing '+needle)
  ok(!r.html.includes('value="mail.send"')&&!r.html.includes('value="licenses.manage"'),'server-only scopes are not offered for a public key')
+ {const sv=withApp();sv.allowed_scopes=[...new Set([...(sv.allowed_scopes||[]),'licenses.manage','mail.send'])];r=await mount(Wizard,sv,{preset:{step:3,form:{platform:'server',name:'Srv',app:'srv-app',client:'srv-app',scopes:['licenses.manage']}}});check('wizard step 3 server',r)
+ ok(r.html.includes('value="licenses.manage"'),'a Server app can hold licenses.manage')}
  r=await mount(Wizard,withApp(),{preset:{step:4,form:{platform:'android',name:'Mine',app:'my-app',client:'com.example.myapp'},key:pub}});check('wizard step 4',r)
  for(const needle of ['is registered','elmahdi-services.json','Download elmahdi-services.json','I copied the key','CloudConfig.fromJson'])ok(r.html.includes(needle),'wizard result is missing '+needle)
  r=await mount(Wizard,withApp(),{preset:{step:4,form:{platform:'server',name:'Srv',app:'my-app',client:'x'},key:pub}});check('wizard step 4 server',r)
