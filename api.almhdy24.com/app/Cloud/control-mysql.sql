@@ -218,3 +218,35 @@ CREATE TABLE IF NOT EXISTS push_tokens_cache (
  pid VARCHAR(64) NOT NULL, credential VARCHAR(64) NOT NULL, token TEXT NOT NULL, expires BIGINT NOT NULL,
  PRIMARY KEY (pid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Feedback inbox and App data backups (added later): additive CREATE TABLE IF NOT EXISTS only, nothing existing is altered.
+CREATE TABLE IF NOT EXISTS feedback_tickets (
+ id VARCHAR(32) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, kind VARCHAR(16) NOT NULL, status VARCHAR(16) NOT NULL,
+ message TEXT NOT NULL, contact VARCHAR(254) NOT NULL, app_version VARCHAR(32) NOT NULL, platform VARCHAR(16) NOT NULL, locale VARCHAR(16) NOT NULL, extra TEXT NOT NULL,
+ installation VARCHAR(64) NOT NULL, subject VARCHAR(64) NULL, digest VARCHAR(64) NOT NULL, labels VARCHAR(512) NOT NULL, note TEXT NOT NULL,
+ unread BIGINT NOT NULL, replies BIGINT NOT NULL, files BIGINT NOT NULL,
+ PRIMARY KEY (id), KEY feedback_list (pid, created), KEY feedback_by_installation (pid, app, installation), KEY feedback_by_account (pid, app, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS feedback_replies (
+ ticket VARCHAR(32) NOT NULL, n BIGINT NOT NULL, pid VARCHAR(64) NOT NULL, created BIGINT NOT NULL, body TEXT NOT NULL, mailed BIGINT NOT NULL,
+ PRIMARY KEY (ticket, n)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS feedback_files (
+ id VARCHAR(32) NOT NULL, ticket VARCHAR(32) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, name VARCHAR(140) NOT NULL, mime VARCHAR(32) NOT NULL,
+ bytes BIGINT NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (id), KEY feedback_files_by_ticket (ticket)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_backup_settings (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, enabled BIGINT NOT NULL, max_bytes BIGINT NOT NULL, versions BIGINT NOT NULL, user_quota BIGINT NOT NULL, app_quota BIGINT NOT NULL,
+ updated BIGINT NOT NULL,
+ PRIMARY KEY (pid, app)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_backups (
+ id VARCHAR(32) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, subject VARCHAR(64) NOT NULL, name VARCHAR(64) NOT NULL, version BIGINT NOT NULL,
+ label VARCHAR(64) NOT NULL, checksum VARCHAR(64) NOT NULL, bytes BIGINT NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (id), UNIQUE KEY app_backup_version (pid, app, subject, name, version), KEY app_backups_by_user (pid, app, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

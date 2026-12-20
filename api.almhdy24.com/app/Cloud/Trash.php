@@ -220,6 +220,7 @@ class Trash
         $by=[
             ['installations','license IN (SELECT id FROM licenses WHERE pid=?)'],['license_events','license IN (SELECT id FROM licenses WHERE pid=?)'],
             ['licenses','pid=?'],['trial_claims','pid=?'],['trials','pid=?'],['trial_settings','pid=?'],
+            ['feedback_files','pid=?'],['feedback_replies','pid=?'],['feedback_tickets','pid=?'],['app_backups','pid=?'],['app_backup_settings','pid=?'],
             ['push_devices','pid=?'],['push_topics','pid=?'],['push_messages','pid=?'],['push_tokens_cache','pid=?'],
             ['crashes','pid=?'],['crash_days','pid=?'],
             ['email_log','pid=?'],['email_suppression','pid=?'],['email_events','pid=?'],['email_settings','pid=?'],

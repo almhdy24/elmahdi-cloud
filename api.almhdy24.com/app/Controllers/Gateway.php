@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -95,9 +95,10 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384];
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032];   // backup: a 5 MiB blob as base64 plus the envelope
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
+    public const FORM_LIMITS=['feedback'=>3211264,'backup'=>5373952];   // multipart bodies: 3 x 1 MiB, 5 MiB, plus framing
 
     private function input(int $max=self::BODY_DEFAULT): array
     {
@@ -143,6 +144,9 @@ final class Gateway extends BaseController
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,
                     'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
             }
+            if (in_array($action,['feedback-reply','backup-purge-user'],true) && $this->request->getHeaderLine('Idempotency-Key')!=='') {
+                return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
+            }
             if ($this->projects->trash()->due()>0 && $this->lock) {
                 // Erasing files must not overlap app requests; when one is running the sweep waits for a later owner request.
                 if (flock($this->lock,LOCK_EX|LOCK_NB)) $this->projects->trash()->auto();
@@ -179,9 +183,11 @@ final class Gateway extends BaseController
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             $this->limit('public',120);
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
+            $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
-                ($upload ? ['op'=>'upload']+$this->request->getPost() : $this->input(self::BODY_LIMITS[$service] ?? self::BODY_DEFAULT));
+                ($upload ? ['op'=>'upload']+$this->request->getPost() : ($form ? $this->request->getPost() : $this->input(self::BODY_LIMITS[$service] ?? self::BODY_DEFAULT)));
             if ($upload) Fault::check((int)$this->request->getHeaderLine('Content-Length')<=self::UPLOAD_LIMIT,'too_large',413);
+            if ($form) Fault::check((int)$this->request->getHeaderLine('Content-Length')<=self::FORM_LIMITS[$service],'too_large',413);
             $read = in_array($in['op'] ?? '',['list','get','changes','link','download'],true);
             $unified=$service==='app-storage';
             if ($unified) {
@@ -197,7 +203,8 @@ final class Gateway extends BaseController
                 'mail'=>'mail.send','push'=>'push.register','ai'=>'ai.use','flags'=>'flags.read',
                 'licenses'=>str_starts_with($part,'admin-')?'licenses.manage':'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
                 'storage'=>$read?'files.read':'files.write',
-                'database'=>$read?'documents.read':'documents.write'
+                'database'=>$read?'documents.read':'documents.write',
+                'feedback'=>'feedback.write','backup'=>'backup.use'
             };
             $kind = $this->projects->authorize($p,$this->request->getHeaderLine('X-Project-Key'),$service,$scope,$app);
             if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
@@ -243,6 +250,38 @@ final class Gateway extends BaseController
                 $subject=$token==='' ? null : Identity::subject($db,$token);
                 $push=new Push($this->projects->db,$p,$app,$this->auth['sign']);
                 return $this->once($p['id'].'/'.$slug.'/push-'.$key,'push/'.$part,$in,fn()=>$push->handle($part,$in,$key,$subject));
+            }
+            if ($service==='feedback') {
+                // Public keys only: a server key has no installation and nothing to report.
+                Fault::check($kind==='public','denied',403);
+                $send=in_array($part,['send','attach'],true);
+                $this->limit($send?'feedback-send':'feedback',$send?10:60);
+                Fault::check(preg_match('/^[a-f0-9]{64}$/D',$key)===1,'installation_required');
+                Budget::check($this->projects->root,'feedback-installation',$p['id'].'/'.$slug.'/'.$key,20);
+                if ($token!=='') Fault::check(in_array('auth',$p['services'],true),'auth_required',403);
+                $subject=$token==='' ? null : Identity::subject($db,$token);
+                $uploads=$form ? $this->uploads() : [];
+                $feedback=new Feedback($this->projects->db,$p,$app,$this->auth['sign'],fn()=>$this->projects->storeFor($p,$app,'data'));
+                $run=fn()=>$feedback->handle($part,$in,$key,$subject,$uploads);
+                if (!$send) return $run();
+                return $this->once($p['id'].'/'.$slug.'/feedback-'.$key,'feedback/'.$part,$in+['files_sha256'=>$this->digest($uploads)],$run);
+            }
+            if ($service==='backup') {
+                // Public keys with an account token: every backup belongs to one person of one app.
+                Fault::check($kind==='public','denied',403);
+                Fault::check(in_array('auth',$p['services'],true),'auth_required',403);
+                Fault::check($token!=='','unauthorized',401);
+                $subject=Identity::subject($db,$token);
+                $write=in_array($part,['put','delete'],true);
+                $this->limit($write?'backup-write':'backup',$write?30:90);
+                Budget::check($this->projects->root,'backup-user',$p['id'].'/'.$slug.'/'.$subject,$write?10:60);
+                $uploads=$form ? $this->uploads() : [];
+                Fault::check(count($uploads)<=1,'invalid_backup');
+                $backup=new AppBackup($this->projects->db,$p,fn(array $a)=>$this->projects->storeFor($p,$a,'data'));
+                $run=fn()=>$backup->handle($part,$app,$subject,$in,$uploads[0] ?? null);
+                if (!$write) return $run();
+                $keyed=isset($in['payload']) && is_string($in['payload']) ? ['payload'=>hash('sha256',$in['payload'])]+$in : $in;
+                return $this->once($p['id'].'/'.$slug.'/backup-'.$subject,'backup/'.$part,$keyed+['files_sha256'=>$this->digest($uploads)],$run);
             }
             if ($service==='licenses') {
                 if (str_starts_with($part,'admin-')) return $this->licenseAdmin($p,$app,$slug,$kind,substr($part,6),$in,$db);
@@ -351,6 +390,29 @@ final class Gateway extends BaseController
         });
     }
 
+    /** Uploaded files of a multipart request, flattened. Every one must be a real upload; an error code refuses the call. */
+    private function uploads(): array
+    {
+        $out=[];
+        $walk=function (array $f) use (&$out,&$walk) {
+            if (is_array($f['name'] ?? null)) {
+                foreach (array_keys($f['name']) as $i) $walk(['name'=>$f['name'][$i],'tmp_name'=>$f['tmp_name'][$i],'size'=>$f['size'][$i],'error'=>$f['error'][$i]]);
+                return;
+            }
+            if (($f['error'] ?? UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE) return;
+            Fault::check($f['error']===UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']),'upload_failed');
+            $out[]=['name'=>(string)$f['name'],'tmp_name'=>$f['tmp_name'],'size'=>(int)$f['size']];
+        };
+        foreach ($_FILES as $f) $walk($f);
+        Fault::check(count($out)<=Feedback::FILES+1,'attachment_limit',409);
+        return $out;
+    }
+
+    private function digest(array $uploads): string
+    {
+        return hash('sha256',implode('|',array_map(static fn($u)=>$u['name'].':'.hash_file('sha256',$u['tmp_name']),$uploads)));
+    }
+
     /** Server-key license administration. See docs/LICENSING.md. */
     private function licenseAdmin(array $p,array $app,string $slug,string $kind,string $op,array $in,Store $users)
     {
@@ -383,6 +445,23 @@ final class Gateway extends BaseController
             Fault::check(in_array('files.read',$app['scopes'],true),'denied',403);
             (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
             $row = $this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND (public=1 OR CAST(? AS INTEGER)=1)',[$id,(int)$signed]);
+            return $this->fileResponse($row);
+        });
+    }
+
+    /** Signed, 5 minute link to one feedback attachment (made by the owner's `feedback-get`). The signature is the only credential. */
+    public function feedbackFile(string $project,string $env,string $id,string $slug)
+    {
+        return $this->run(function () use ($project,$env,$id,$slug) {
+            $this->limit('download',45);
+            $p=$this->projects->find($project,$env);
+            Feedback::install($this->projects->db);
+            $expires=(int)$this->request->getGet('expires');
+            Fault::check($expires>=time() && $expires<=time()+FeedbackAdmin::LINK_SECONDS+5 && hash_equals(FeedbackAdmin::sign($this->auth['sign'],$p['id'],$slug,$id,$expires),(string)$this->request->getGet('sig')),'not_found',404);
+            $meta=$this->projects->db->one('SELECT id FROM feedback_files WHERE id=? AND pid=? AND app=?',[$id,$p['id'],$slug]);
+            Fault::check($meta,'not_found',404);
+            $app=$this->projects->platform()->app($p['id'],$slug,false);
+            $row=$this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND subject LIKE ?',[$id,'fb:%']);
             return $this->fileResponse($row);
         });
     }

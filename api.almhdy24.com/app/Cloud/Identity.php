@@ -142,6 +142,7 @@ final class Identity
         $data->atomic(function () use ($data,$id) {
             $data->query('DELETE FROM documents WHERE subject=?',[$id]);
             $data->query('DELETE FROM files WHERE subject=?',[$id]);
+            $data->query('DELETE FROM files WHERE subject=?',['bk:'.$id]);
         });
         if ($purge) $purge($id);
         $auth->atomic(function () use ($auth,$id) {

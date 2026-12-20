@@ -6,7 +6,7 @@ namespace App\Cloud;
 /** Per-environment registry for registered Apps. */
 final class Platform
 {
-    public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','push.register','ai.use','mail.send','flags.read'];
+    public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','push.register','ai.use','mail.send','flags.read','feedback.write','backup.use'];
     public const PLATFORMS=['android','ios','web','macos','windows','linux','server','other'];
 
     public function __construct(private Db $db,private string $secret) {}

@@ -10,8 +10,8 @@ $appBase = $base.'/apps/(:segment)';
 foreach (['config','flags','notices'] as $service) {
     $routes->match(['get','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }
-foreach (['database','auth','licenses','push'] as $service) {
-    $methods=$service==='database'?['get','post','options']:['post','options'];
+foreach (['database','auth','licenses','push','feedback','backup'] as $service) {
+    $methods=in_array($service,['database','feedback','backup'],true)?['get','post','options']:['post','options'];
     $routes->match($methods,$appBase.'/'.$service.'/(:segment)','Gateway::appClient/$1/$2/$3/'.$service.'/$4');
 }
 // Two-segment license routes: licenses/trial/{start,status} and licenses/admin/{op}. The controller sees `trial-start`, `admin-list`, ...
@@ -22,5 +22,6 @@ foreach (['app-storage','storage','objects','ai','events','mail','crash'] as $se
     $routes->match(['post','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }
 $routes->get($appBase.'/files/(:segment)','Gateway::download/$1/$2/$4/$3');
+$routes->get($base.'/feedback-files/(:segment)/(:segment)','Gateway::feedbackFile/$1/$2/$3/$4');
 
 $routes->post($base.'/webhooks/resend','Gateway::webhook/$1/$2');

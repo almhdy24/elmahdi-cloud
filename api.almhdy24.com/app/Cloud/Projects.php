@@ -42,6 +42,14 @@ final class Projects
     {
         $apps=$app['share_auth'] ? $this->db->rows('SELECT slug FROM apps WHERE pid=? AND share_auth=1 ORDER BY slug',[$p['id']]) : [['slug'=>$app['slug']]];
         $done=[$this->location($p,$app,'data')=>true];
+        // Backups (blobs and entries) of the account in every affected app; feedback tickets stay but lose the link to the account.
+        $slugs=array_column($apps,'slug');
+        foreach ($slugs as $slug) {
+            $other=$this->platform()->app($p['id'],$slug,false);
+            $path=$this->location($p,$other,'data').'.sqlite';
+            AppBackup::forget($this->db,is_file($path) ? new Store($path) : null,$p['id'],[$slug],$subject);
+        }
+        Feedback::unlink($this->db,$p['id'],$subject);
         foreach ($apps as $row) {
             $other=$this->platform()->app($p['id'],$row['slug'],false);
             $path=$this->location($p,$other,'data');
@@ -55,6 +63,19 @@ final class Projects
             }
             $remote($other);
         }
+    }
+
+    /** After a restore, attachments and app backups in the restored store must match what the console lists (a deleted backup never comes back). */
+    private function reconcile(array $p,?array $target,string $path): void
+    {
+        $slugs=[];
+        foreach ($this->db->rows('SELECT slug FROM apps WHERE pid=? ORDER BY slug',[$p['id']]) as $row) {
+            $app=$this->platform()->app($p['id'],$row['slug'],false);
+            if ($this->location($p,$app,'data')===$path) $slugs[]=$row['slug'];
+        }
+        $store=new Store($path.'.sqlite');
+        Feedback::reconcile($this->db,$store,$p['id'],$slugs);
+        AppBackup::reconcile($this->db,$store,$p['id'],$slugs);
     }
 
     public function database(Store $store,?string $subject): DatabaseAdapter
@@ -79,7 +100,7 @@ final class Projects
 
     public function authorize(array $p, string $key, string $service, string $scope, array $app): string
     {
-        $extra=in_array($service,['events','notices','ai','mail','crash','push'],true);
+        $extra=in_array($service,['events','notices','ai','mail','crash','push','feedback','backup'],true);
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
@@ -197,6 +218,16 @@ final class Projects
             $disk=new DiskUsage($this->db,$this->root,$logs);
             return $action==='disk'?$disk->read($in):$disk->save($p['id'],$in);
         }
+        if (in_array($action,FeedbackAdmin::ACTIONS,true)) {
+            Fault::check($this->secret!=='','disabled',403);
+            $vault=new Connectors($this->db,$this->secret);
+            $mail=new TransactionalMail($this->db,$vault,$this->http ?? new ProviderHttp(),$this->secret);
+            return (new FeedbackAdmin($this->db,$this->find($project,$env),$this->platform(),$this->secret,fn(array $app)=>$this->storeFor($this->find($project,$env),$app,'data'),$mail))->handle($action,$in);
+        }
+        if (in_array($action,AppBackup::ACTIONS,true)) {
+            $p=$this->find($project,$env);
+            return (new AppBackup($this->db,$p,fn(array $app)=>$this->storeFor($p,$app,'data')))->admin($action,$in,$this->platform());
+        }
         if ($action==='view') return $this->view($this->find($project,$env),$in);
         if (in_array($action,PushAdmin::ACTIONS,true)) {
             // Sending is slow outbound I/O, so it never runs inside the console write lock; PushAdmin takes its own short transactions.
@@ -312,7 +343,7 @@ final class Projects
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
                     && !array_diff($scopes,$bound['scopes'])
-                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register'],$scopes)), 'invalid_scope');
+                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register','feedback.write','backup.use'],$scopes)), 'invalid_scope');
                 Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
                 $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
                 $kid=bin2hex(random_bytes(8));
@@ -394,6 +425,7 @@ final class Projects
                         Fault::check(rename($safe,$path.'.prerestore.backup'),'restore_failed',503);
                     }
                     Fault::check(rename($temp,$path.'.sqlite'),'restore_failed',503);
+                    $this->reconcile($p,$target,$path);
                 } finally {
                     if (is_file($temp)) unlink($temp);
                     if (isset($safe) && is_file($safe)) unlink($safe);

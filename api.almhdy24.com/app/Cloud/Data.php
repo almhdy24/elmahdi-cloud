@@ -56,4 +56,25 @@ final class Data
         } else throw new Fault('invalid_operation',400);
         return ['id'=>$id];
     }
+
+    /**
+     * Stores one private blob in the files table with the same quota rules as an upload (project quota, then the app's local pool).
+     * Used by Feedback attachments (subject `fb:<ticket>`) and App backups (subject `bk:<account>`); never public. Returns the id.
+     */
+    public static function put(Store $db,string $subject,string $name,string $folder,string $mime,string $body,int $quota,?array $app): string
+    {
+        $size=strlen($body);
+        $id=bin2hex(random_bytes(16));
+        return $db->atomic(function () use ($db,$quota,$id,$subject,$name,$folder,$size,$mime,$body,$app) {
+            $used=(int)$db->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
+            Fault::check($used+$size<=$quota*1048576,'quota',409);
+            if ($app) {
+                $charged=$app['share_data']?StoragePolicy::localUsage($db,$app)['bytes']:$used;
+                Fault::check($charged+$size<=$app['local_mb']*1048576,'quota',409);
+            }
+            $db->query('INSERT INTO files VALUES(?,?,?,?,?,?,0,CAST(? AS BLOB),?)',[$id,$subject,$name,$folder,$mime,$size,$body,time()]);
+            if ($app && $app['share_data']) StoragePolicy::attribute($db,$id,$app['slug']);
+            return $id;
+        });
+    }
 }
