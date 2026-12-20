@@ -250,7 +250,8 @@ final class Gateway extends BaseController
                 }
                 if ($part==='delete-account') {
                     return Identity::delete($db,$this->projects->storeFor($p,$app,'data'),$token,$in,
-                        fn($id)=>(new Objects($this->projects->db,$vault,$transport))->purgeSubject($app,$id));
+                        fn($id)=>$this->projects->purgeAccount($p,$app,$id,
+                            fn($each)=>(new Objects($this->projects->db,$vault,$transport))->purgeSubject($each,$id)));
                 }
                 return Identity::handle($db,$part,$in,$token,$mailer);
             }

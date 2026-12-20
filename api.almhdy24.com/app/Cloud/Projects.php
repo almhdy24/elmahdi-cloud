@@ -26,6 +26,30 @@ final class Projects
         return new Store($this->location($p,$app,$area).'.sqlite');
     }
 
+    /**
+     * Account deletion across apps. Apps with `share_auth` share one account store, so removing the account in one of them
+     * must also remove that person's documents and files held by the sibling apps (the calling app's own data is removed by
+     * Identity::delete). `$remote` is called once per affected app to purge its R2 objects.
+     */
+    public function purgeAccount(array $p,array $app,string $subject,callable $remote): void
+    {
+        $apps=$app['share_auth'] ? $this->db->rows('SELECT slug FROM apps WHERE pid=? AND share_auth=1 ORDER BY slug',[$p['id']]) : [['slug'=>$app['slug']]];
+        $done=[$this->location($p,$app,'data')=>true];
+        foreach ($apps as $row) {
+            $other=$this->platform()->app($p['id'],$row['slug'],false);
+            $path=$this->location($p,$other,'data');
+            if (!isset($done[$path]) && is_file($path.'.sqlite')) {
+                $done[$path]=true;
+                $store=new Store($path.'.sqlite');
+                $store->atomic(function () use ($store,$subject) {
+                    $store->query('DELETE FROM documents WHERE subject=?',[$subject]);
+                    $store->query('DELETE FROM files WHERE subject=?',[$subject]);
+                });
+            }
+            $remote($other);
+        }
+    }
+
     public function database(Store $store,?string $subject): DatabaseAdapter
     {
         return new SqliteDatabase($store,$subject);

@@ -56,4 +56,29 @@ $a4=$alice()->documents('notes',['op'=>'create','data'=>$note('four')])['id'];
 $after=$alice()->documents('notes',['op'=>'changes','after'=>$feed['cursor']]);
 verify(count($after['changes'])===1 && $after['changes'][0]['id']===$a4 && $after['changes'][0]['seq']>$feed['cursor'],'A3 new writes after the restore are visible');
 
+// A4. Deleting an account that several apps share (share_auth) also removes that person's data held by the sibling apps.
+$sa=$app('sib-a',['platform'=>'android','client'=>'app.sib.a','scopes'=>['documents.read','documents.write','auth.start'],'share_auth'=>true]);
+$sb=$app('sib-b',['platform'=>'android','client'=>'app.sib.b','scopes'=>['documents.read','documents.write','auth.start'],'share_auth'=>true]);
+$p=$projects->find('au','prod');
+$authStore=$projects->storeFor($p,$sa,'auth');
+$dataA=$projects->storeFor($p,$sa,'data');
+$dataB=$projects->storeFor($p,$sb,'data');
+verify($authStore->path===$projects->storeFor($p,$sb,'auth')->path && $dataA->path!==$dataB->path,'A4 setup');
+$me=Identity::handle($authStore,'register',['email'=>'gone@example.com','password'=>'a-long-enough-pass'],'');
+foreach ([$dataA,$dataB] as $d) {
+    $projects->database($d,null)->define(['name'=>'notes','schema'=>['title'=>'string']]);
+    $projects->database($d,$me['id'])->documents('notes',['op'=>'create','data'=>(object)['title'=>'mine']]);
+    $other=bin2hex(random_bytes(16));
+    $projects->database($d,$other)->documents('notes',['op'=>'create','data'=>(object)['title'=>'theirs']]);
+}
+$remote=[];
+Identity::delete($authStore,$dataA,$me['access'],['password'=>'a-long-enough-pass'],
+    function ($id) use ($projects,$p,$sa,&$remote) { $projects->purgeAccount($p,$sa,$id,function ($each) use (&$remote) { $remote[]=$each['slug']; }); });
+foreach ([$dataA,$dataB] as $d) {
+    verify($d->one("SELECT count(*) n FROM documents WHERE subject=?",[$me['id']])['n']===0,'A4 documents of the deleted person are gone');
+    verify($d->one('SELECT count(*) n FROM documents')['n']===1,'A4 other people keep their documents');
+}
+verify($remote===['sib-a','sib-b'],'A4 R2 purge runs for each sharing app '.json_encode($remote));
+verify($authStore->one('SELECT count(*) n FROM users WHERE id=?',[$me['id']])['n']===0,'A4 account removed');
+
 echo "PASS audit regressions\n";
