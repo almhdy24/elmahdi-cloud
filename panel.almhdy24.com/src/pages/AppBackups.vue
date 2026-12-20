@@ -27,7 +27,7 @@ const save=()=>change('backup-settings',{app:app.value,...bytes.value}).then(()=
 const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 </script>
 <template>
-<section v-if="!apps.length" class="ui-card" data-test="backups-noscope">
+<section v-if="!apps.length" data-test="backups-noscope">
  <EmptyState title="No app uses cloud backups yet" text="Turn on the backup.use scope for an app (it needs the Authentication service), then issue a new public key.">
   <RouterLink class="ui-btn ui-btn-primary" :to="link('apps')">Open Apps</RouterLink></EmptyState>
  <CodeSnippet :code="sample" lang="dart" label="Backup SDK example"/>

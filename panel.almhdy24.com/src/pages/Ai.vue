@@ -10,9 +10,9 @@ function edit(r?:View['routes'][number]){f.value=r?{...r,enabled:!!r.enabled}:fr
 </script>
 <template>
 <div class="tools"><RouterLink :to="link('providers')">Providers</RouterLink><button v-if="data.apps.length" class="primary" @click="edit()">Add route</button><RouterLink v-else :to="link('apps')">Register an app first</RouterLink></div>
-<Grid :rows="data.routes" :headers="['App','Route','Provider','Model','Max tokens','Status']" :cells="r=>[r.app,r.alias,r.provider,r.model,r.max_output,r.enabled?'Active':'Disabled']" inline v-slot="{row}"><button @click="edit(row)">Edit</button></Grid>
+<Grid empty="No routes yet. Add a route to let an app call an AI model." :rows="data.routes" :headers="['App','Route','Provider','Model','Max tokens','Status']" :cells="r=>[r.app,r.alias,r.provider,r.model,r.max_output,r.enabled?'Active':'Disabled']" inline v-slot="{row}"><button @click="edit(row)">Edit</button></Grid>
 <p class="hint">Turn on the <code>ai.use</code> scope and set limits in <RouterLink :to="link('apps')">Apps</RouterLink>. A public key needs a user session and a license with the <code>ai</code> feature.</p>
-<h2>Usage today (UTC)</h2><Grid :rows="data.usage.filter(r=>r.metric==='ai'||String(r.metric).startsWith('route.'))" :headers="['App','Route','Requests','Errors','Input / output','Cost (estimate)']" :cells="r=>[r.app,r.metric==='ai'?'All':r.metric.slice(6),r.count,r.failures,r.units_in+' / '+r.units_out,usd(r.cost)]"/>
+<h2>Usage today (UTC)</h2><Grid empty="No AI requests today." :rows="data.usage.filter(r=>r.metric==='ai'||String(r.metric).startsWith('route.'))" :headers="['App','Route','Requests','Errors','Input / output','Cost (estimate)']" :cells="r=>[r.app,r.metric==='ai'?'All':r.metric.slice(6),r.count,r.failures,r.units_in+' / '+r.units_out,usd(r.cost)]"/>
 <Dialog confirm="Save route" v-if="mode" title="AI Route" password :submit="password=>change('ai-route',{...f,password})" @close="mode=''">
 <div class="split"><label>App<select required v-model="f.app" :disabled="mode==='edit'"><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select><small v-if="mode==='edit'">A route cannot move to another app. Create a new route.</small></label>
 <label>Route<input dir="ltr" required :readonly="mode==='edit'" v-model.trim="f.alias"></label>

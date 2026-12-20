@@ -17,7 +17,7 @@ if(route.query.intent==='notify'&&data.value.apps.some(a=>a.scopes.includes('not
 <template v-else>
 <div class="tools"><p>In-app messages are read from <code>/notices</code>.</p>
 <button v-if="data.apps.some(a=>a.scopes.includes('notices.read'))" class="primary" @click="open=true">Publish message</button><RouterLink v-else :to="link('apps')">Turn on the <code>notices.read</code> scope</RouterLink></div>
-<Grid :rows="data.notices" :headers="['App','Title','Body','Expires','Status']" :cells="n=>[n.app,n.title,n.body,date(n.expires),!n.active?'Withdrawn':n.expires*1000>Date.now()?'Active':'Expired']" v-slot="{row}">
+<Grid :rows="data.notices" inline empty="No messages yet. Publish a message to show it inside your app." :headers="['App','Title','Body','Expires','Status']" :cells="n=>[n.app,n.title,n.body,date(n.expires),!n.active?'Withdrawn':n.expires*1000>Date.now()?'Active':'Expired']" v-slot="{row}">
 <button v-if="row.active&&row.expires*1000>Date.now()" @click="id=row.id">Withdraw</button></Grid>
 <Dialog confirm="Publish" v-if="open" title="Publish message" :submit="()=>change('notify',form)" @close="open=false">
 <label>App<select required v-model="form.app"><option value="" disabled>Choose an app</option><option v-for="a in data.apps.filter(a=>a.scopes.includes('notices.read'))" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>

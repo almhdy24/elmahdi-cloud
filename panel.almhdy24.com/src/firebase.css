@@ -241,7 +241,14 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 .ui-empty.compact .ui-illo{inline-size:64px;block-size:64px}
 .ui-empty.compact .illo-accent,.ui-empty.compact .illo-mark{display:none}
 .ui-empty.compact p{margin:0}
-.breakdown .database,.legend .database,.legend-rows .database{background:var(--accent-ink)}
+/* Disk categories: distinct colours from existing tokens, light and dark. */
+.breakdown .files,.legend .files,.legend-rows .files{background:var(--accent)}
+.breakdown .database,.legend .database,.legend-rows .database{background:var(--ok)}
+.breakdown .mail,.legend .mail,.legend-rows .mail{background:var(--amber)}
+.breakdown .analytics,.legend .analytics,.legend-rows .analytics{background:var(--accent-ink)}
+.breakdown .backups,.legend .backups,.legend-rows .backups{background:var(--warn)}
+.breakdown .logs,.legend .logs,.legend-rows .logs{background:var(--muted)}
+.breakdown .system,.legend .system,.legend-rows .system{background:var(--border)}
 @media(max-width:1023px){.searchbox{background:transparent}}
 @media(max-width:630px){.scroll td.row-actions{inline-size:auto;white-space:normal}.scroll td.row-actions button{margin-inline-start:auto}}
 nav.tabs a,nav.tabs a.router-link-active{background:transparent;border-radius:0}
