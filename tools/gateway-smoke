@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""End-to-end check of the app routes through Gateway.php on a throwaway copy of the API tree.
+
+Usage: tools/gateway-smoke sqlite
+       tools/gateway-smoke mysql <socket> <database> <user> <password>   (a TEMPORARY MariaDB/MySQL; tables are dropped and re-imported)
+
+It builds its own tree and random owner credentials under a temp directory (it never reads private/ or release/, and it does
+not run tools/make-plesk-release), starts `php -S` on a free local port, drives the owner and app routes with http.client and
+removes everything afterwards. Nothing is contacted outside 127.0.0.1.
+"""
+import hashlib, http.client, json, os, secrets, shutil, signal, socket, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / 'api.almhdy24.com'
+ORIGIN = 'https://panel.almhdy24.com'
+WEB = 'https://app.example.com'
+mode = sys.argv[1] if len(sys.argv) > 1 else 'sqlite'
+fails = []
+
+
+def check(c, m, extra=''):
+    print(('  ok   ' if c else '  FAIL ') + m + ('' if c or not extra else f'  [{extra}]'))
+    if not c:
+        fails.append(m)
+
+
+tmp = Path(tempfile.mkdtemp(prefix='ec-gw-'))
+proc = None
+try:
+    tree = tmp / 'api'
+    shutil.copytree(API, tree, ignore=shutil.ignore_patterns('vendor', 'writable', '.git'))
+    os.symlink(API / 'vendor', tree / 'vendor')
+    for d in ('cache', 'logs', 'session', 'uploads', 'cloud'):
+        (tree / 'writable' / d).mkdir(parents=True)
+    os.chmod(tree / 'writable' / 'cloud', 0o700)
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+    env_lines = ['CI_ENVIRONMENT = production', f"app.baseURL = 'http://127.0.0.1:{port}/'", 'app.forceGlobalSecureRequests = false',
+                 "app.appTimezone = 'UTC'", 'logger.threshold = 4']
+    password = secrets.token_hex(12)
+    helper = tmp / 'init.php'
+    helper.write_text(r"""<?php
+require $argv[1].'/vendor/autoload.php';
+use App\Cloud\{Passwords,Control,Store};
+$sign=bin2hex(random_bytes(32)); $totp=(new PragmaRX\Google2FA\Google2FA())->generateSecretKey();
+file_put_contents($argv[2].'/owner.php',"<?php\nreturn ".var_export(['hash'=>Passwords::hash($argv[3]),'secret'=>$totp,'sign'=>$sign],true).";\n");
+$db=Control::init($argv[2].'/control.sqlite');
+echo $totp;
+""")
+    dbenv = {}
+    if mode == 'mysql':
+        sock, name, user, pw = sys.argv[2:6]
+        env_lines += ['database.default.hostname = localhost', f'database.default.socket = {sock}', f'database.default.database = {name}',
+                      f'database.default.username = {user}', f'database.default.password = {pw}']
+        dbenv = {'EC_ALLOW_RESET': '1', 'database.default.hostname': 'localhost', 'database.default.socket': sock,
+                 'database.default.database': name, 'database.default.username': user, 'database.default.password': pw}
+    (tree / '.env').write_text('\n'.join(env_lines) + '\n')
+    r = subprocess.run(['php', str(helper), str(API), str(tree / 'writable' / 'cloud'), password], capture_output=True, text=True, env={**os.environ, **dbenv})
+    totp = r.stdout.strip()
+    if not totp:
+        print(r.stderr[:500]); sys.exit(2)
+    # The API under test is the tree copy, so the helper above must load the same classes: autoload comes from the repo vendor (same code).
+    proc = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', '-t', str(tree / 'public'), str(tree / 'public' / 'index.php')], cwd=tree,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'EC_ALLOW_RESET': ''})
+    for _ in range(40):
+        try:
+            socket.create_connection(('127.0.0.1', port), 0.2).close(); break
+        except OSError:
+            time.sleep(0.1)
+
+    def call(method, path, body=None, headers=None, raw=None):
+        h = {'Host': f'127.0.0.1:{port}', **(headers or {})}
+        data = raw
+        if body is not None:
+            data = json.dumps(body).encode(); h.setdefault('Content-Type', 'application/json')
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+        c.request(method, path, body=data, headers=h)
+        r = c.getresponse(); b = r.read()
+        hd = {k.lower(): v for k, v in r.getheaders()}
+        try:
+            j = json.loads(b) if b else {}
+        except Exception:
+            j = {'_raw': b[:200].decode('utf-8', 'replace')}
+        c.close()
+        return r.status, j, hd
+
+    otp = subprocess.run(['php', str(ROOT / 'tools/totp.php')], capture_output=True, text=True, env={**os.environ, 'TOTP_SECRET': totp}).stdout.strip()
+    OH = {'Origin': ORIGIN, 'X-Cloud-Console': '1'}
+    st, j, hd = call('POST', '/api/v1/owner/login', {'password': password, 'otp': otp}, OH)
+    check(st == 200 and j.get('ok'), 'owner login', str(j))
+    cookie = hd.get('set-cookie', '').split(';')[0]
+    check(cookie.startswith('__Host-ec='), 'session cookie is __Host-')
+    check('x-powered-by' not in hd and hd.get('x-content-type-options') == 'nosniff' and 'no-store' in hd.get('cache-control', ''), 'owner reply headers', str(hd))
+    st, j, _ = call('POST', '/api/v1/owner/sessions', {}, {**OH, 'Cookie': cookie})
+    check(st == 200 and j['sessions'], 'owner session list (CAST in the control query)', str(j)[:100])
+    P = {'project': 'smoke', 'env': 'prod'}
+
+    def owner(action, body=None, expect=200, section=None):
+        v = {}
+        if action != 'create':
+            v = {'version': call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']}
+        payload = {**P, **v, **(body or {})}
+        if action in ('issue', 'application', 'license', 'trial-settings', 'trial-reset', 'restore'):
+            payload.setdefault('password', password)
+        st, j, _ = call('POST', '/api/v1/owner/' + action, payload, {**OH, 'Cookie': cookie})
+        check(st == expect, f'owner {action} -> {st}', json.dumps(j)[:160])
+        return j
+
+    owner('create', {'name': 'Smoke', 'description': ''})
+    owner('settings', {'name': 'Smoke', 'description': '', 'enabled': True, 'services': ['config', 'auth', 'database', 'storage', 'licenses'], 'quota': 5, 'registration': True})
+    S = ['config.read', 'flags.read', 'notices.read', 'events.write', 'crash.write', 'auth.start', 'documents.read', 'documents.write', 'files.read', 'files.write',
+         'licenses.use', 'licenses.manage', 'mail.send', 'ai.use']
+    base = dict(edit=False, daily=100000, storage_mb=1, ai_daily=5, ai_budget=1000, mail_daily=5, share_auth=False, share_data=False, scopes=S, enabled=True)
+    app = owner('application', {**base, 'app': 'droid', 'name': 'Droid', 'platform': 'android', 'client': 'com.smoke.app', 'origin': '', 'local_mb': 5})
+    pub = app['secret']
+    web = owner('application', {**base, 'app': 'webapp', 'name': 'Web', 'platform': 'web', 'client': 'web', 'origin': WEB, 'scopes': ['config.read', 'auth.start', 'documents.read', 'documents.write']})['secret']
+    srv = owner('issue', {'app': 'droid', 'kind': 'server', 'scopes': ['documents.read', 'documents.write', 'licenses.manage', 'mail.send', 'config.read']})['secret']
+    owner('collection', {'name': 'notes', 'schema': {'title': 'string'}, 'target': 'droid'})
+    owner('draft', {'draft': [{'key': 'dark', 'type': 'boolean', 'default': False, 'rules': []},
+                              {'key': 'min_version', 'type': 'string', 'default': '2.0.0', 'rules': []}]})
+    owner('publish', {'reason': 'smoke'})
+    owner('trial-settings', {'app': 'droid', 'enabled': True, 'days': 3, 'features': ['pro']})
+    A = '/api/v1/projects/smoke/envs/prod/apps/droid/'
+    W = '/api/v1/projects/smoke/envs/prod/apps/webapp/'
+    K = lambda k, **x: {'X-Project-Key': k, **x}
+
+    print('config / ETag')
+    st, j, hd = call('GET', A + 'config?version=2.0', headers=K(pub))
+    check(st == 200 and j['ok'] and j['status']['update_required'] is False, 'config 200, "2.0" is not older than min 2.0.0', json.dumps(j)[:120])
+    etag = hd.get('etag', '')
+    check(etag.startswith('"') and 'private' in hd.get('cache-control', ''), 'ETag and private cache')
+    for label, inm in (('exact', etag), ('weak', 'W/' + etag), ('list', '"zzz", ' + etag)):
+        st, _, _ = call('GET', A + 'config?version=2.0', headers=K(pub, **{'If-None-Match': inm}))
+        check(st == 304, f'If-None-Match {label} -> 304', str(st))
+    st, j, _ = call('GET', A + 'config?version[]=1', headers=K(pub))
+    check(st in (400, 422) and j.get('ok') is False, 'array version is a validation error, not a 5xx', f'{st} {j}')
+    st, j, _ = call('GET', A + 'config?version=2.0.0.0.0', headers=K(pub))
+    check(st == 422 and j.get('code') == 'invalid_version', 'bad version string 422')
+
+    print('error envelope, headers, CORS')
+    st, j, hd = call('GET', '/api/v1/projects/nope/envs/prod/apps/droid/config', headers=K(pub))
+    check(st == 404 and j.get('code') == 'unknown_project' and j.get('message_key') == 'unknown_project', 'unknown project 404 envelope')
+    st, j, _ = call('GET', '/api/v1/projects/smoke/envs/prod/apps/droid/config', headers=K('ecp_wrong'))
+    check(st == 403 and j.get('code') == 'denied', 'wrong key 403')
+    st, j, _ = call('GET', '/api/v1/nothing/here')
+    check(st == 404 and j.get('code') == 'not_found', 'unknown route 404 envelope')
+    st, j, _ = call('POST', A + 'config', {})
+    check(st == 404 and j.get('ok') is False, 'POST on a GET-only route is a JSON 404', f'{st} {j}')
+    st, j, hd = call('GET', '/api/v1/projects/%ff/envs/prod/apps/droid/config', headers=K(pub))
+    check(st in (400, 404) and 'trace' not in json.dumps(j).lower() and '/data/' not in json.dumps(j), 'malformed URI leaks nothing', f'{st} {str(j)[:100]}')
+    st, j, hd = call('OPTIONS', W + 'database/notes', headers={'Origin': WEB, 'Access-Control-Request-Method': 'POST'})
+    check(st == 204 and hd.get('access-control-allow-origin') == WEB and hd.get('access-control-allow-credentials') is None and 'x-project-key' in hd.get('access-control-allow-headers', '').lower(), 'web app preflight 204 for its origin only', f'{st} {j} {hd}')
+    st, j, _ = call('OPTIONS', W + 'database/notes', headers={'Origin': 'https://evil.example'})
+    check(st == 403, 'preflight from another origin 403', f'{st} {j}')
+    st, j, _ = call('GET', W + 'config', headers=K(web, Origin=WEB))
+    check(st == 200 and j['ok'], 'web key from its origin works')
+    st, j, hd = call('GET', W + 'config', headers=K(web, Origin=WEB))
+    check(hd.get('access-control-allow-origin') == WEB and 'etag' in hd.get('access-control-expose-headers', '').lower(), 'ACAO echo and exposed headers')
+    st, j, _ = call('GET', W + 'config', headers=K(web))
+    check(st == 403 and j.get('code') == 'origin', 'web public key without Origin 403')
+    st, j, _ = call('GET', A + 'config', headers=K(pub, Origin=WEB))
+    check(st == 403, 'native app refuses a browser Origin')
+    st, j, _ = call('GET', A + 'config', headers=K(srv, Origin=WEB))
+    check(st == 403, 'server key with Origin refused')
+
+    print('request shape')
+    user = {'email': 'smoke@example.com', 'password': 'a-long-enough-pass', 'device': 'phone'}
+    st, j, _ = call('POST', A + 'auth/register', raw=b'{"email":"a@b.co"}', headers=K(pub))
+    check(st == 415 and j.get('code') == 'json_required', 'no content type 415')
+    st, j, _ = call('POST', A + 'auth/register', raw=b'not json', headers=K(pub, **{'Content-Type': 'application/json'}))
+    check(st == 400 and j.get('code') == 'invalid_json', 'bad JSON 400')
+    st, j, _ = call('POST', A + 'auth/register', raw=b'[]', headers=K(pub, **{'Content-Type': 'application/json'}))
+    check(st == 400, 'JSON list body 400')
+    st, j, _ = call('POST', A + 'auth/register', {**user, 'pad': 'x' * 9000}, K(pub))
+    check(st == 413 and j.get('code') == 'too_large', 'auth body over 8 KiB 413')
+    st, j, _ = call('POST', A + 'auth/register', raw=b'{"a":' * 40 + b'1' + b'}' * 40, headers=K(pub, **{'Content-Type': 'application/json'}))
+    check(st == 400, 'nesting deeper than 32 is 400')
+
+    print('accounts')
+    st, j, hd = call('POST', A + 'auth/register', user, K(pub))
+    check(st == 200 and j.get('access') and j.get('refresh'), 'register', str(j)[:120])
+    tok = j
+    st, j, _ = call('POST', A + 'auth/register', {**user, 'email': 'SMOKE@Example.COM'}, K(pub))
+    check(st == 409 and j.get('code') == 'duplicate', 'email is case-folded: duplicate 409')
+    first = tok['refresh']
+    st, a, _ = call('POST', A + 'auth/refresh', {'refresh': first}, K(pub))
+    st2, b, _ = call('POST', A + 'auth/refresh', {'refresh': first}, K(pub))
+    check(st == 200 and st2 == 200 and a['refresh'] != b['refresh'], 'parallel refresh: both calls get a pair', f'{st} {st2}')
+    bearer = {'Authorization': 'Bearer ' + b['access']}
+    st, j, _ = call('POST', A + 'auth/me', {}, K(pub, **bearer))
+    check(st == 200 and j['user']['email'] == 'smoke@example.com', 'me')
+    for i in range(12):
+        st, j, hd = call('POST', A + 'auth/login', {**user, 'password': 'wrong-password-1'}, K(pub))
+        if st == 429: break
+    check(st == 429 and j.get('code') == 'too_many' and int(hd.get('retry-after', 0)) > 0 and i <= 10, f'wrong logins are throttled per account (stopped at {i + 1})', f'{st} {hd.get("retry-after")}')
+
+    print('documents and idempotency')
+    D = A + 'database/notes'
+    H = K(pub, **bearer)
+    idk = 'smoke-' + secrets.token_hex(6)
+    body = {'op': 'create', 'data': {'title': 'نص'}}
+    st, j1, h1 = call('POST', D, body, {**H, 'Idempotency-Key': idk})
+    st2, j2, h2 = call('POST', D, body, {**H, 'Idempotency-Key': idk})
+    check(st == 200 and st2 == 200 and j1['id'] == j2['id'] and h2.get('idempotent-replay') == 'true' and 'idempotent-replay' not in h1, 'document create replay')
+    st, j, _ = call('POST', D, {'op': 'create', 'data': {'title': 'other'}}, {**H, 'Idempotency-Key': idk})
+    check(st == 409 and j.get('code') == 'idempotency_mismatch', 'same key, other payload 409')
+    st, j, _ = call('POST', D, body, {**H, 'Idempotency-Key': 'short'})
+    check(st == 422 and j.get('code') == 'invalid_idempotency_key', 'bad key 422')
+    st, j, _ = call('POST', D, {'op': 'create', 'data': {'title': 'x' * 13000}}, H)
+    check(st == 413 and j.get('code') == 'too_large', 'document over 12288 bytes 413')
+    st, j, _ = call('POST', D, {'op': 'create', 'data': {'title': 'ok'}}, K(pub))
+    check(st == 401, 'no token 401', f'{st} {j.get("code")}')
+    call('POST', D, {'op': 'create', 'data': {'title': 'second'}}, H)
+    st, j, _ = call('GET', D + '?limit=1', headers=H)
+    check(st == 200 and len(j['documents']) == 1 and j['next'], 'GET list with a next cursor', str(j)[:100])
+    st, j, _ = call('POST', D, {'op': 'list', 'limit': 99}, H)
+    check(st == 422 and j.get('code') == 'invalid_limit', 'limit 99 refused')
+    st, j, _ = call('POST', D, raw=b'{"op":"create","data":{"title":"a"},"revision":1e999}', headers={**H, 'Content-Type': 'application/json'})
+    check(st in (200, 422), 'float overflow does not crash', f'{st} {j}')
+
+    print('files (multipart) and idempotency')
+    png = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082')
+    def upload(name, data, key=None, ctype='image/png'):
+        bd = '----b' + secrets.token_hex(6)
+        raw = (f'--{bd}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {ctype}\r\n\r\n').encode() + data + f'\r\n--{bd}--\r\n'.encode()
+        h = {**H, 'Content-Type': 'multipart/form-data; boundary=' + bd, **({'Idempotency-Key': key} if key else {})}
+        return call('POST', A + 'storage', raw=raw, headers=h)
+    k = 'up-' + secrets.token_hex(6)
+    st, a, _ = upload('صورة.png', png, k)
+    st2, b, hb = upload('صورة.png', png, k)
+    check(st == 200 and st2 == 200 and a['id'] == b['id'] and hb.get('idempotent-replay') == 'true', 'upload replay returns the same file', f'{st} {a} {st2} {b}')
+    st, j, _ = upload('x.html', b'<html><script>1</script>', None, 'text/html')
+    check(st == 415, 'html upload refused by content sniffing', str(st))
+    st, j, _ = upload('big.png', png + b'0' * 1048576)
+    check(st == 413, 'upload over 1 MiB refused', str(st))
+    st, j, hd = call('POST', A + 'storage', {'op': 'list'}, H)
+    check(st == 200 and any(f['name'] == 'صورة.png' for f in j['files']), 'list shows the unicode name', str(j)[:200])
+    st, j, _ = call('POST', A + 'storage', {'op': 'link', 'id': a['id']}, H)
+    q = j.get('query', '')
+    st, _, hd = call('GET', f'/api/v1/projects/smoke/envs/prod/apps/droid/files/{a["id"]}{q}')
+    check(st == 200 and 'attachment' in hd.get('content-disposition', '') and "sandbox" in hd.get('content-security-policy', ''), 'signed link downloads as attachment')
+    st, _, _ = call('GET', f'/api/v1/projects/smoke/envs/prod/apps/droid/files/{a["id"]}?expires=1&sig=bad')
+    check(st in (403, 404), 'bad signature refused', str(st))
+
+    print('events, crash, notices')
+    st, j, _ = call('POST', A + 'events', {'events': ['opened'] * 3}, K(pub))
+    check(st == 200 and j['accepted'] == 3, 'events')
+    st, j, _ = call('POST', A + 'crash', {'message': 'boom', 'version': '1.0.0'}, K(pub))
+    check(st == 200 and j['new'] is True, 'crash new')
+    st, j, _ = call('POST', A + 'crash', {'message': 'boom', 'version': '1.0.0'}, K(pub))
+    check(st == 200 and j['new'] is False, 'crash folded')
+    st, j, _ = call('GET', A + 'notices', headers=K(pub))
+    check(st == 200 and j['notifications'] == [], 'notices empty list')
+
+    print('mail and AI gateway rules')
+    st, j, _ = call('POST', A + 'mail', {'to': 'a@b.co', 'request_id': 'r' * 16, 'subject': 's', 'text': 't'}, K(pub))
+    check(st == 403, 'mail refuses a public key', str(st))
+    st, j, _ = call('POST', A + 'ai', {'route': 'main', 'prompt': 'hi'}, {**H, 'Idempotency-Key': 'ai-' + secrets.token_hex(6)})
+    check(st in (403, 404, 503) and j.get('ok') is False and 'code' in j, 'ai without license/route fails with an envelope', f'{st} {j}')
+
+    print('trials and license admin')
+    inst = secrets.token_hex(32)
+    LH = K(pub, **{'X-Installation-Key': inst})
+    st, j, _ = call('POST', A + 'licenses/trial/status', {}, LH)
+    check(st == 200 and j['state'] == 'eligible', 'trial status eligible', str(j)[:100])
+    st, j, _ = call('POST', A + 'licenses/trial/start', {}, LH)
+    check(st == 200 and j['state'] == 'active' and j['remaining_seconds'] > 0, 'trial start', str(j)[:100])
+    st, j, _ = call('POST', A + 'licenses/check', {}, LH)
+    check(st == 200 and j['active'] and 'pro' in j['features'], 'check counts the trial', str(j)[:100])
+    ak = 'adm-' + secrets.token_hex(6)
+    SH = K(srv)
+    issue = {'label': 'Lifetime', 'mode': 'device', 'features': ['pro'], 'seats': 1, 'days': 30}
+    st, j, h1 = call('POST', A + 'licenses/admin/issue', issue, {**SH, 'Idempotency-Key': ak})
+    check(st == 201 and j['code'].startswith('lic_'), 'admin issue 201 with a code', f'{st} {str(j)[:100]}')
+    st2, j2, h2 = call('POST', A + 'licenses/admin/issue', issue, {**SH, 'Idempotency-Key': ak})
+    check(st2 == 200 and h2.get('idempotent-replay') == 'true' and j2['code'] == j['code'], 'admin issue replay is 200 with the same code')
+    st, j, _ = call('POST', A + 'licenses/admin/issue', issue, SH)
+    check(st == 400 and j.get('code') == 'idempotency_required', 'admin mutation needs a key')
+    st, j, _ = call('POST', A + 'licenses/admin/list', {}, K(pub))
+    check(st == 403, 'public key cannot use admin routes')
+    st, j, _ = call('POST', A + 'licenses/admin/list', {'limit': 0}, SH)
+    check(st == 422 and j.get('code') == 'invalid_limit', 'admin list limit 0')
+
+    print('rate limits')
+    n429 = 0
+    for i in range(14):
+        st, j, hd = call('POST', A + 'licenses/trial/status', {}, LH) if False else call('POST', A + 'auth/login', {**user, 'email': f'n{i}@example.com'}, K(pub))
+        if st == 429:
+            n429 += 1; ra = hd.get('retry-after')
+    check(n429 >= 1 and ra and int(ra) <= 60, 'per-IP identity limit answers 429 with Retry-After', f'{n429} {ra}')
+    st, j, hd = call('GET', A + 'config', headers=K(pub))
+    check(st in (200, 429), 'other groups keep working')
+finally:
+    if proc:
+        proc.terminate()
+        try: proc.wait(5)
+        except Exception: proc.kill()
+    shutil.rmtree(tmp, ignore_errors=True)
+print('\nFAILED: ' + str(len(fails)) + ' ' + '; '.join(fails) if fails else '\nALL OK')
+sys.exit(1 if fails else 0)

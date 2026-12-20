@@ -12,9 +12,9 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 
 | Route | Methods | Scope | Notes |
 |---|---|---|---|
-| `config`, `flags`, `notices` | GET | `config.read`, `flags.read`, `notices.read` | ETag and `If-None-Match` for config and flags |
+| `config`, `flags`, `notices` | GET | `config.read`, `flags.read`, `notices.read` | ETag and `If-None-Match` (exact, weak `W/` or a list) for config and flags |
 | `database/{collection}` | GET, POST | `documents.read` / `documents.write` | ops `create edit delete list get changes`; `changes` (scope `documents.read`) takes `after` (sequence, 0 first) and `limit` (1 to 100) and returns `changes` (latest state per document: `{seq,id,deleted,revision,data}` or a tombstone `{seq,id,deleted:true}`), `cursor`, `more` and `reset` (cursor older than the 30 days tombstones are kept: start again from 0); a person only sees their own documents; page size 1 to 20; document at most 12288 bytes; edit and delete need `revision`; `stale` 409 returns `details.revision` and `details.current` |
-| `auth/{op}` | POST | `auth.start` | ops: `register login refresh logout logout-all me profile sessions revoke request-verification verify request-reset reset delete-account`; 12 requests per minute per IP |
+| `auth/{op}` | POST | `auth.start` | ops: `register login refresh logout logout-all me profile sessions revoke request-verification verify request-reset reset delete-account`; 12 requests per minute per IP, and `login` also 10 per minute per account (`too_many` 429) |
 | `licenses/redeem`, `licenses/check` | POST | `licenses.use` | public key only. `check` also counts an active free trial (grant `mode: "trial"`) |
 | `licenses/trial/start`, `licenses/trial/status` | POST | `licenses.use` | public key only; free trial, see below |
 | `licenses/admin/{action}` | POST | `licenses.manage` | **server key only**; license administration, see below |
@@ -36,11 +36,11 @@ JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gate
 | `database/*`, `storage`, `objects`, `app-storage`, `mail` | 96 KiB (a document is further limited to 12288 bytes) |
 | `owner/*` | 96 KiB |
 
-Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at most 1 MiB. Resend webhook: 64 KiB. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` comes from the limits stored on disk (`rate-XX` files in the data folder, so they survive restarts and are shared by all PHP workers): per IP per route group, plus 240 requests per minute per signed-in person per app, 1200 per minute per server key or app. `Retry-After` is the seconds left in the window (also `details.retry_after`).
+Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at most 1 MiB. Resend webhook: 64 KiB. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` comes from the limits stored on disk (`rate-XX` files in the data folder, so they survive restarts and are shared by all PHP workers): per IP per route group, plus 240 requests per minute per signed-in person per app, 1200 per minute per server key or app. `Retry-After` is the seconds left in the window (also `details.retry_after`). `daily_limit` and `ai_budget` carry the seconds until 00:00 UTC.
 
 ### Idempotency
 
-Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `storage` upload, update and delete, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and all owner actions (each carries the project `version`, so a duplicate is `409 stale`).
+Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `storage` and `objects` upload, update and delete, on `ai`, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and all owner actions (each carries the project `version`, so a duplicate is `409 stale`).
 
 ### Accounts
 

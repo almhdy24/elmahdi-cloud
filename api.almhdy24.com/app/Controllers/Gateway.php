@@ -194,7 +194,9 @@ final class Gateway extends BaseController
                 if ($service==='flags') $data['values']=(object)array_filter((array)$data['values'],'is_bool');
                 $etag = '"'.hash('sha256',json_encode($data)).'"';
                 $this->response->setHeader('ETag',$etag)->setHeader('Cache-Control','private, max-age=60')->setHeader('Vary','Origin, X-Project-Key');
-                return $this->request->getHeaderLine('If-None-Match')===$etag ? $this->response->setStatusCode(304) : $data;
+                // Proxies may weaken the validator (W/"...") or send a list; any entry that matches is a hit.
+                $seen=array_map(static fn($t)=>preg_replace('/^W\//','',trim($t)),explode(',',$this->request->getHeaderLine('If-None-Match')));
+                return in_array($etag,$seen,true) ? $this->response->setStatusCode(304) : $data;
             }
             $vault=new Connectors($this->projects->db,$this->auth['sign']);
             $transport=new ProviderHttp();
@@ -248,6 +250,10 @@ final class Gateway extends BaseController
                     $mailer=static fn($email,$purpose,$code)=>$mail->send($app,[
                         'request_id'=>bin2hex(random_bytes(16)),'to'=>$email,'code'=>$code],$purpose);
                 }
+                if ($part==='login' && is_string($in['email'] ?? null)) {
+                    // Per account, on top of the per-IP limit: guessing one password from many addresses is slowed down too.
+                    Budget::check($this->projects->root,'login-email',$p['id'].'/'.strtolower(mb_substr(trim($in['email']),0,254)),10);
+                }
                 if ($part==='delete-account') {
                     return Identity::delete($db,$this->projects->storeFor($p,$app,'data'),$token,$in,
                         fn($id)=>$this->projects->purgeAccount($p,$app,$id,
@@ -266,7 +272,8 @@ final class Gateway extends BaseController
                     Fault::check(in_array('ai',$access['features'],true),'license_required',403);
                 }
                 $this->limit('ai',10);
-                return (new Ai($this->projects->db,$vault,$transport))->generate($app,$in);
+                // A retry with the same Idempotency-Key returns the stored answer instead of buying a second completion.
+                return $this->once($p['id'].'/'.$slug.'/'.$subject,'ai',$in,fn()=>(new Ai($this->projects->db,$vault,$transport))->generate($app,$in));
             }
             $objects=$service==='objects';
             if ($objects) $service='storage';
@@ -276,7 +283,10 @@ final class Gateway extends BaseController
                 Fault::check(in_array($service,$access['features'],true),'license_required',403);
             }
             if ($objects) {
-                $result=(new Objects($this->projects->db,$vault,$transport))->handle($app,$subject,$in);
+                $objectWork=fn()=>(new Objects($this->projects->db,$vault,$transport))->handle($app,$subject,$in);
+                $result=in_array($in['op'] ?? '',['upload','delete'],true)
+                    ? $this->once($p['id'].'/'.$slug.'/'.$subject,'objects',$in+['file_sha256'=>isset($_FILES['file']['tmp_name']) && is_file($_FILES['file']['tmp_name']) ? hash_file('sha256',$_FILES['file']['tmp_name']) : ''],$objectWork)
+                    : $objectWork();
                 return isset($result['body'])?$this->fileResponse($result):($unified?['backend'=>$backend]+$result:$result);
             }
             if ($app['share_auth']!==$app['share_data']) $db=$this->projects->storeFor($p,$app,'data');
