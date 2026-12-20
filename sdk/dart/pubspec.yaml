@@ -1,6 +1,6 @@
 name: elmahdi_cloud
 description: Elmahdi Cloud licensing and storage client for Flutter and Dart apps.
-version: 2.2.0
+version: 2.3.0
 publish_to: none
 environment:
   sdk: '>=3.4.0 <4.0.0'

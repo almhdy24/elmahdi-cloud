@@ -48,9 +48,22 @@ final class CloudApp {
       required this.version,
       this.environment = 'prod',
       bool localTest = false,
+      Uri? origin,
       http.Client? client})
       : _client = client ?? http.Client(),
-        _origin = Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com');
+        _origin = origin ?? Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com');
+
+  /// Same client, taking project, environment, app, public key, platform and API address from the app's config file.
+  CloudApp.fromConfig(CloudConfig config, {required String version, http.Client? client})
+      : this(
+            project: config.project,
+            app: config.app,
+            publicKey: config.publicKey,
+            platform: config.platform,
+            version: version,
+            environment: config.environment,
+            origin: config.origin,
+            client: client);
 
   Uri _uri(String part, [Map<String, String>? query]) => _origin
       .resolve('/api/v1/projects/$project/envs/$environment/apps/$app/$part')

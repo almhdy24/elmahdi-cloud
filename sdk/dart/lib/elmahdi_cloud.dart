@@ -19,6 +19,112 @@ final class CloudError implements Exception {
   String toString() => 'CloudError($status, $code)';
 }
 
+/// Why a config file was refused. [reason] is one of `invalid_json`, `unsupported_version`, `missing_field`, `invalid_field`,
+/// `server_key`, `invalid_key`, `server_scope`.
+final class CloudConfigError extends ArgumentError {
+  final String reason;
+  CloudConfigError(this.reason, String message) : super(message);
+  @override
+  String toString() => 'CloudConfigError($reason): $message';
+}
+
+/// The config file the console builds when an app is registered or a key is issued (`elmahdi-services.json`,
+/// `ElmahdiCloud-Info.json`, `elmahdi-config.json`; format in docs/CLOUD-CONFIG.md). It carries the identity of one app and its
+/// **public** key. Reading is strict: an unknown version, a missing field, a server key or a wrong key shape is refused.
+///
+/// ```dart
+/// final config = CloudConfig.fromJson(await rootBundle.loadString('assets/elmahdi-services.json'));
+/// final cloud = CloudApp.fromConfig(config, version: '1.0.0');
+/// ```
+final class CloudConfig {
+  static const int supportedVersion = 1;
+  static const String kind = 'elmahdi-cloud-app-config';
+  static const platforms = {'android', 'ios', 'macos', 'web', 'windows', 'linux', 'other'};
+  static const _serverOnly = {'mail.send', 'licenses.manage'};
+  static final _slug = RegExp(r'^[a-z][a-z0-9-]{1,39}$');
+  static final _publicKey = RegExp(r'^ecp_[a-f0-9]{64}$');
+  static final _scope = RegExp(r'^[a-z]+(\.[a-z]+)+$');
+
+  final int version;
+  final String project, environment, app, platform, clientId, publicKey;
+  /// The API root, for example `https://api.almhdy24.com/api/v1/`.
+  final Uri apiBase;
+  final Set<String> services, scopes;
+  final DateTime generatedAt;
+
+  CloudConfig._(this.version, this.project, this.environment, this.app, this.platform, this.clientId, this.apiBase,
+      this.publicKey, this.services, this.scopes, this.generatedAt);
+
+  factory CloudConfig.fromJson(String source) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException {
+      throw CloudConfigError('invalid_json', 'The config file is not valid JSON');
+    }
+    if (decoded is! Map) throw CloudConfigError('invalid_json', 'The config file must hold one JSON object');
+    return CloudConfig.fromMap(decoded.cast<String, dynamic>());
+  }
+
+  factory CloudConfig.fromMap(Map<String, dynamic> map) {
+    final version = map['version'];
+    if (version is! int || version != supportedVersion) {
+      throw CloudConfigError('unsupported_version', 'Unsupported config version: $version (this SDK reads $supportedVersion)');
+    }
+    String text(String key) {
+      final v = map[key];
+      if (v is! String || v.isEmpty) throw CloudConfigError('missing_field', 'Missing or empty field: $key');
+      return v;
+    }
+
+    List<String> list(String key) {
+      final v = map[key];
+      if (v is! List || v.any((e) => e is! String)) throw CloudConfigError('missing_field', 'Missing or invalid field: $key');
+      return v.cast<String>();
+    }
+
+    final fileKind = text('kind');
+    final project = text('project'), environment = text('environment'), app = text('app');
+    final platform = text('platform'), client = text('client_id'), base = text('api_base'), key = text('public_key');
+    final generated = text('generated_at');
+    final services = list('services'), scopes = list('scopes');
+    if (fileKind != kind) throw CloudConfigError('invalid_field', 'This is not an Elmahdi Cloud app config');
+    if (key.startsWith('ecs_')) {
+      throw CloudConfigError('server_key', 'A server key must never be shipped in a config file');
+    }
+    if (!_publicKey.hasMatch(key)) throw CloudConfigError('invalid_key', 'public_key must be ecp_ followed by 64 hex characters');
+    for (final id in [project, environment, app]) {
+      if (!_slug.hasMatch(id)) throw CloudConfigError('invalid_field', 'Not a valid project, environment or app ID: $id');
+    }
+    if (!platforms.contains(platform)) throw CloudConfigError('invalid_field', 'Unknown platform: $platform');
+    if (client.length > 180) throw CloudConfigError('invalid_field', 'client_id is too long');
+    final uri = Uri.tryParse(base);
+    final loopback = uri != null && uri.scheme == 'http' && (uri.host == '127.0.0.1' || uri.host == 'localhost');
+    if (uri == null || !(uri.scheme == 'https' || loopback) || uri.host.isEmpty || uri.path != '/api/v1/' ||
+        uri.hasQuery || uri.hasFragment || uri.userInfo.isNotEmpty) {
+      throw CloudConfigError('invalid_field', 'api_base must be an https URL ending in /api/v1/');
+    }
+    for (final s in scopes) {
+      if (!_scope.hasMatch(s)) throw CloudConfigError('invalid_field', 'Not a valid scope: $s');
+      if (_serverOnly.contains(s)) throw CloudConfigError('server_scope', 'A public config file cannot carry the server-only scope $s');
+    }
+    final when = DateTime.tryParse(generated);
+    if (when == null) throw CloudConfigError('invalid_field', 'generated_at is not a date');
+    return CloudConfig._(version, project, environment, app, platform, client, uri, key, Set.unmodifiable(services),
+        Set.unmodifiable(scopes), when.toUtc());
+  }
+
+  /// Scheme, host and port of [apiBase]: what the clients resolve their `/api/v1/...` paths against.
+  Uri get origin => Uri(scheme: apiBase.scheme, host: apiBase.host, port: apiBase.hasPort ? apiBase.port : null);
+
+  bool hasService(String name) => services.contains(name);
+  bool hasScope(String name) => scopes.contains(name);
+
+  /// Never prints the key.
+  @override
+  String toString() => 'CloudConfig($project/$environment/$app, $platform)';
+}
+
 final class LicenseAccess {
   final Set<String> features;
   final DateTime checkedAt;
@@ -87,8 +193,9 @@ final class CloudLicenses {
     this.hardwareFingerprint,
     http.Client? client,
     bool localTest = false,
+    Uri? origin,
   })  : _client = client ?? http.Client(),
-        _origin = Uri.parse(
+        _origin = origin ?? Uri.parse(
             localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com') {
     final slug = RegExp(r'^[a-z][a-z0-9-]{1,39}$');
     if (!slug.hasMatch(project) ||
@@ -103,6 +210,19 @@ final class CloudLicenses {
           'Invalid project, public key or installation credentials');
     }
   }
+
+  /// Same client, taking project, environment, app, public key and API address from the app's config file.
+  CloudLicenses.fromConfig(CloudConfig config,
+      {String? installationKey, String? hardwareFingerprint, http.Client? client})
+      : this(
+            project: config.project,
+            environment: config.environment,
+            app: config.app,
+            publicKey: config.publicKey,
+            installationKey: installationKey,
+            hardwareFingerprint: hardwareFingerprint,
+            client: client,
+            origin: config.origin);
 
   /// The source of [identifier] depends on the target platform and permissions.
   /// Do not call for installation-only licensing.

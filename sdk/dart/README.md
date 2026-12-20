@@ -134,6 +134,20 @@ await auth.deleteAccount(password);              // removes the account, its doc
 
 `CloudApp` (`elmahdi_cloud_app.dart`) reads config with an ETag cache and the `status` of forced update and maintenance, notices, events, and `reportCrash`. `CloudAuth` retries outages and limits with backoff and jitter (`maxAttempts`, `retryBase`); every document create, edit and delete carries one `Idempotency-Key` for all of its retries. `CloudDocuments.changes(cursor:)` returns the offline sync feed; when `reset` is true, clear the local copy and start from 0.
 
+## Config file (`CloudConfig`, 2.3.0)
+
+The console builds a config file for each app (`elmahdi-services.json` for Android, `ElmahdiCloud-Info.json` for iOS and macOS, `elmahdi-config.json` otherwise) while the public key is on screen. Bundle it as an asset and build the clients from it; format in `docs/CLOUD-CONFIG.md`.
+
+```dart
+final config = CloudConfig.fromJson(await rootBundle.loadString('assets/elmahdi-services.json'));
+final cloud = CloudApp.fromConfig(config, version: '1.0.0');
+final auth = CloudAuth.fromConfig(config, device: 'phone');
+final push = CloudPush.fromConfig(config, installationKey: installation);
+final licenses = CloudLicenses.fromConfig(config, installationKey: installation);
+```
+
+Reading is strict: `CloudConfigError` (an `ArgumentError`, with `reason`) for broken JSON, an unknown `version`, a missing or empty field, a server key (`ecs_`), a key that is not `ecp_` plus 64 hex characters, a server-only scope, a wrong platform or an `api_base` that is not https (loopback http is allowed). Unknown extra fields are ignored. `toString()` never prints the key. Test: `dart run test/config.dart`.
+
 ## Push notifications (Firebase Cloud Messaging)
 
 `CloudPush` (in `package:elmahdi_cloud/elmahdi_cloud_push.dart`) tells the platform which FCM token belongs to this installation, which topics it follows and whether the user wants push at all. **The SDK has no Firebase dependency**: your app adds `firebase_messaging`, gets the token and passes it in. The owner sends from the console (Notifications, Push); setup of the Firebase service account is in `docs/PUSH.md`.

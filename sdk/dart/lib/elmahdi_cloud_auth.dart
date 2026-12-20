@@ -41,11 +41,28 @@ final class CloudAuth {
       this.retryBase = const Duration(milliseconds: 500),
       Random? random,
       bool localTest = false,
+      Uri? origin,
       http.Client? client})
       : _client = client ?? http.Client(),
         _random = random ?? Random.secure(),
-        _origin = Uri.parse(
+        _origin = origin ?? Uri.parse(
             localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com');
+
+  /// Same client, taking project, environment, app, public key and API address from the app's config file.
+  CloudAuth.fromConfig(CloudConfig config,
+      {String device = '', CloudSession? session, int maxAttempts = 4, Duration retryBase = const Duration(milliseconds: 500), Random? random, http.Client? client})
+      : this(
+            project: config.project,
+            environment: config.environment,
+            app: config.app,
+            publicKey: config.publicKey,
+            device: device,
+            session: session,
+            maxAttempts: maxAttempts,
+            retryBase: retryBase,
+            random: random,
+            origin: config.origin,
+            client: client);
 
   Uri _uri(String part) => _origin.resolve(
       '/api/v1/projects/$project/envs/$environment/apps/$app/$part');

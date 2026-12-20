@@ -64,14 +64,26 @@ final class CloudPush {
     this.environment = 'prod',
     http.Client? client,
     bool localTest = false,
+    Uri? origin,
   })  : _client = client ?? http.Client(),
-        _origin = Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com') {
+        _origin = origin ?? Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com') {
     final slug = RegExp(r'^[a-z][a-z0-9-]{1,39}$');
     if (!slug.hasMatch(project) || !slug.hasMatch(environment) || !slug.hasMatch(app) ||
         !RegExp(r'^ecp_[a-f0-9]{64}$').hasMatch(publicKey) || !_hex.hasMatch(installationKey)) {
       throw ArgumentError('Invalid project, public key or installation key');
     }
   }
+
+  /// Same client, taking project, environment, app, public key and API address from the app's config file.
+  CloudPush.fromConfig(CloudConfig config, {required String installationKey, http.Client? client})
+      : this(
+            project: config.project,
+            environment: config.environment,
+            app: config.app,
+            publicKey: config.publicKey,
+            installationKey: installationKey,
+            origin: config.origin,
+            client: client);
 
   /// Registers or refreshes this installation's FCM [token]. Safe to call on every start and on every token refresh.
   /// A token that moves to another installation (reinstall) is moved server side. [topics] subscribes in the same call.
