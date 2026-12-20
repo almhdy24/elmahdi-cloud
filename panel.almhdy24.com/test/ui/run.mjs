@@ -69,6 +69,8 @@ const full=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
 const now=1766102400
 const rich={...structuredClone(full),
  licenses:[{id:'l1',label:'ترخيص',subject:null,features:['pro'],mode:'device',status:'active',seats:3,expires:null,revoked:null,devices:[{id:'d1',name:'هاتف',created:now}],code_until:null,hardware:'',created:now}],
+ trial_settings:[{app:full.apps?.[0]?.slug||'a',enabled:true,days:14,features:['pro','export']}],
+ trials:[{id:'t1',app:full.apps?.[0]?.slug||'a',device:'ab12cd34',hardware:true,subject:null,features:['pro'],started:now,expires:now+86400,status:'active'},{id:'t2',app:'a',device:'ef56ab78',hardware:false,subject:'u1',features:['pro'],started:now,expires:now,status:'expired'}],
  documents:[{data:{title:'عنوان',n:1},subject:'u1',id:'doc1',revision:1}],
  email_settings:[{app:full.apps?.[0]?.slug||'a',provider:'resend',sender:'a@b.co',per_minute:10,retries:2,templates:{reset:{subject:'s',text:'t'},verify:{subject:'s',text:'t'},message:{subject:'s',text:'t'}}}],
  mail_usage:[{app:'a',status:'delivered',total:3}],
@@ -234,6 +236,7 @@ async function failure(fetcher,{signedIn=false}={}){
 // Licenses guide: SDK names come from sdk/dart (CloudLicenses, check, redeem)
 for(const fx of ['full.json','no-apps.json']){
  const r=await render(comps.licenses,'licenses',fx);cases++
+ for(const needle of ['Free trials','Admin API for your own server','licenses.manage','Idempotency-Key','startTrial()'])if(!r.html.includes(needle))fail(fx+' licenses page is missing: '+needle)
  for(const needle of ['Set up licenses','CloudLicenses','licenses.redeem','licenses.check','licenses.use']){
   const hit=needle.startsWith('licenses.')&&needle!=='licenses.use'?r.html.includes(needle.replace('licenses.','licenses.')):r.html.includes(needle)
   if(!hit)fail(fx+' licenses guide is missing: '+needle)

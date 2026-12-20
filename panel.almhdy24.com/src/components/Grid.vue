@@ -3,7 +3,7 @@ import {ref,onMounted,onBeforeUnmount} from 'vue'
 // `inline` keeps row actions visible instead of folding them into the three-dots menu.
 defineProps<{rows:T[];headers:string[];empty?:string;cells:(row:T)=>unknown[];inline?:boolean}>()
 // Status words get a dot (shape + word, never colour alone). ID-like columns are monospace with a copy button.
-const tones:Record<string,string>={active:'ok',confirmed:'ok',ready:'ok',enabled:'ok',healthy:'ok',delivered:'ok',accepted:'info',public:'info',failed:'bad',bounced:'bad',complained:'bad',limited:'warn',queued:'warn',pending:'warn',unconfirmed:'warn',suspended:'warn',processing:'warn',disabled:'off',paused:'off',revoked:'off',withdrawn:'off',deleted:'off',expired:'off'}
+const tones:Record<string,string>={active:'ok',confirmed:'ok',ready:'ok',enabled:'ok',healthy:'ok',delivered:'ok',accepted:'info',public:'info',failed:'bad',bounced:'bad',complained:'bad',limited:'warn',queued:'warn',pending:'warn',unconfirmed:'warn',suspended:'warn',processing:'warn',disabled:'off',paused:'off',revoked:'off',withdrawn:'off',deleted:'off',expired:'off',reset:'off'}
 const tone=(cell:unknown)=>typeof cell==='string'?tones[cell.toLowerCase()]:undefined
 const idLike=(h:string)=>/\bID$|^ID\b|Key|Revision|fingerprint|Version|Scope|Digest|Origin|Package|Code/i.test(h)
 const copied=ref(-1)

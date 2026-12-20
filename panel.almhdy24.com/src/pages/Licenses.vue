@@ -8,7 +8,7 @@ import SegmentedControl from '../components/ui/SegmentedControl.vue'
 import Icon from '../components/ui/Icon.vue'
 import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
-import {data,service,ctx,change,refresh,date,parseList,featureProblem,type License} from '../api'
+import {data,service,ctx,change,refresh,date,parseList,featureProblem,api,type License,type Trial} from '../api'
 const route=useRoute()
 const hasApp=computed(()=>data.value.apps.length>0)
 const active=computed(()=>!!data.value?.licenses&&service('licenses'))
@@ -26,6 +26,37 @@ const guideSteps=computed(()=>[
  {done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:'',label:'Issue license'}
 ])
 const guideOpen=computed(()=>guideSteps.value.some(x=>!x.done))
+// Free trials: per-app settings and a list. Both owner actions ask for the password, like the other license actions.
+const trialRows=computed(()=>data.value.apps.map(a=>({...(data.value.trial_settings.find(t=>t.app===a.slug)||{enabled:false,days:7,features:[] as string[]}),app:a.slug,name:a.name})))
+const trialForm=ref({app:'',enabled:true,days:7,features:'pro'})
+const trialCurrent=ref<Trial>(),trialUser=ref('')
+const trialFeatureList=computed(()=>trialForm.value.features.split(',').map(x=>x.trim()).filter(Boolean))
+const trialFeatureError=computed(()=>trialFeatureList.value.map(featureProblem).find(Boolean)||(trialForm.value.enabled&&!trialFeatureList.value.length?'Name at least one feature.':''))
+const trialStates:Record<string,string>={active:'Active',expired:'Expired',reset:'Reset'}
+function editTrial(r:{app:string;enabled:boolean;days:number;features:string[]}){trialForm.value={app:r.app,enabled:r.enabled||!data.value.trial_settings.some(t=>t.app===r.app),days:r.days,features:r.features.join(', ')||'pro'};op.value='trial-settings'}
+function saveTrial(password:string){
+ if(op.value==='trial-settings')return change('trial-settings',{password,app:trialForm.value.app,enabled:trialForm.value.enabled,days:trialForm.value.days,features:trialFeatureList.value})
+ return change('trial-reset',{password,...(trialCurrent.value?{trial:trialCurrent.value.id}:{subject:trialUser.value})})
+}
+// Admin API help card (server to server).
+const adminApp=computed(()=>data.value.apps.find(a=>a.enabled&&a.scopes.includes('licenses.manage'))?.slug||licApp.value?.slug||'your-app-id')
+const adminBase=computed(()=>`${api}projects/${ctx.project}/envs/${ctx.env}/apps/${adminApp.value}/licenses/admin`)
+const adminRoutes:[string,string][]=[['list','Page through licenses. Filters: status, mode, search, limit (1 to 100), offset.'],['get','One license with its devices and latest events.'],
+ ['issue','Create a license. Returns the one-time code unless it is bound to a user (HTTP 201).'],['invite','Issue a replacement code (valid 24 hours).'],['extend','Add days. Not for permanent licenses.'],
+ ['revoke','End a license for good.'],['release','Free one device seat.'],['cancel','Cancel the pending code.'],['events','Timeline of one license, newest first.'],
+ ['users-search','Find app users by email or name before binding a license.'],['trials','List trials. Filter: status.'],['trial-reset','Let a device or an account start a new trial.']]
+const adminCurl=computed(()=>`# Server key (ecs_) with the licenses.manage scope. Keep it on your server.
+curl -sS -X POST '${adminBase.value}/issue' \\
+  -H 'Content-Type: application/json' \\
+  -H 'X-Project-Key: ecs_...' \\
+  -H "Idempotency-Key: $(uuidgen)" \\
+  -d '{"label":"Ahmed","mode":"device","features":["pro"],"seats":1,"days":30}'
+# {"ok":true,"license":{...},"code":"lic_...","code_until":1790000000}
+# Sending the same request with the same Idempotency-Key returns the same answer.`)
+const trialSdk=`final licenses = CloudLicenses(/* project, environment, app, publicKey, installationKey */);
+final trial = await licenses.startTrial();    // same installation, hardware or account: the same trial
+if (trial.isActive) { /* unlock trial.features for trial.remainingSeconds */ }
+final status = await licenses.trialStatus();  // eligible, active, expired or converted`
 const sdkMode=ref('device')
 const sdkCode=computed(()=>{
  const id=`  project: '${ctx.project}',\n  environment: '${ctx.env}',\n  app: '${licApp.value?.slug||'your-app-id'}',\n  publicKey: 'ecp_...', // the public key from Keys`
@@ -108,6 +139,20 @@ async function save(password:string){
 <p class="hint">Licenses belong to the environment. The selected app decides which users you can bind.</p>
 <Grid :rows="data.licenses" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
 <div class="tools"><button v-if="ctx.offset" @click="search(ctx.offset-25)">Previous</button><button v-if="data.more" @click="search(ctx.offset+25)">Next</button></div>
+<section class="ui-card guide" aria-labelledby="trial-h"><h2 id="trial-h">Free trials</h2>
+<p class="hint">A trial lets a new installation try features before it has a license. The server keeps the clock and allows one trial per installation, per hardware fingerprint and per account, so reinstalling does not start another. Off by default.</p>
+<Grid :rows="trialRows" :headers="['App','Trial','Length','Features']" :cells="r=>[r.name,r.enabled?'Enabled':'Disabled',r.days+' days',r.features.join(', ')||'—']" empty="Register an app first."><template #default="{row}"><button type="button" data-act="trial-edit" @click="editTrial(row)">Edit</button></template></Grid>
+<h3 class="form-group">Trials</h3>
+<Grid :rows="data.trials" :headers="['App','Device','Account','Started','Expires','Status']" :cells="r=>[r.app,r.device+(r.hardware?' · hardware':''),r.subject?data.users.find(u=>u.id===r.subject)?.email||r.subject:'—',date(r.started),date(r.expires),trialStates[r.status]||r.status]" empty="No trials yet. Enable one above and start it from the app with startTrial()."><template #default="{row}"><button v-if="row.status!=='reset'" type="button" data-act="trial-reset" @click="trialCurrent=row;op='trial-reset'">Reset</button></template></Grid>
+<div class="tools"><button type="button" data-act="trial-reset-account" @click="trialCurrent=undefined;trialUser='';op='trial-reset'">Reset by account</button></div>
+<details><summary>Start a trial from the app</summary><p>Public key with <code>licenses.use</code>. The SDK sends the installation key and, if you have one, the account token. The app never sends a time.</p><CodeSnippet lang="dart" label="Start or read the trial" :code="trialSdk"/></details>
+</section>
+<section class="ui-card guide" aria-labelledby="admin-h"><details><summary id="admin-h">Admin API for your own server</summary>
+<p>Manage licenses and trials from your back office with a <strong>server key</strong> that has the <code>licenses.manage</code> scope. Create it in <RouterLink :to="link('keys',{intent:'issue'})">API keys</RouterLink> after adding the scope to the app. Every call is a POST with a JSON body to <code>{{adminBase}}/&lt;action&gt;</code>. Changes need an <code>Idempotency-Key</code> header and are audited with the key ID.</p>
+<Grid :rows="adminRoutes" :headers="['Action','What it does']" :cells="r=>[r[0],r[1]]"/>
+<CodeSnippet lang="bash" label="Issue a license" :code="adminCurl"/>
+<small>Never put a server key in an app or a web page. Errors use the usual JSON shape and HTTP status (see docs/API.md).</small>
+</details></section>
 <h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/>
 <Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
 <p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
@@ -118,6 +163,13 @@ async function save(password:string){
 <div v-if="!current.revoked" class="tools"><button v-if="canInvite" @click="op='invite'">{{pending?'Replace code':'Issue code'}}</button>
 <button v-if="pending" @click="op='cancel'">Cancel code</button><button v-if="current.expires" @click="op='extend'">Extend</button>
 <button class="danger" @click="op='revoke'">Revoke license</button></div>
+</Dialog>
+<Dialog v-else-if="op==='trial-settings'||op==='trial-reset'" :confirm="op==='trial-reset'?'Reset trial':'Save trial settings'" :tone="op==='trial-reset'?'danger':'default'" :title="op==='trial-reset'?'Reset a trial':'Trial settings: '+trialForm.app" :description="op==='trial-reset'?'The device or account can start a new trial. The old one stays in the list as Reset.':undefined" password :submit="saveTrial" @close="op='';trialCurrent=undefined">
+<template v-if="op==='trial-settings'"><label class="check"><input type="checkbox" v-model="trialForm.enabled">Offer a free trial in this app</label>
+<label>Length in days<input name="days" type="number" inputmode="numeric" required min="1" max="90" v-model.number="trialForm.days"></label>
+<label>Features<input name="features" dir="ltr" class="mono" v-model="trialForm.features" :aria-invalid="!!trialFeatureError" placeholder="pro, export"><small :class="{danger:trialFeatureError}" role="status">{{trialFeatureError||'Comma separated. The app checks them by name, like a license feature.'}}</small></label></template>
+<template v-else-if="trialCurrent"><p>{{trialCurrent.app}} · device {{trialCurrent.device}}<span v-if="trialCurrent.subject"> · account {{trialCurrent.subject}}</span></p></template>
+<template v-else><label>User<select name="subject" required v-model="trialUser"><option value="" disabled>Choose a user</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}}</option></select></label><small>Resets every trial that account started.</small></template>
 </Dialog>
 <Dialog v-else-if="op" :confirm="verbs[op]" :tone="op==='revoke'?'danger':'default'" :title="actions[op]" :description="op==='revoke'?'The license stops working on every device. This cannot be undone.':undefined" password :submit="save" @close="op=''">
 <template v-if="op==='issue'">

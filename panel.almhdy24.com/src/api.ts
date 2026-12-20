@@ -10,6 +10,8 @@ export interface Project {project:string;env:string;name:string;enabled:number;s
 export interface App {slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
 export interface Usage {app:string;metric:string;day:string;count:number;cost:number;failures:number;units_in:number;units_out:number}
 export interface License {id:string;label:string;subject:string|null;features:string[];mode:string;status:string;seats:number;expires:number|null;revoked:number|null;devices:{id:string;name:string;created:number}[];code_until:number|null;hardware:string;created:number}
+export interface TrialSetting {app:string;enabled:boolean;days:number;features:string[]}
+export interface Trial {id:string;app:string;device:string;hardware:boolean;subject:string|null;features:string[];started:number;expires:number;status:string}
 export interface Metrics {requests:number;events:number;ai:number;cost:number;failures:number;input:number;output:number}
 export interface Report {event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
 export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:string}>
@@ -30,12 +32,12 @@ export interface View {
  remote:{app:string;bytes:number;files:number}[]
  notices:{id:number;title:string;body:string;app:string;active:number;expires:number}[]
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
- licenses:License[];more:boolean;events:{label:string;action:string;created:number}[]
+ licenses:License[];trial_settings:TrialSetting[];trials:Trial[];more:boolean;events:{label:string;action:string;created:number}[]
  collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string}|null;backups?:{created:number;bytes:number;digest:string}[];bytes:number;used:number
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
+const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
 const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
 const emptyTemplates:Templates={reset:{subject:'',text:''},verify:{subject:'',text:''},message:{subject:'',text:''}}
 /** Parses a stored JSON list (key scopes, config) without ever throwing. */

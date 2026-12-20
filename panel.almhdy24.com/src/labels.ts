@@ -23,7 +23,7 @@ export const scopeInfo:Record<string,string>={
  'config.read':'Read Remote Config','flags.read':'Read flags','notices.read':'Read in-app messages from /notices',
  'events.write':'Send event counters to /events','crash.write':'Send crash reports to /crash',
  'auth.start':'Register and sign in users','documents.read':'Read documents','documents.write':'Create, edit and delete documents',
- 'licenses.use':'Redeem and check licenses','files.read':'Read Local files','files.write':'Upload and delete Local files',
+ 'licenses.use':'Redeem and check licenses','licenses.manage':'Manage licenses and trials from a server (server keys only)','files.read':'Read Local files','files.write':'Upload and delete Local files',
  'objects.read':'Read R2 files','objects.write':'Upload and delete R2 files','ai.use':'Call AI routes','mail.send':'Send email from a server (server keys only)'
 }
 
@@ -33,14 +33,14 @@ export const done:Record<string,string>={
  settings:'Settings saved.',application:'App saved.',revoke:'Key revoked. It stopped working immediately.',backup:'Backup created.',
  restore:'Backup restored. Resume the environment when you have checked it.',user:'User updated.',file:'File deleted permanently.',document:'Document updated.',
  collection:'Schema saved.',notify:'Message published.',withdraw:'Message withdrawn.',license:'License updated.',
- 'license-policy':'License policy saved.',connector:'Provider saved.','email-settings':'Email settings saved.',
+ 'license-policy':'License policy saved.','trial-settings':'Trial settings saved.','trial-reset':'Trial reset. The device or account can start a new one.',connector:'Provider saved.','email-settings':'Email settings saved.',
  'ai-route':'Route saved.','disk-settings':'Quota saved.'
 }
 /** Audit log wording. */
 export const actions:Record<string,string>={
  create:'Create environment',application:'Save app',settings:'Update environment settings',issue:'Issue key',rotate:'Rotate key',revoke:'Revoke key',
  draft:'Save draft',publish:'Publish config',rollback:'Roll back config',user:'Change user status or sessions',file:'Change files',
- collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy',backup:'Create backup',
+ collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy','trial-settings':'Update trial settings','trial-reset':'Reset a trial',backup:'Create backup',
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',
  withdraw:'Withdraw message','disk-settings':'Update disk quota','owner-login':'Owner signed in','owner-login-failed':'Failed sign-in',
  'owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
