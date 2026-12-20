@@ -46,17 +46,34 @@ function cookie(name, value, { maxAge, secure }) {
 
 /** Signed session cookies, CSRF tokens bound to the session, and a server-side epoch for "log out everywhere". */
 class Sessions {
-  constructor({ secret, ttlSeconds, bootId, now = () => Date.now() }) {
-    this.secret = secret; this.ttl = ttlSeconds; this.boot = bootId; this.now = now;
-    this.counter = 0;              // bumped by logoutAll; a restart changes bootId, which ends every session too
+  constructor({ secret, ttlSeconds, bootId, now = () => Date.now(), stateFile = '' }) {
+    this.secret = secret; this.ttl = ttlSeconds; this.boot = bootId; this.now = now; this.stateFile = stateFile;
+    this.counter = 0;              // bumped by logoutAll
     this.revoked = new Map();      // sid -> exp, for single logouts
+    this.load();
+  }
+  /** The counter and the revoked ids live in a small private file so "stay signed in" survives a restart and sign-outs stay signed out. */
+  load() {
+    if (!this.stateFile) return;
+    try {
+      const s = JSON.parse(require('node:fs').readFileSync(this.stateFile, 'utf8'));
+      if (Number.isInteger(s.counter) && s.counter >= 0) this.counter = s.counter;
+      for (const [sid, exp] of Object.entries(s.revoked || {})) if (typeof exp === 'number') this.revoked.set(sid, exp);
+    } catch { /* first start or unreadable: start clean */ }
+  }
+  save() {
+    if (!this.stateFile) return;
+    try {
+      const fs = require('node:fs');
+      fs.writeFileSync(this.stateFile, JSON.stringify({ counter: this.counter, revoked: Object.fromEntries(this.revoked) }), { mode: 0o600 });
+    } catch { /* best effort: the in-memory state still applies */ }
   }
   get epoch() { return `${this.boot}.${this.counter}`; }
-  create(user) {
+  create(user, ttlSeconds = this.ttl) {
     const iat = Math.floor(this.now() / 1000);
     const sid = crypto.randomBytes(18).toString('base64url');
-    const token = sign(this.secret, { u: user, s: sid, i: iat, e: iat + this.ttl, p: this.epoch });
-    return { token, sid, maxAge: this.ttl };
+    const token = sign(this.secret, { u: user, s: sid, i: iat, e: iat + ttlSeconds, p: this.epoch });
+    return { token, sid, maxAge: ttlSeconds };
   }
   verify(token) {
     const v = unsign(this.secret, token);
@@ -67,9 +84,9 @@ class Sessions {
     if (this.revoked.has(v.s)) return null;
     return { user: String(v.u), sid: v.s, exp: v.e };
   }
-  revoke(sid, exp) { this.revoked.set(sid, exp); }
-  logoutAll() { this.counter++; this.revoked.clear(); }
-  sweep(nowS) { for (const [sid, exp] of this.revoked) if (exp <= nowS) this.revoked.delete(sid); }
+  revoke(sid, exp) { this.revoked.set(sid, exp); this.save(); }
+  logoutAll() { this.counter++; this.revoked.clear(); this.save(); }
+  sweep(nowS) { let n = 0; for (const [sid, exp] of this.revoked) if (exp <= nowS) { this.revoked.delete(sid); n++; } if (n) this.save(); }
   csrf(sid) { return hmac(this.secret, 'csrf|' + sid).toString('hex'); }
   /** Login form token: bound to a short-lived random cookie set when the form is shown. */
   loginToken(pre) { return hmac(this.secret, 'login|' + pre).toString('hex'); }

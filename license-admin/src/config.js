@@ -65,6 +65,9 @@ function loadConfig(env = process.env) {
   const hours = Number(get('SESSION_HOURS', '8'));
   if (!Number.isFinite(hours) || hours <= 0 || hours > 168) problems.push('SESSION_HOURS must be a number between 0 and 168.');
 
+  const rememberDays = Number(get('REMEMBER_DAYS', '30'));
+  if (!Number.isFinite(rememberDays) || rememberDays < 1 || rememberDays > 90) problems.push('REMEMBER_DAYS must be a number between 1 and 90.');
+
   const port = Number(get('PORT', '3000'));
   if (!Number.isInteger(port) || port < 0 || port > 65535) problems.push('PORT must be a number between 0 and 65535.');
 
@@ -80,13 +83,16 @@ function loadConfig(env = process.env) {
     sessionSecret: Buffer.from(secret, 'hex'),
     cookieSecure: flag(env.COOKIE_SECURE, production),
     sessionSeconds: Math.round(hours * 3600),
+    rememberDays, rememberSeconds: Math.round(rememberDays * 86400),
+    // Sessions survive a restart when this file is set (default). Set STATE_FILE= (empty) to end every session on restart.
+    stateFile: env.STATE_FILE === undefined ? require('node:path').join(__dirname, '..', '.state.json') : env.STATE_FILE,
     host: get('HOST', '127.0.0.1'), port,
     trustProxy: flag(env.TRUST_PROXY, false),
     tzName, tzLabel: get('TZ_LABEL', 'GMT+2 Khartoum').slice(0, 40),
     bodyLimit: 16 * 1024,
     upstreamTimeoutMs: 15000,
-    // Used to derive a per-process id so a restart ends every session.
-    bootId: crypto.randomBytes(6).toString('hex'),
+    // With a state file the id is fixed, so a restart keeps sessions; without one every start gets a new id and ends them.
+    bootId: env.STATE_FILE === '' ? crypto.randomBytes(6).toString('hex') : 'p',
   };
 }
 

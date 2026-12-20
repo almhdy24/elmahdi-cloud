@@ -94,6 +94,7 @@ ${notice ? h`<div class="banner ok" role="status"><p>${notice}</p></div>` : ''}$
 <form method="post" action="/login" class="stack" autocomplete="off"><input type="hidden" name="_csrf" value="${token}">
 <label>Username<input name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
 <label>Password<input name="password" type="password" required maxlength="256" autocomplete="current-password"></label>
+<label class="check"><input type="checkbox" name="remember" value="1" checked>Stay signed in for ${cfg.rememberDays} days on this device</label>
 <button class="btn primary" type="submit">Sign in</button></form></section>` });
   }
 

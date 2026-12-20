@@ -232,3 +232,27 @@ test('healthz needs no secrets; deep check needs a session and calls the API', a
     assert.ok(!bad.text.includes(KEY));
   } finally { await t.close(); }
 });
+
+test('stay signed in: 30 day cookie, survives a restart, sign-out everywhere still works after a restart', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { Sessions } = require('../src/security');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'la-')), 'state.json');
+  let clock = Date.parse('2026-12-20T10:00:00Z');
+  const make = () => new Sessions({ secret: Buffer.alloc(32, 7), ttlSeconds: 8 * 3600, bootId: 'p', now: () => clock, stateFile: file });
+  const a = make();
+  const short = a.create('admin'), long = a.create('admin', 30 * 86400);
+  assert.equal(short.maxAge, 8 * 3600);
+  assert.equal(long.maxAge, 30 * 86400);
+  const b = make();                                   // a restart: new object, same state file
+  clock += 10 * 86400000;                                // ten days later
+  assert.equal(b.verify(short.token), null, 'the short session has expired');
+  assert.ok(b.verify(long.token), 'the 30 day session survived the restart');
+  const sid = b.verify(long.token).sid;
+  b.revoke(sid, Math.floor(clock / 1000) + 86400);
+  assert.equal(make().verify(long.token), null, 'a signed-out session stays signed out after a restart');
+  const c = make(), other = c.create('admin', 30 * 86400);
+  c.logoutAll();
+  assert.equal(make().verify(other.token), null, 'logout everywhere survives a restart');
+  clock += 31 * 86400000;
+  assert.equal(make().verify(c.create('admin', 30 * 86400).token) !== null, true, 'new sessions after logout everywhere work');
+});

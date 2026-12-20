@@ -40,7 +40,7 @@ function loadStatic(dir) {
 
 function createApp({ config, upstream, log = defaultLog, now = () => Date.now(), publicDir = path.join(__dirname, '..', 'public') }) {
   const views = makeViews(config);
-  const sessions = new Sessions({ secret: config.sessionSecret, ttlSeconds: config.sessionSeconds, bootId: config.bootId, now });
+  const sessions = new Sessions({ secret: config.sessionSecret, ttlSeconds: config.sessionSeconds, bootId: config.bootId, now, stateFile: config.stateFile });
   const limiter = new LoginLimiter({ now });
   const statics = loadStatic(publicDir);
   const started = now();
@@ -198,7 +198,8 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
       return again(401, { code: 'invalid_credentials', message: 'Wrong username or password.' });
     }
     limiter.success(ctx.ip);
-    const s = sessions.create(config.adminUser);
+    const remember = form.remember === '1';
+    const s = sessions.create(config.adminUser, remember ? config.rememberSeconds : undefined);
     ctx.session = { user: config.adminUser, sid: s.sid };
     audit(ctx, 'login.ok', { ok: true });
     redirect(ctx, '/', [sessionCookie(s.token, s.maxAge), preCookie('', 0)]);
