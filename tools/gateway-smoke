@@ -47,6 +47,23 @@ file_put_contents($argv[2].'/owner.php',"<?php\nreturn ".var_export(['hash'=>Pas
 $db=Control::init($argv[2].'/control.sqlite');
 echo $totp;
 """)
+    hook = tmp / 'provider.php'
+    hook.write_text(r"""<?php
+// Fake FCM and OAuth for the smoke run. The real allow-list still applies (guard). Every request is appended to provider.php.log.
+return new class extends App\Cloud\ProviderHttp {
+    public function exchange(string $url, string $method, string $body, array $headers = [], int $timeout = 10): array {
+        $this->guard($url);
+        file_put_contents(__FILE__ . '.log', json_encode(['url' => $url, 'body' => $body], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+        if ($url === 'https://oauth2.googleapis.com/token') return ['status' => 200, 'body' => '{"access_token":"ya29.smoke","expires_in":3600}', 'retry_after' => null];
+        $m = json_decode($body, true);
+        if (str_starts_with($m['message']['token'] ?? '', 'dead')) return ['status' => 404, 'body' => '{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', 'retry_after' => null];
+        return ['status' => 200, 'body' => '{"name":"projects/smoke-project/messages/1"}', 'retry_after' => null];
+    }
+    public function exchangeMany(array $requests, int $timeout = 10): array {
+        return array_map(fn($r) => $this->exchange($r['url'], $r['method'], $r['body'], $r['headers'], $timeout), $requests);
+    }
+};
+""")
     dbenv = {}
     if mode == 'mysql':
         sock, name, user, pw = sys.argv[2:6]
@@ -61,7 +78,7 @@ echo $totp;
         print(r.stderr[:500]); sys.exit(2)
     # The API under test is the tree copy, so the helper above must load the same classes: autoload comes from the repo vendor (same code).
     proc = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', '-t', str(tree / 'public'), str(tree / 'public' / 'index.php')], cwd=tree,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'EC_ALLOW_RESET': ''})
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, 'EC_ALLOW_RESET': '', 'EC_TEST_PROVIDER': str(hook)})
     for _ in range(40):
         try:
             socket.create_connection(('127.0.0.1', port), 0.2).close(); break
@@ -100,7 +117,7 @@ echo $totp;
         if action != 'create':
             v = {'version': call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']}
         payload = {**P, **v, **(body or {})}
-        if action in ('issue', 'application', 'license', 'trial-settings', 'trial-reset', 'restore'):
+        if action in ('issue', 'application', 'license', 'trial-settings', 'trial-reset', 'restore', 'connector', 'push-purge'):
             payload.setdefault('password', password)
         st, j, _ = call('POST', '/api/v1/owner/' + action, payload, {**OH, 'Cookie': cookie})
         check(st == expect, f'owner {action} -> {st}', json.dumps(j)[:160])
@@ -109,7 +126,7 @@ echo $totp;
     owner('create', {'name': 'Smoke', 'description': ''})
     owner('settings', {'name': 'Smoke', 'description': '', 'enabled': True, 'services': ['config', 'auth', 'database', 'storage', 'licenses'], 'quota': 5, 'registration': True})
     S = ['config.read', 'flags.read', 'notices.read', 'events.write', 'crash.write', 'auth.start', 'documents.read', 'documents.write', 'files.read', 'files.write',
-         'licenses.use', 'licenses.manage', 'mail.send', 'ai.use']
+         'licenses.use', 'licenses.manage', 'mail.send', 'ai.use', 'push.register']
     base = dict(edit=False, daily=100000, storage_mb=1, ai_daily=5, ai_budget=1000, mail_daily=5, share_auth=False, share_data=False, scopes=S, enabled=True)
     app = owner('application', {**base, 'app': 'droid', 'name': 'Droid', 'platform': 'android', 'client': 'com.smoke.app', 'origin': '', 'local_mb': 5})
     pub = app['secret']
@@ -281,6 +298,84 @@ echo $totp;
     st, j, _ = call('POST', A + 'licenses/admin/list', {'limit': 0}, SH)
     check(st == 422 and j.get('code') == 'invalid_limit', 'admin list limit 0')
 
+
+    print('push (FCM is faked by a php -S only hook; the allow-list still applies)')
+    key = subprocess.run(['php', '-r', '$k=openssl_pkey_new(["private_key_bits"=>2048]);openssl_pkey_export($k,$p);echo json_encode(["type"=>"service_account","project_id"=>"smoke-project","private_key_id"=>"ab","client_email"=>"sa@smoke-project.iam.gserviceaccount.com","private_key"=>$p]);'], capture_output=True, text=True).stdout
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # earlier sections used up the per-IP budgets
+    ver = lambda: call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']
+    OC = {**OH, 'Cookie': cookie}
+    st, j, _ = call('POST', '/api/v1/owner/push-devices', {**P, 'app': 'droid'}, OH)
+    check(st == 401, 'push owner actions need a session', str(st))
+    owner('connector', {'service': 'fcm', 'enabled': True, 'secret': key})
+    st, j, _ = call('POST', '/api/v1/owner/view', {**P, 'section': 'providers'}, OC)
+    check('PRIVATE KEY' not in json.dumps(j) and any(r['service'] == 'fcm' and r['settings'].get('project_id') == 'smoke-project' for r in j['providers']), 'providers view shows the identity, never the key')
+    pi = secrets.token_hex(32)
+    PH = K(pub, **{'X-Installation-Key': pi})
+    PR = A + 'push/'
+    tk = lambda n: f'tok-{n}-' + 'a' * 30
+    st, j, _ = call('POST', PR + 'register', {'token': tk(1), 'platform': 'android'}, K(pub))
+    check(st == 422 and j.get('code') == 'installation_required', 'register needs the installation key')
+    st, j, _ = call('POST', PR + 'register', {'token': tk(1), 'platform': 'android', 'app_version': '1.0.0', 'locale': 'ar'}, PH)
+    check(st == 200 and j['registered'] is True and j['tokens'] == 1, 'register', str(j))
+    rk = 'reg-' + secrets.token_hex(6)
+    st, a, _ = call('POST', PR + 'register', {'token': tk(2), 'platform': 'android', 'app_version': '1.0.0', 'topics': ['news']}, {**PH, 'Idempotency-Key': rk})
+    st2, b, hb = call('POST', PR + 'register', {'token': tk(2), 'platform': 'android', 'app_version': '1.0.0', 'topics': ['news']}, {**PH, 'Idempotency-Key': rk})
+    check(st == 200 and st2 == 200 and a == b and hb.get('idempotent-replay') == 'true' and a['tokens'] == 2, 'register replay', f'{a} {b}')
+    st, j, _ = call('POST', PR + 'register', {'token': 'x', 'platform': 'android'}, PH)
+    check(st == 422 and j.get('code') == 'invalid_token', 'bad token 422')
+    st, j, _ = call('POST', PR + 'register', {'token': tk(1), 'platform': 'android', 'pad': 'x' * 17000}, PH)
+    check(st == 413 and j.get('code') == 'too_large', 'push body over 16 KiB 413')
+    st, j, _ = call('POST', PR + 'register', {'token': tk(1), 'platform': 'android'}, K(srv, **{'X-Installation-Key': pi}))
+    check(st == 403 and j.get('code') == 'denied', 'a server key cannot register devices')
+    st, j, _ = call('POST', W + 'push/register', {'token': tk(1), 'platform': 'web'}, K(web, Origin=WEB, **{'X-Installation-Key': pi}))
+    check(st == 403 and j.get('code') == 'denied', 'an app without push.register is denied')
+    st, j, _ = call('POST', PR + 'topics', {'subscribe': ['beta', 'Bad Topic']}, PH)
+    check(st == 422 and j.get('code') == 'invalid_topic', 'topic names are validated')
+    st, j, _ = call('POST', PR + 'topics', {'subscribe': ['beta'], 'unsubscribe': []}, PH)
+    check(st == 200 and j['topics'] == ['beta', 'news'], 'topics', str(j))
+    st, j, _ = call('POST', PR + 'preferences', {'enabled': 'yes'}, PH)
+    check(st == 422, 'preferences wants a bool')
+    st, j, _ = call('POST', PR + 'nonsense', {}, PH)
+    check(st == 404 and j.get('code') == 'unknown_action', 'unknown push route 404')
+    st, j, _ = call('POST', PR + 'register', {'token': tk(3), 'platform': 'ios', 'app_version': '2.0'}, K(pub, **{'X-Installation-Key': secrets.token_hex(32), 'Authorization': bearer['Authorization']}))
+    check(st == 200, 'register with an account token', str(j))
+    st, me, _ = call('POST', A + 'auth/me', {}, K(pub, **bearer))
+    uid = me['user']['id']
+    st, j, _ = call('POST', '/api/v1/owner/push-devices', {**P, 'app': 'droid', 'search': uid}, OC)
+    check(st == 200 and len(j['devices']) == 1 and j['devices'][0]['account'] == uid and 'tok-3' not in json.dumps(j), 'the account is linked, tokens are never listed whole', str(j)[:200])
+    st, j, _ = call('POST', '/api/v1/owner/push-devices', {**P, 'app': 'droid'}, OC)
+    check(st == 200 and j['total'] == 3 and j['platforms'] == {'android': 2, 'ios': 1} and j['topics'][0]['topic'] in ('beta', 'news'), 'device counts', str(j)[:200])
+    call('POST', PR + 'register', {'token': 'dead-1-' + 'b' * 30, 'platform': 'android', 'app_version': '1.1.0'}, PH)
+    st, j, _ = call('POST', PR + 'topics', {'subscribe': ['beta']}, PH)
+    msg = {'app': 'droid', 'audience': {'type': 'topic', 'topic': 'beta'}, 'title': 'مرحبا', 'body': 'Hello', 'data': {'screen': 'home'}, 'link': 'https://example.com/x'}
+    st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': ver(), 'dry_run': True, **msg}, OC)
+    check(st == 200 and j['audience'] == 3 and j['allowed'] is True, 'dry run counts the audience (no key needed)', str(j)[:160])
+    st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': ver(), **msg}, OC)
+    check(st == 400 and j.get('code') == 'idempotency_required', 'a real send needs an Idempotency-Key')
+    sk = 'send-' + secrets.token_hex(6)
+    v1 = ver()
+    st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': v1, **msg}, {**OC, 'Idempotency-Key': sk})
+    check(st == 200 and j['more'] is False and j['message']['accepted'] == 2 and j['message']['removed'] == 1 and j['message']['state'] == 'done', 'send: delivered and the dead token removed', str(j)[:300])
+    log = (tmp / 'provider.php.log').read_text()
+    sends = [l for l in log.splitlines() if 'messages:send' in l]
+    check(len(sends) == 3 and log.count('oauth2.googleapis.com') == 1 and 'مرحبا' in log, 'FCM got 3 messages (UTF-8) after one OAuth exchange', f'{len(sends)}')
+    st, r, hr = call('POST', '/api/v1/owner/push-send', {**P, 'version': v1, **msg}, {**OC, 'Idempotency-Key': sk})
+    check(st == 200 and hr.get('idempotent-replay') == 'true' and r['message']['id'] == j['message']['id'] and len([l for l in (tmp / 'provider.php.log').read_text().splitlines() if 'messages:send' in l]) == 3, 'replay returns the stored answer and sends nothing')
+    st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': v1, **msg}, {**OC, 'Idempotency-Key': 'other-' + secrets.token_hex(6)})
+    check(st == 409 and j.get('code') == 'stale', 'the old version is stale after a send')
+    st, j, _ = call('POST', '/api/v1/owner/push-list', {**P}, OC)
+    check(st == 200 and j['messages'][0]['accepted'] == 2 and 'tok-' not in json.dumps(j), 'history')
+    st, j, _ = call('POST', '/api/v1/owner/push-purge', {**P, 'version': ver(), 'app': 'droid', 'what': 'opted_out'}, {**OC, 'Idempotency-Key': 'purge-' + secrets.token_hex(4)})
+    check(st == 403 and j.get('code') == 'credentials', 'purge needs the password', f'{st} {j}')
+    st, j, _ = call('POST', '/api/v1/owner/push-purge', {**P, 'version': ver(), 'app': 'droid', 'what': 'opted_out', 'password': password}, OC)
+    check(st == 400 and j.get('code') == 'idempotency_required', 'purge needs an Idempotency-Key')
+    st, j, _ = call('POST', '/api/v1/owner/push-purge', {**P, 'version': ver(), 'app': 'droid', 'what': 'all', 'password': password}, {**OC, 'Idempotency-Key': 'purge-' + secrets.token_hex(4)})
+    check(st == 200 and j['removed'] == 3, 'purge all', str(j))
+    st, j, _ = call('POST', '/api/v1/owner/push-test', {**P}, OC)
+    check(st == 200 and j['validated'] is True and j['project_id'] == 'smoke-project', 'provider test', str(j))
+    st, j, _ = call('POST', PR + 'unregister', {}, PH)
+    check(st == 200 and j['removed'] == 0, 'unregister is safe to repeat')
+
     print('rate limits')
     n429 = 0
     for i in range(14):
@@ -291,6 +386,7 @@ echo $totp;
     st, j, hd = call('GET', A + 'config', headers=K(pub))
     check(st in (200, 429), 'other groups keep working')
 
+    only_push = os.environ.get('SMOKE_FUZZ') == 'push'   # quick run: only the push and connector owner actions are fuzzed
     print('fuzz: hostile field types must never produce a 5xx')
     weird = [None, True, 1.5, -1, 2 ** 70, 'x' * 300, [], {}, [1], {'a': 1}, '\u0000', 'ا' * 50, '../../etc/passwd', '%', -0.0]
     targets = [
@@ -304,7 +400,7 @@ echo $totp;
     bad = []
     base_ok = {'op': 'list', 'email': 'f@example.com', 'password': 'a-long-enough-pass', 'events': ['x1'], 'message': 'm', 'version': '1.0.0', 'route': 'main', 'prompt': 'p', 'code': 'abc', 'data': {'title': 't'}, 'id': 'a' * 32}
     n = 0
-    for path, fields in targets:
+    for path, fields in ([] if only_push else targets):
         for f in fields:
             for w in weird:
                 payload = {k: base_ok[k] for k in fields if k in base_ok}
@@ -320,7 +416,7 @@ echo $totp;
                 if st == 429: skipped = locals().get('skipped', 0) + 1
                 if st >= 500 or (st == 429 and False):
                     bad.append(f'{path.split("/apps/")[1]} {f}={json.dumps(w)[:30]} -> {st} {j.get("code")}')
-    for q in ['version[]=1', 'version=%00', 'installation[]=x', 'after[]=1', 'limit=abc', 'field=x', 'op=delete', 'after=%ff']:
+    for q in ([] if only_push else ['version[]=1', 'version=%00', 'installation[]=x', 'after[]=1', 'limit=abc', 'field=x', 'op=delete', 'after=%ff']):
         for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
         for path in (A + 'config', A + 'flags', A + 'notices', D):
             st, j, _ = call('GET', path + '?' + q, headers=H)
@@ -341,6 +437,7 @@ echo $totp;
         'email-settings': {'app': 'droid', 'provider': 'off', 'sender': '', 'per_minute': 3, 'retries': 0, 'templates': {k: {'subject': 's {{project}}', 'text': ('{{text}}' if k == 'message' else '{{code}}')} for k in ('reset', 'verify', 'message')}},
         'ai-route': {'app': 'droid', 'alias': 'main', 'provider': 'openai', 'model': 'gpt-x', 'price_in': 10, 'price_out': 10, 'max_output': 100, 'enabled': True},
         'connector': {'service': 'openai', 'enabled': True, 'secret': 'sk-0123456789ab'},
+        'connector:fcm': {'service': 'fcm', 'enabled': True, 'secret': ''},
         'trial-settings': {'app': 'droid', 'enabled': True, 'days': 3, 'features': ['pro']},
         'license': {'op': 'issue', 'label': 'x', 'mode': 'device', 'features': ['pro'], 'seats': 1, 'days': 3, 'hardware': 'off'},
         'license-policy': {'guards': []},
@@ -348,18 +445,21 @@ echo $totp;
         'user': {'op': 'disable', 'id': 'a' * 32, 'target': 'droid'},
         'file': {'op': 'list', 'target': 'droid'},
         'withdraw': {'id': 1}, 'revoke': {'key_id': 'abc'}, 'rotate': {'key_id': 'abc'}, 'publish': {'reason': 'r'}, 'rollback': {'revision': 1},
+        'push-send': {'app': 'droid', 'audience': {'type': 'all'}, 'title': 't', 'body': 'b', 'dry_run': True}, 'push-devices': {'app': 'droid', 'limit': 5},
+        'push-list': {'limit': 5}, 'push-purge': {'app': 'droid', 'what': 'history', 'days': 90}, 'push-test': {},
         'view': {'section': 'config'}, 'disk': {'refresh': False}, 'sessions': {}, 'health': {},
     }
     ob = []
     m = 0
     for action, payload0 in bases.items():
+        if only_push and not action.startswith(('push', 'connector')): continue
         for key in list(payload0) + ['project', 'env', 'version', 'password']:
             for w in weird:
                 for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
                 ver = call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']
                 payload = {**P, 'version': ver, 'password': password, **payload0}
                 payload[key] = w
-                st, j, _ = call('POST', '/api/v1/owner/' + action, payload, {**OH, 'Cookie': cookie})
+                st, j, _ = call('POST', '/api/v1/owner/' + action.split(':')[0], payload, {**OH, 'Cookie': cookie})
                 m += 1
                 if st >= 500:
                     ob.append(f'{action}.{key}={json.dumps(w)[:24]} -> {st} {j.get("code")}')

@@ -40,7 +40,11 @@ final class Gateway extends BaseController
                 Fault::check($_SERVER['HTTP_HOST']===('127.0.0.1:'.$_SERVER['SERVER_PORT']), 'origin',403);
             }
             $this->auth = require $root.'owner.php';
-            $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],new ProviderHttp());
+            $http=new ProviderHttp();
+            // tools/gateway-smoke only: under `php -S` (never Apache or FastCGI) a file named by EC_TEST_PROVIDER may supply a fake provider.
+            $fake=PHP_SAPI==='cli-server' ? getenv('EC_TEST_PROVIDER') : false;
+            if (is_string($fake) && $fake!=='' && is_file($fake)) $http=require $fake;
+            $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],$http);
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
