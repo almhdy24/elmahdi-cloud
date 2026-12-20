@@ -2,42 +2,69 @@
 
 The console is English and left-to-right, in the spirit of the Google Cloud and Firebase consoles. This file replaces the earlier Arabic glossary and the warm-paper palette. Arabic still appears, but only as **user data** (app names, notices, documents, emails) and in the Tajawal fallback font.
 
-## Tokens
+## Tokens (v5: Firebase console, Material 3)
 
-All tokens live in `panel.almhdy24.com/src/style.css` (`:root`); spacing, radii and extras in `src/ui.css`. The old token names are kept and mapped, so no page changed its CSS.
+All tokens live in `panel.almhdy24.com/src/style.css` (`:root`, then `:root[data-theme=dark]` and the same set under `@media (prefers-color-scheme: dark)` for `:root:not([data-theme=light])`). Spacing and extras are in `src/ui.css`. The Firebase look itself is `src/firebase.css`, loaded last. Old token names are kept and mapped, so page CSS did not change. Components use tokens only: the harness fails on any hex or rgb colour outside a `:root` block and on any `var(--x)` that is never defined.
 
-| Token | Value | Notes |
-|---|---|---|
-| `--bg` / `--surface` / `--surface-2` | `#F8F9FA` / `#FFFFFF` / `#F1F3F4` | |
-| `--line` / `--border` | `#DADCE0` / `#9AA0A6` | `--border` is for control edges (3:1 against white); `--line` for dividers |
-| `--text` / `--muted` | `#202124` / `#5F6368` | |
-| `--accent` family | `#1A73E8`, hover `#1765CC`, soft `#E8F0FE`, ink `#174EA6`, focus = accent | One family. `--brand`, `--info*`, `--focus` point at it. Swap these five to re-theme. |
-| `--ok` / soft | `#1E8E3E` / `#E6F4EA` | text `#137333` |
-| `--warn` / soft / line | `#B06000` / `#FEF7E0` / `#F9AB00` | |
-| `--danger` / soft / ink | `#D93025` / `#FCE8E6` / `#A50E0E` | |
-| Radii | 8px cards and controls, full for chips and avatars | `--radius-card`, `--radius-control` |
-| Elevation | borders by default; `--shadow-menu` only on menus, sheets and dialogs | `--elev` is `none` |
-| Type | Inter, Roboto, system-ui at 14px; 13px tables; 20px page titles; weight 500 for headings, labels and buttons | no installs, system fonts only |
-| Mono | JetBrains Mono, Roboto Mono, ui-monospace, Menlo, Consolas at 12.5px | IDs, keys, hashes, versions, scopes, endpoints, timestamps |
-| Focus | 2px accent ring, 2px offset | |
+| Token | Light | Dark | Firebase role |
+|---|---|---|---|
+| `--bg` / `--surface` | `#FFFFFF` / `#FFFFFF` | `#131314` / `#1E1F20` | page / card, dialog, menu |
+| `--surface-2` / `--surface-3` | `#F8F9FA` / `#F1F3F4` | `#282A2C` / `#333537` | hover, table header / chips, search field |
+| `--text` / `--muted` / `--faint` | `#1F1F1F` / `#444746` / `#747775` | `#E3E3E3` / `#C4C7C5` / `#8E918F` | on-surface, on-surface-variant, hints |
+| `--line` / `--outline` | `#DADCE0` / `#C4C7C5` | `#444746` / `#444746` | dividers / card outline |
+| `--border` | `#747775` | `#8E918F` | control edges (3:1 contrast) |
+| `--accent` family | `#0B57D0`, strong `#0842A0`, soft `#D3E3FD`, ink `#041E49`, `--on-accent` `#FFFFFF` | `#A8C7FA`, strong `#D3E3FD`, soft `#0842A0`, ink `#D3E3FD`, on `#062E6F` | primary, hover, primary container |
+| `--amber` / `-soft` / `-ink` | `#FFA000` / `#FFECB3` / `#4E3500` | `#FFB300` / `#5C4300` / `#FFE08A` | logo mark, PROD chip and band |
+| `--danger` / `-soft` / `-ink` | `#B3261E` / `#F9DEDC` / `#410E0B` | `#F2B8B5` / `#8C1D18` / `#F9DEDC` | error |
+| `--ok` / `-soft` / `-ink` | `#146C2E` / `#C4EED0` / `#072711` | `#6DD58C` / `#0F5223` / `#C4EED0` | success |
+| `--warn-soft` / `-ink` | `#FEF7E0` / `#4E3500` | `#4A3A00` / `#FFE08A` | warning container |
+| `--hover` / `--press` | primary at 8% / 12% | primary at 8% / 12% | state layers |
+| `--scrim`, `--snack-bg` | `#00000052`, `#313033` | `#00000099`, `#E3E3E3` | dialog scrim, snackbar |
+| Radii | `--radius-card` 8, `--radius-control` 4, `--radius-pill` 20, `--radius-dialog` 28 | same | cards, fields, buttons and chips, dialogs |
+| Elevation | flat; `--shadow-menu` on menus, `--shadow-dialog` on dialogs, `--shadow-bar` on the top bar once the page is scrolled | | |
+| Type | `"Google Sans", "Google Sans Text", Roboto, "Segoe UI", system-ui`; Roboto 400 and 500 (latin) is bundled from `@fontsource/roboto` (dev dependency, no runtime dependency) | | Google Sans is proprietary and is not shipped |
+| Sizes | title 24/32 weight 400; section 16/24 weight 500; body 14/20; table 13; caption 12; letter-spacing 0, buttons 0.25px | | |
+| Mono | JetBrains Mono, Roboto Mono, ui-monospace, Menlo, Consolas at 12.5px | | IDs, keys, hashes, versions, scopes, endpoints, timestamps |
+| Focus | 2px accent ring with 2px offset; fields get a 2px primary border | | |
 
-Environment chips: `prod` amber, `test` blue, `dev` grey. The PROD band is amber with an icon and sits above the app bar. Dark theme: not built (the tokens make it a single block later).
+Environment chips: `prod` amber, `test` blue, `dev` grey. The PROD band is amber with an icon and sits above the app bar.
+
+### Theme switch
+
+`src/theme.ts` exports `theme`, `setTheme('system'|'light'|'dark')` and `applyTheme()`. The choice is stored in `localStorage` key `cloud.theme` (inside try/catch; "System" removes the key) and set as `data-theme` on `<html>`; System removes the attribute so `prefers-color-scheme` decides. `main.ts` applies it before mount. The control is the Theme segmented control in the account menu (top right avatar). `color-scheme` follows the theme so native controls and scrollbars match.
+
+### Firebase mapping
+
+| Firebase console | Here |
+|---|---|
+| Top bar 56px, product mark, project breadcrumb with env chip and dropdown, search, help, refresh, avatar | `header.appbar` in `Shell.vue`; the chip is `.env` (Production amber, Test blue, Dev grey) |
+| Left nav 256px, 40px rows, pill-end active highlight in the primary container, group captions | `aside nav` (Build, Engage, Manage), `NavIcon.vue` |
+| Page title 24px regular, grey description, filled pill primary action, outlined pill secondary, text tertiary | `.page-head`, `button.primary`, `button`, `.ui-btn-quiet` |
+| Tabs 48px with a 3px indicator and rounded top corners | `.tabs a[aria-current=page]::after` |
+| Cards 1px outline, 8px radius; tables 48px header, 52px rows | `.ui-card`, `.scroll` (36px rows in compact density) |
+| Outlined fields 56px, 4px radius, 2px primary border on focus | `label input`, `.ui-field` (label sits above the field, not floating) |
+| Dialogs 28px radius, text actions right-aligned; bottom sheets on phones | `Dialog.vue` + `firebase.css` (drag handle is a CSS pseudo-element) |
+| Snackbar bottom-left, dark | `Toast.vue`, `#notice` (above the tab bar on phones) |
+| Navigation bar 80px with a 64x32 active indicator | `.phone-tabs`, `.tab-ind` |
+| Material Symbols icons | `ui/Icon.vue`, `NavIcon.vue` (24px grid, filled path data, `aria-hidden`) |
+| Empty state: 120px illustration, 20px title, one filled button | `ui/Illustration.vue` in `EmptyState` and `Grid` |
 
 ## Rules
 
 - Logical CSS only (`inline-start`, `margin-inline-*`, `inline-size`). No physical left/right, even though the layout is LTR.
-- Touch targets 44px on phones. Visible focus ring.
+- Touch targets 48px on phones (44px for icon buttons in the app bar). Visible focus ring.
 - Status is never colour alone: chips have a dot and a word, banners have an icon, `Meter` prints a word.
 - Motion only in spinner, skeleton and refresh bar; all stop under `prefers-reduced-motion`.
-- No emoji. Icons come from `ui/Icon.vue` and `NavIcon.vue` (outline, one stroke).
+- No emoji. Icons come from `ui/Icon.vue` and `NavIcon.vue` (Material path data, filled, `currentColor`).
+- Colours are tokens only; hex and rgb values live in the `:root` blocks of `style.css` and nowhere else.
 - User-generated text renders in `<bdi>`, `dir="auto"` inputs, or a table cell (the Grid wraps cells in `<bdi>`), so Arabic and mixed strings keep their own direction. `.user-text` / `[dir=auto]` set `unicode-bidi: plaintext`.
 - Tajawal is declared with a `unicode-range` limited to Arabic blocks, so Latin text never uses it.
 - No Arabic characters in `src/` at all. The SSR harness scans for them.
 
 ## Layout
 
-- Top app bar, 56px: menu button (phones), logo and name, `project / env` picker, search (Ctrl/Cmd+K), refresh, help, account menu. The PROD band stacks above it (`.topstack`).
-- Desktop at 1024px and up: left navigation 256px, groups Build (Authentication, Database, Storage, Remote Config, Licenses), Engage (Notifications, Email, Analytics), Manage (Apps, API keys, Providers, Activity and backups, Usage and disk, Project settings), Overview on top. Content max width 1280. Below 1024px: bottom tab bar (Home, Config, Keys, Activity, More) and a More sheet.
+- Top app bar, 56px: menu button (phones), logo and name, project breadcrumb (name, env chip, arrow), search (Ctrl/Cmd+K), help, refresh, account avatar with the theme switch. The PROD band stacks above it (`.topstack`).
+- Desktop at 1024px and up: left navigation 256px, groups Build (Authentication, Database, Storage, Remote Config, Licenses), Engage (Notifications, Email, Analytics), Manage (Apps, API keys, Providers, Activity and backups, Usage and disk, Project settings), Overview on top. Content max width 1200 with 24px padding (16px on phones). Below 1024px: Material 3 navigation bar, 80px (Home, Config, Keys, Activity, More) and a More sheet.
 - Page anatomy (`Shell.vue`): breadcrumb, H1, one-line description, "Learn how it works" collapsible, primary action at the end of the toolbar, underlined tabs, toolbar, content. Text comes from `pageInfo` and `sectionTabs` in `labels.ts`.
 - Tables (`Grid.vue`): sticky header, 48px rows (36px compact), hover row, status chips (dot plus word), monospace ID columns with a copy button on hover, a three-dots row menu (`inline` prop keeps actions visible), empty state with one action. Under 630px rows become two-line cards.
 - Forms: label above the field, helper text below, grouped sections, sticky action bar in dialogs. Primary buttons stay enabled and show "No changes" inline when nothing differs; every other disabled control says why in `title` or nearby text.

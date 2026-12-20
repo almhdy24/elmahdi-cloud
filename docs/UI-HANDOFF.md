@@ -185,3 +185,34 @@ Supersedes the language and palette rules of rounds 2 to 4 (glossary, "developer
 - Live field messages (`idProblem`, `featureProblem`, `versionProblem`, `scopeProblem` in `api.ts`): Project ID, Environment ID, App ID, Config key, fingerprint, digest, custom feature.
 - Toast live region stays mounted; danger toasts use `role="alert"`.
 - Not checked in a browser: layout at 360px, focus order, the `:has()` selector for radio cards.
+
+## Round 7: Firebase console look, dark theme
+
+Checked by reading CSS and the SSR output only. Nothing was opened in a browser, so every visual claim below is from the stylesheet, not from a screen.
+
+- Tokens: Firebase (Material 3) light palette and a dark palette in `style.css`; the same names as before, plus `--outline`, `--surface-3`, `--faint`, `--amber*`, `--on-*`, `--hover`, `--press`, snackbar and shadow tokens. See `docs/UI-SYSTEM.md`.
+- `src/firebase.css` (new, loaded last) restyles the shell, buttons, fields, tables, chips, banners, dialogs, toast, empty states and the phone navigation bar without touching page markup.
+- Fonts: stack `Google Sans, Roboto, Segoe UI, system-ui`; Roboto 400 and 500 (latin) bundled from the new dev dependency `@fontsource/roboto` (about 30 kB of woff2 in the build). Google Sans is proprietary and is not shipped, so a machine without it shows Roboto.
+- Icons: `Icon.vue` and `NavIcon.vue` use Material path data (filled, 24px grid). The `box` icon and the Illustration are hand drawn. A harness check keeps every path inside the 24px grid; it cannot tell whether a shape looks right.
+- Theme: System, Light, Dark in the account menu (`src/theme.ts`, key `cloud.theme`).
+- Shell markup changes: avatar in the account menu, separator arrow and Help icon in the top bar, `tab-ind` wrapper in the phone tabs, `scrolled` class on the top stack (shadow once scrolled).
+- Not done, on purpose: floating labels (labels stay above fields so existing markup is untouched), a collapsible 72px nav rail (needs label markup), exact Google Sans.
+- Harness: `node test/ui/run.mjs` now also checks the theme switch, `setTheme` storage, that every `var(--x)` is defined, that both dark blocks carry every token, that no colour literal exists outside `:root`, and icon geometry. Each check was proven by a negative run.
+
+### Owner phone checklist (Round 7), on port 8787
+
+Open the console at 360px wide (phone) and again on a desktop window, once in light and once in dark (account menu, avatar, Theme).
+
+1. App bar: white (dark: near black) with a thin bottom line. Phone: menu icon, project name with its small env chip and a down arrow, search icon, refresh, round avatar with "O". Desktop: yellow-orange "EC" mark and "Elmahdi Cloud", a right-pointing arrow, then the project and chip, a rounded grey search field, help, refresh, avatar.
+2. Production: the amber PROD band above the bar and the chip reads Production in amber; Test is blue; Dev is grey.
+3. Scroll any long page: a faint shadow appears under the app bar.
+4. Left navigation (desktop): 256px wide, rows 40px, the current page highlighted in light blue with a rounded right end, small grey captions "Build", "Engage", "Manage", Material style icons.
+5. Phone bottom bar: 80px tall, the active tab has a pill behind its icon, labels under the icons, the toast appears above the bar.
+6. Page title is large and regular weight, description in grey, the main action is a filled blue pill on the right; tabs have a blue underline with rounded top corners.
+7. Tables: header on light grey, rows about 52px, thin dividers, hover tint. At 360px they turn into stacked cards with no sideways scroll.
+8. Forms: open Create key or New project: labels above fields, fields 56px tall with a 4px radius; focus turns the border blue and thicker; an invalid field turns red with its helper text.
+9. Dialogs: very rounded on desktop with Cancel and the main action as text buttons on the right; on the phone they slide up as a bottom sheet with a small handle on top. Danger dialogs keep a filled red confirm button.
+10. An empty list (a new project with no keys): a 120px outline picture, a title, one sentence and one filled button.
+11. Dark: no white patches, text readable on cards, chips, banners and the code boxes; check Overview, Keys, Licenses and a dialog.
+12. Theme choice survives a reload; System follows the phone setting.
+13. Compare against firebase.google.com: tell me what still looks different (spacing, icon shapes, colours) with a screenshot.
