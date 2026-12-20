@@ -48,7 +48,7 @@ final class Platform
             LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? ORDER BY a.slug',[$pid]),
             'allowed_scopes'=>[...Projects::SCOPES,...self::EXTRA]];
         $out['apps']=array_map([StoragePolicy::class,'decode'],$out['apps']);
-        if (in_array($section,['overview','ai','providers','security','objects','email'],true)) {
+        if (in_array($section,['overview','ai','providers','security','objects','email','notifications'],true)) {
             $out['providers']=$this->db->rows('SELECT service,settings,enabled,updated FROM connectors WHERE pid=?',[$pid]);
             foreach ($out['providers'] as &$row) $row['settings']=json_decode($row['settings'],true);
         }
