@@ -58,6 +58,8 @@ h2,h3{font-weight:500}h1{font-weight:500}
 .scroll,.workspace .scroll{border-radius:var(--radius-lg)}
 dialog{border-radius:var(--radius-lg);box-shadow:var(--shadow-dialog);border:0}
 dialog[open]{animation:ui-pop .18s ease-out}
+/* A modal dialog locks the page behind it, so a phone does not scroll the page while a sheet is open. */
+html:has(dialog[open]){overflow:hidden}
 dialog.destructive{border-block-start:5px solid var(--danger)}
 th{background:var(--surface-2)}tbody tr:hover{background:var(--surface-2)}
 a{font-weight:500;color:var(--accent)}
@@ -309,6 +311,8 @@ label small,.ui-field-hint,.hint{color:var(--muted);font-size:13px}
 .radio-card span{display:grid;gap:2px}.radio-card small{color:var(--muted)}
 .tools button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .ui-toast-region{display:contents}
+.ui-toast-text{flex:1;min-inline-size:0}
+.ui-toast-action{flex:none;background:transparent;color:inherit;border:0;font-weight:500;text-decoration:underline;min-block-size:44px;padding-inline:12px;margin-block:-8px;margin-inline-end:-8px;cursor:pointer}
 
 /* Push tab (Notifications). Logical properties and tokens only. */
 .push-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--space-5);align-items:start}
