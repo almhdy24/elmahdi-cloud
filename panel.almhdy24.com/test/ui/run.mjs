@@ -572,6 +572,24 @@ for(const fx of ['full.json','no-apps.json']){
  ok(cc.serviceForScope('backup.use')==='auth'&&cc.serviceForScope('feedback.write')===''&&cc.presets.some(p=>p.scopes.includes('feedback.write'))&&cc.presets.some(p=>p.scopes.includes('backup.use')),'cloudConfig: scopes and presets')
  ok(cc.missingServices(['backup.use'],['config']).join()==='auth'&&cc.missingServices(['backup.use'],['auth']).length===0,'cloudConfig: backup.use needs Authentication')
  ok(!cc.SERVER_ONLY_SCOPES.includes('feedback.write')&&!cc.SERVER_ONLY_SCOPES.includes('backup.use'),'cloudConfig: both are public-key scopes')
+// Round 8: UX review additions
+{
+ const msg=(await load('/messages.ts')).errors
+ ok(/phpMyAdmin/.test(msg.store_missing)&&/control-mysql\.sql/.test(msg.store_missing),'store_missing names phpMyAdmin and control-mysql.sql')
+ ok(/phpMyAdmin/.test(msg.schema_outdated)&&/ALTER TABLE projects/.test(msg.schema_outdated),'schema_outdated names phpMyAdmin and the ALTER')
+ let ran=0
+ api.inform('Moved.','ok',{label:'Undo',run:()=>{ran++}})
+ ok(api.toast.value==='Moved.'&&api.toastAction.value?.label==='Undo','toast carries an Undo action')
+ await api.toastAction.value.run();ok(ran===1,'toast action runs')
+ api.dismissToast();ok(api.toast.value===''&&api.toastAction.value===null,'dismissToast clears text and action')
+ api.inform('Plain.');ok(api.toastAction.value===null,'a plain toast has no action')
+ api.dismissToast()
+ const ov=await renderObj(comps.overview,'overview',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')));check('overview round 8',ov)
+ ok(/Cloudflare R2/.test(ov.html)&&!/>r2</.test(ov.html),'overview names providers')
+ ok(/2 collections/.test(ov.html),'overview pluralises collections')
+ const dlg=readFileSync(join(here,'../../src/ui.css'),'utf8')
+ ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
+}
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
