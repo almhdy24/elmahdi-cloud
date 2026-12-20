@@ -59,8 +59,12 @@ final config = CloudConfig.fromJson(await rootBundle.loadString('assets/elmahdi-
 final cloud = CloudApp.fromConfig(config, version: '1.0.0');
 ```
 
-`CloudConfig.fromJson(String)` / `fromMap(Map)` throw `CloudConfigError` (an `ArgumentError`, with `.reason`): `invalid_json`, `unsupported_version`, `missing_field`, `invalid_field`, `server_key`, `invalid_key`, `server_scope`. `CloudApp`, `CloudAuth`, `CloudLicenses` and `CloudPush` each have a `.fromConfig(config, ...)` constructor; they call the address in the file (`config.origin`). Tests: `dart run test/config.dart`.
+`CloudConfig.fromJson(String)` / `fromMap(Map)` throw `CloudConfigError` (an `ArgumentError`, with `.reason`): `invalid_json`, `unsupported_version`, `missing_field`, `invalid_field`, `server_key`, `invalid_key`, `server_scope`. `CloudApp`, `CloudAuth`, `CloudLicenses`, `CloudPush`, `CloudFeedback` and `CloudBackup` (`CloudBackup.fromConfig(config, auth)`) each have a `.fromConfig(config, ...)` constructor; they call the address in the file (`config.origin`). Tests: `dart run test/config.dart`.
 
 ## Where it is built
 
 `panel.almhdy24.com/src/cloudConfig.ts` (pure functions: `buildConfig`, `serialize`, `parseConfig`, identity checks, snippets), used by `components/ConfigFiles.vue` (Download = Blob + anchor, Copy) inside the key dialog and the Add-app wizard (`components/AddAppWizard.vue`). The CSP in `static/.htaccess` needs no change: no inline script or style, no eval, the download is a Blob link.
+
+## Scopes and presets
+
+`feedback.write` and `backup.use` are public-key scopes, so a config file may carry them (only `mail.send` and `licenses.manage` are refused). `backup.use` needs the Authentication service (`auth`) in the environment: the console's Add-app wizard and key dialog report it as a missing service. Console presets: *With feedback* (`config.read`, `flags.read`, `feedback.write`) and *With accounts and cloud backup* (`config.read`, `auth.start`, `backup.use`).

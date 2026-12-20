@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:elmahdi_cloud/elmahdi_cloud.dart';
 import 'package:elmahdi_cloud/elmahdi_cloud_app.dart';
 import 'package:elmahdi_cloud/elmahdi_cloud_auth.dart';
+import 'package:elmahdi_cloud/elmahdi_cloud_backup.dart';
+import 'package:elmahdi_cloud/elmahdi_cloud_feedback.dart';
 import 'package:elmahdi_cloud/elmahdi_cloud_push.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -36,6 +38,14 @@ Future<void> main() async {
     'scopes': ['config.read', 'documents.read'],
     'generated_at': '2026-12-20T10:00:00.000Z',
   };
+  {
+    final both = CloudConfig.fromJson(jsonEncode({...good, 'scopes': ['auth.start', 'backup.use', 'feedback.write']}));
+    check(both.hasScope('feedback.write') && both.hasScope('backup.use'), 'feedback.write and backup.use are public scopes a config file may carry');
+    final fb = CloudFeedback.fromConfig(both, installationKey: 'c' * 64);
+    check(fb.app == 'my-app' && fb.project == 'my-project', 'CloudFeedback.fromConfig');
+    final bk = CloudBackup.fromConfig(both, CloudAuth.fromConfig(both));
+    check(bk.app == 'my-app' && bk.environment == 'prod', 'CloudBackup.fromConfig');
+  }
   String json([Map<String, dynamic>? m]) => jsonEncode(m ?? good);
   Map<String, dynamic> with_(String k, Object? v) => {...good, k: v};
   Map<String, dynamic> without(String k) => {...good}..remove(k);

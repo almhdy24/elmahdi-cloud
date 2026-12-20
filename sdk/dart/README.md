@@ -143,6 +143,8 @@ final config = CloudConfig.fromJson(await rootBundle.loadString('assets/elmahdi-
 final cloud = CloudApp.fromConfig(config, version: '1.0.0');
 final auth = CloudAuth.fromConfig(config, device: 'phone');
 final push = CloudPush.fromConfig(config, installationKey: installation);
+final feedback = CloudFeedback.fromConfig(config, installationKey: installation);
+final backup = CloudBackup.fromConfig(config, auth);
 final licenses = CloudLicenses.fromConfig(config, installationKey: installation);
 ```
 
@@ -175,3 +177,45 @@ await push.unregister();                           // sign-out or account deleti
 ```
 
 When the user signs out, call `register` again without `accessToken` (or `unregister`) so the token is no longer linked to the account. A token is deleted by the server when Firebase reports it as no longer valid; the next `register` brings a healthy device back.
+
+## Feedback and bug reports
+
+`CloudFeedback` (`package:elmahdi_cloud/elmahdi_cloud_feedback.dart`) sends a report to the owner's inbox and reads the owner's public replies. It needs the `feedback.write` scope, the public key and the same installation key as `CloudPush`. Details and limits: `docs/FEEDBACK.md`.
+
+```dart
+final feedback = CloudFeedback(project: 'example', app: 'my-app', publicKey: publicKey, installationKey: installation);
+final receipt = await feedback.send(
+  kind: FeedbackKind.bug,                 // bug, idea, question, other
+  message: 'The app closes when I open settings.',   // 4000 UTF-8 bytes at most; sent exactly as written
+  contact: 'me@example.com',              // optional; the owner may answer by email
+  appVersion: '1.4.0', platform: 'android', locale: 'ar-SD',
+  extra: {'screen': 'settings'},          // 10 keys, 500 bytes
+  attachments: [FeedbackFile.fromBytes('screen.png', pngBytes)],   // 3 files, 1 MiB each: png, jpeg, webp, txt, pdf
+  accessToken: auth.session?.accessToken, // optional: the person can read it from another device
+);
+final mine = await feedback.mine();       // status (new/open/resolved) and the owner's replies
+await feedback.attach(receipt.id, [FeedbackFile.fromBytes('log.txt', logBytes)]);   // up to 3 files in total
+```
+
+Bad input throws `ArgumentError` before any request (control characters are refused, never stripped). `CloudError` helpers: `isFeedbackNotAllowed`, `isFeedbackLimit` (10 reports per installation per day), `isMessageTooLong`, `isUnsupportedType`, `isAttachmentLimit`, `retryable`, `retryAfter`. Sending the same text again within 10 minutes returns the same ticket (`receipt.duplicate`), so retrying after a timeout is safe. Do not put secrets in a report.
+
+## App data backups
+
+`CloudBackup` (`package:elmahdi_cloud/elmahdi_cloud_backup.dart`) keeps encrypted blobs of one signed-in user's app data in the cloud: `put`, `list`, `get`, `delete`. Needs the `backup.use` scope and the Authentication service; it uses a signed-in `CloudAuth` and refreshes its token as usual. Details and limits: `docs/APP-BACKUP.md`.
+
+**Encrypt before you upload.** The server stores the bytes as given and never reads them. The SDK computes and verifies a SHA-256 checksum (a download whose bytes do not match throws `BackupIntegrityError`); it does not encrypt.
+
+```dart
+final backup = CloudBackup(auth, project: 'example', app: 'my-app');
+final saved = await backup.put(encryptedBytes, name: 'settings', label: '1.4.0', expectedVersion: lastVersion);   // up to 5 MiB (the owner may set less)
+try {
+  final restored = await backup.get(name: 'settings');    // newest version, checksum verified
+  use(restored.bytes);
+} on CloudError catch (e) {
+  if (e.isBackupNotFound) { /* nothing stored yet */ }
+}
+final all = await backup.list();                           // versions and the app's limits
+await backup.delete(name: 'settings', version: 1);         // or every version of the name
+```
+
+`expectedVersion` (the version you last read, `0` for none) turns a lost update into `CloudError.isVersionConflict` with `currentVersion`; nothing is written. The server keeps the newest few versions per name (3 by default). Other typed errors: `isBackupTooLarge`, `isBackupQuota`, `isBackupDisabled`, `isBackupChecksum`, `isBackupNotAllowed`. A failed `put` never damages the previous version; retry a timeout with the same `idempotencyKey`. Deleting the account removes the backups.
