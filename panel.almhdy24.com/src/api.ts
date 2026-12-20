@@ -4,7 +4,9 @@ import {errors} from './messages'
 import {titles,done,actions,states,platforms,purposes,mailStates,flagTypes,envNames,pageInfo,sectionTabs,scopeInfo} from './labels'
 export {titles,pageInfo,sectionTabs,scopeInfo}
 export const local=location.hostname==='127.0.0.1'
-export const api=(local?'http://127.0.0.1:8788':'https://api.almhdy24.com')+'/api/v1/'
+// Development only: screenshots and tests may point the local console at another local API (for example the disposable one on 8789).
+const devApi=()=>{try{return import.meta.env.DEV?localStorage.getItem('cloud.api'):null}catch{return null}}
+export const api=(local?(devApi()||'http://127.0.0.1:8788'):'https://api.almhdy24.com')+'/api/v1/'
 export type Dict=Record<string,unknown>
 export interface Project {project:string;env:string;name:string;enabled:number;services:string[];version:number;revision:number;draft:string;description:string;quota:number;registration:boolean}
 export interface App {slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
