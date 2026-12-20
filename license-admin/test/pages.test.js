@@ -17,8 +17,7 @@ test('every page renders with realistic data in the configured time zone', async
     t.fake.seed.license({ label: 'Pending one' });
     t.fake.seed.license({ label: 'Forever', expires: null });
     const user = t.fake.seed.user();
-    t.fake.seed.trial({ subject: user.id }); t.fake.seed.trial({ status: 'expired' });
-    const pages = ['/', '/licenses', '/licenses?status=active&mode=device&search=Ahmed', '/licenses/new', `/licenses/new?user=${user.id}`, `/licenses/${lic.id}`, `/licenses/${lic.id}/events`, `/licenses/${lic.id}/revoke`, '/trials', '/trials?status=expired', '/users', '/users?search=user'];
+    const pages = ['/', '/licenses', '/licenses?status=active&mode=device&search=Ahmed', '/licenses/new', `/licenses/new?user=${user.id}`, `/licenses/${lic.id}`, `/licenses/${lic.id}/events`, `/licenses/${lic.id}/revoke`, '/users', '/users?search=user'];
     for (const p of pages) {
       const r = await t.client.get(p);
       assert.equal(r.status, 200, p);
@@ -44,8 +43,7 @@ test('hostile and Arabic data is escaped, direction-aware and clipped', async ()
     const b = t.fake.seed.license({ label: ARABIC });
     const c = t.fake.seed.license({ label: 'L'.repeat(5000), features: ['x'.repeat(3000)] });
     t.fake.seed.user({ name: HOSTILE, email: `${ARABIC}@example.org` });
-    t.fake.seed.trial({ subject: HOSTILE });
-    for (const p of ['/', '/licenses', `/licenses/${a.id}`, `/licenses/${b.id}`, `/licenses/${c.id}`, `/licenses/${a.id}/revoke`, '/users?search=' + encodeURIComponent('رخصة'), '/users?search=sample', '/trials', `/licenses?search=${encodeURIComponent(HOSTILE)}`]) {
+    for (const p of ['/', '/licenses', `/licenses/${a.id}`, `/licenses/${b.id}`, `/licenses/${c.id}`, `/licenses/${a.id}/revoke`, '/users?search=' + encodeURIComponent('رخصة'), '/users?search=sample', `/licenses?search=${encodeURIComponent(HOSTILE)}`]) {
       const r = await t.client.get(p);
       assert.ok(r.status === 200 || r.status === 422, `${p} ${r.status}`);
       assert.ok(!r.text.includes('<script>alert'), p);
@@ -70,7 +68,7 @@ test('empty lists show an empty state with one action', async () => {
     assert.equal(home.status, 200); assert.match(home.text, /Nothing expires/); assert.match(home.text, /No events yet/);
     assert.match((await t.client.get('/licenses')).text, /No licenses yet\. Issue one/);
     assert.match((await t.client.get('/licenses?status=active')).text, /No licenses match these filters/);
-    assert.match((await t.client.get('/trials')).text, /No trials yet/);
+    assert.equal((await t.client.get('/trials')).status, 404);
     assert.match((await t.client.get('/users')).text, /Find app users/);
     assert.match((await t.client.get('/users?search=zzzz')).text, /No users match/);
   } finally { await t.close(); }
@@ -83,13 +81,13 @@ test('missing, null and odd fields never break a page', async () => {
     const odd = [{ id: 'x1' }, { id: 'x2', label: null, mode: 'weird', status: 'strange', features: 'nope', devices: null, seats: 'many', expires: 'soon', created: -5 }, { id: 'x3', label: 12345, features: [1, null, {}], expires: 99999999999999999, created: 'now' }, {}];
     const raw = (body) => { t.fake.control.raw = { status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }; };
     raw({ ok: true, licenses: odd, more: true, events: [{}, null, { action: 'zzz', created: 'x' }], trials: [{}, { id: 1, status: 'weird', features: null }], users: [{}, { id: 7 }], license: odd[1] });
-    for (const p of ['/', '/licenses', '/licenses/x1', '/licenses/x1/events', '/licenses/x1/revoke', '/trials', '/users?search=ab']) {
+    for (const p of ['/', '/licenses', '/licenses/x1', '/licenses/x1/events', '/licenses/x1/revoke', '/users?search=ab']) {
       const r = await t.client.get(p);
       assert.ok(r.status < 500, `${p} ${r.status}`);
       clean(r.text, p);
     }
     raw({ ok: true });
-    for (const p of ['/', '/licenses', '/trials', '/users?search=ab', '/licenses/x1']) assert.ok((await t.client.get(p)).status < 500, p);
+    for (const p of ['/', '/licenses', '/users?search=ab', '/licenses/x1']) assert.ok((await t.client.get(p)).status < 500, p);
     raw([1, 2]);
     assert.equal((await t.client.get('/licenses')).status, 502);
   } finally { await t.close(); }

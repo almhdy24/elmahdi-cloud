@@ -217,7 +217,7 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
   };
 
   H.dashboard = async (ctx) => {
-    const [listed, trialsPage] = await Promise.all([read('list', { limit: 100 }), read('trials', { status: 'active', limit: 100 })]);
+    const listed = await read('list', { limit: 100 });
     const licenses = arr(listed.licenses);
     const events = [];
     await Promise.all(licenses.slice(0, 5).map(async (l) => {
@@ -227,7 +227,7 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
       } catch { /* a missing timeline must not hide the overview */ }
     }));
     events.sort((a, b) => int(b.created) - int(a.created));
-    html(ctx, 200, views.dashboard(ctx, { licenses, more: !!listed.more, trials: { n: arr(trialsPage.trials).length, more: !!trialsPage.more }, events: events.slice(0, 10), flash: ctx.url.searchParams.get('ok') }));
+    html(ctx, 200, views.dashboard(ctx, { licenses, more: !!listed.more, events: events.slice(0, 10), flash: ctx.url.searchParams.get('ok') }));
   };
 
   const offsetOf = (url) => { const n = Number(url.searchParams.get('offset') || 0); return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : 0; };
@@ -325,28 +325,6 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
     }
   };
 
-  async function renderTrials(ctx, { error, failed, flash = {} } = {}) {
-    const status = ['active', 'expired', 'reset'].includes(ctx.url.searchParams.get('status')) ? ctx.url.searchParams.get('status') : '';
-    const offset = offsetOf(ctx.url);
-    const r = await read('trials', { ...(status ? { status } : {}), limit: PAGE, offset });
-    const idemFor = (name) => (failed && failed.name === name ? failed.idem : newIdem());
-    html(ctx, error ? describe(error).http : 200, views.trials(ctx, { rows: arr(r.trials).map(obj), status, offset, limit: PAGE, more: !!r.more, idem: idemFor, error, flash }));
-  }
-  H.trials = async (ctx) => renderTrials(ctx, { flash: { key: ctx.url.searchParams.get('ok'), n: ctx.url.searchParams.get('n') } });
-
-  H.trialReset = async (ctx) => {
-    const form = ctx.form, key = idemOf(form);
-    const trial = idLike(form.trial), subject = idLike(form.subject);
-    try {
-      if (!!trial === !!subject) throw new AppError('invalid_form', { http: 400 });
-      const r = await change(ctx, 'trial-reset', trial ? { trial } : { subject }, key, trial ? { trial } : { subject });
-      const n = Number.isInteger(r.data.reset) ? Math.min(r.data.reset, 999) : 0;
-      redirect(ctx, `/trials?ok=trial_reset&n=${n}`);
-    } catch (e) {
-      if (!(e instanceof AppError)) throw e;
-      await renderTrials(ctx, { error: e, failed: { name: trial ? 'trial-' + trial : subject ? 'trial-account' : '', idem: key } });
-    }
-  };
 
   H.users = async (ctx) => {
     const search = str(ctx.url.searchParams.get('search')).trim().slice(0, 80);
@@ -400,8 +378,6 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
     ['GET', /^\/licenses\/([A-Za-z0-9_-]{1,32})\/events$/, H.events, 'auth'],
     ['GET', /^\/licenses\/([A-Za-z0-9_-]{1,32})\/revoke$/, H.revokeForm, 'auth'],
     ['POST', /^\/licenses\/([A-Za-z0-9_-]{1,32})\/(invite|extend|release|cancel|revoke)$/, H.action, 'auth'],
-    ['GET', /^\/trials$/, H.trials, 'auth'],
-    ['POST', /^\/trials\/reset$/, H.trialReset, 'auth'],
     ['GET', /^\/users$/, H.users, 'auth'],
     ['GET', /^\/users\.json$/, H.usersJson, 'auth'],
   ];

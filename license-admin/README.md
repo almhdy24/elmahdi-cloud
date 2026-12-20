@@ -2,7 +2,7 @@
 
 A small admin panel for the licenses of your own apps, using the license admin API of Elmahdi Cloud (`docs/API.md`). It is its own Node.js app, so the secret server key stays on your server and never reaches a browser. Node 20 or newer, no dependencies, nothing to install.
 
-Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue license (the one-time `lic_` code is shown once with a Copy button), replacement code, Extend, Release device, Cancel code, Revoke (type the label or ID), Trials (reset by trial or account), Users search.
+Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue license (the one-time `lic_` code is shown once with a Copy button), replacement code, Extend, Release device, Cancel code, Revoke (type the label or ID), Users search.
 
 ## 1. Get the server key (console)
 
@@ -88,3 +88,7 @@ Scrypt login with a per-address and global failure limiter (the owner can be loc
 ## 8. Tests
 
 `npm test` runs `node --test` against a fake API that follows `docs/API.md`; `npm run check` runs `node --check` on all files. `test/live-check.js` (not run by default) calls the real API with the key from the environment (`LIVE_WRITE=1` also issues and revokes one throwaway license).
+
+## Scope
+
+Licenses are project-wide, so the Licenses list, each license detail and its events cover every app of the project, not only the app that owns the server key. Trials are not part of this tool: use the console (Licenses, trials) for them.
