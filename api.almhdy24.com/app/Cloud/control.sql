@@ -3,7 +3,7 @@ CREATE TABLE projects (
  description TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
  services TEXT NOT NULL DEFAULT '["config"]', quota INTEGER NOT NULL DEFAULT 5,
  version INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 0,
- draft TEXT NOT NULL DEFAULT '[]', UNIQUE(project,env)
+ draft TEXT NOT NULL DEFAULT '[]', trashed_at INTEGER, purge_after INTEGER, purge_started INTEGER, UNIQUE(project,env)
 );
 CREATE TABLE keys (
  id TEXT PRIMARY KEY, pid TEXT NOT NULL REFERENCES projects, digest TEXT UNIQUE NOT NULL,

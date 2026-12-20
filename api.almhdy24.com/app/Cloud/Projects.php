@@ -9,6 +9,13 @@ final class Projects
 
     public function __construct(public Db $db, public string $root,private string $secret = '',private ?ProviderHttp $http = null) {}
 
+    private ?Trash $trash=null;
+
+    public function trash(): Trash
+    {
+        return $this->trash ??= new Trash($this->db,$this->root,$this->secret,$this->http);
+    }
+
     public function platform(): Platform
     {
         return new Platform($this->db,$this->secret);
@@ -55,10 +62,12 @@ final class Projects
         return new SqliteDatabase($store,$subject);
     }
 
+    /** A trashed environment is invisible to apps and to every owner action except the Trash ones (410 `project_trashed`). */
     public function find(string $project, string $env): array
     {
         $row = $this->db->one('SELECT * FROM projects WHERE project=? AND env=?', [Fault::slug($project), Fault::slug($env)]);
         Fault::check($row, 'unknown_project',404);
+        Fault::check(empty($row['trashed_at']), 'project_trashed',410);
         $row['services'] = json_decode($row['services'],true);
         return $row;
     }
@@ -108,7 +117,7 @@ final class Projects
         $dataPath=$this->location($p,$target,'data');
         unset($p['id'],$p['type'],$p['client'],$p['origin']);
         $p['registration']=!in_array('closed_registration',$p['services'],true);
-        $out = ['projects'=>$this->db->rows('SELECT project,env,name FROM projects ORDER BY project,env'),'selected'=>$p];
+        $out = ['projects'=>$this->db->rows('SELECT project,env,name FROM projects WHERE '.$this->trash()->live().' ORDER BY project,env'),'selected'=>$p];
         $section = $in['section'] ?? 'config';
         Fault::check(is_string($section));
         $report=$section==='analytics' && isset($in['report']);
@@ -175,7 +184,11 @@ final class Projects
     {
         $this->platform()->install();
         if ($action==='health') return Health::check($this->db,$this->root);
-        $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects ORDER BY rowid LIMIT 1');
+        if (in_array($action,['trash','trash-list','trash-restore','trash-purge'],true)) {
+            return match($action) {'trash'=>$this->trash()->trash($in),'trash-list'=>$this->trash()->items(),'trash-restore'=>$this->trash()->restore($in),default=>$this->trash()->purge($in)};
+        }
+        $this->trash()->ready();   // SQLite gains the Trash columns here; MySQL needs the ALTER in docs/DEPLOY-PLESK.md
+        $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects WHERE '.$this->trash()->live().' ORDER BY rowid LIMIT 1');
         $project = Fault::slug($in['project'] ?? $first['project'] ?? '');
         $env = Fault::slug($in['env'] ?? $first['env'] ?? 'prod');
         if (in_array($action,['disk','disk-settings'],true)) {
@@ -193,7 +206,9 @@ final class Projects
         return $this->db->atomic(function () use ($action,$in,$project,$env) {
             $result = [];
             if ($action==='create') {
-                Fault::check(!$this->db->one('SELECT id FROM projects WHERE project=? AND env=?',[$project,$env]),'duplicate',409);
+                $existing=$this->db->one('SELECT * FROM projects WHERE project=? AND env=?',[$project,$env]);
+                Fault::check(!$existing || empty($existing['trashed_at']),'trashed',409);   // a trashed id stays reserved until it is erased
+                Fault::check(!$existing,'duplicate',409);
                 Fault::check($this->db->one('SELECT count(*) n FROM projects')['n'] < 12,'project_limit');
                 $id = bin2hex(random_bytes(16));
                 $columns=$this->db->hasColumn('projects','type');

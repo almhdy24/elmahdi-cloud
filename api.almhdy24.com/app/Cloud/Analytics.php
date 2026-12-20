@@ -47,7 +47,7 @@ final class Analytics
         }
         // Only compare environments belonging to the selected project. Never expose other projects' traffic.
         $environments=$db->rows("SELECT p.env,$columns FROM projects p LEFT JOIN usage_daily u
-            ON u.pid=p.id AND u.day BETWEEN ? AND ? AND $metrics WHERE p.project=? GROUP BY p.env ORDER BY p.env",
+            ON u.pid=p.id AND u.day BETWEEN ? AND ? AND $metrics WHERE p.project=? ".($db->hasColumn('projects','trashed_at')?'AND p.trashed_at IS NULL ':'')."GROUP BY p.env ORDER BY p.env",
             [$from,$to,$project['project']]);
         return compact('from','to','today','minimum','app','offset','rows','environments','event','daily')+
             ['more'=>count($events)>50,'events'=>array_slice($events,0,50)];

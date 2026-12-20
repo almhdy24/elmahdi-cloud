@@ -114,7 +114,7 @@ final class Owner
             return [];
         }
         if ($row['seen'] < $now-60) $this->db->query('UPDATE sessions SET seen=? WHERE digest=?', [$now,$digest]);
-        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge'], true)) $this->password($in);
+        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge','trash','trash-purge'], true)) $this->password($in);
         // Deleting a stored file cannot be undone. Single documents and reversible user changes keep the session-only gate.
         if ($action === 'file' && ($in['op'] ?? '') === 'delete') $this->password($in);
         return null;

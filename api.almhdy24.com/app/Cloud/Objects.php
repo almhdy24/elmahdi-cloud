@@ -56,6 +56,17 @@ final class Objects
         $this->sweep($app['pid'],20);
     }
 
+    /** Queues every object of one environment for deletion and makes them due now (permanent delete of a trashed environment). */
+    public function enqueueAll(string $pid): void
+    {
+        $this->queue();
+        $this->db->atomic(function () use ($pid) {
+            $this->db->query("INSERT OR IGNORE INTO remote_cleanup(id) SELECT id FROM remote_files WHERE pid=?",[$pid]);
+            $this->db->query("UPDATE remote_files SET state='deleting' WHERE pid=?",[$pid]);
+            $this->db->query("UPDATE remote_cleanup SET next_at=0 WHERE id IN (SELECT id FROM remote_files WHERE pid=?)",[$pid]);
+        });
+    }
+
     /** Lazy retry of queued deletions with exponential backoff, capped at one day. */
     public function sweep(string $pid,int $limit=3): void
     {

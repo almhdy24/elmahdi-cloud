@@ -10,6 +10,7 @@ final class Gateway extends BaseController
     private bool $local = false;
     private Projects $projects;
     private array $auth;
+    private $lock=null;
 
     public function health()
     {
@@ -36,6 +37,7 @@ final class Gateway extends BaseController
             Fault::check(is_file($root.'owner.php'),'not_initialized',503);
             $lock = fopen($root.'gate.lock','c');
             Fault::check($lock && flock($lock,($exclusive ? LOCK_EX : LOCK_SH)|LOCK_NB),'busy',503);
+            $this->lock=$lock;
             if ($this->local) {
                 Fault::check($_SERVER['HTTP_HOST']===('127.0.0.1:'.$_SERVER['SERVER_PORT']), 'origin',403);
             }
@@ -141,8 +143,17 @@ final class Gateway extends BaseController
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,
                     'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
             }
+            if ($this->projects->trash()->due()>0 && $this->lock) {
+                // Erasing files must not overlap app requests; when one is running the sweep waits for a later owner request.
+                if (flock($this->lock,LOCK_EX|LOCK_NB)) $this->projects->trash()->auto();
+                else Fault::check(flock($this->lock,LOCK_SH|LOCK_NB),'busy',503);   // a failed upgrade may have released the shared lock
+            }
+            if (in_array($action,['trash','trash-restore','trash-purge'],true)) {
+                $key=$this->request->getHeaderLine('Idempotency-Key');
+                if ($key!=='') return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
+            }
             return $this->projects->handle($action,$in);
-        },$action==='restore');
+        },in_array($action,['restore','trash-purge'],true));
     }
 
     public function webhook(string $project,string $env)

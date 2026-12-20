@@ -1,6 +1,7 @@
 -- Elmahdi Cloud: console (control) database for MySQL 8.0.13+ / MariaDB 10.4+.
 -- Safe to import more than once: it only creates what is missing and never drops or empties anything.
 -- Import in phpMyAdmin (Plesk > Databases > phpMyAdmin > Import) into the empty database named in .env.
+-- Trash (added later): on a database imported before it, run the ALTER in docs/DEPLOY-PLESK.md once; CREATE TABLE IF NOT EXISTS cannot add columns. Until then the console answers `schema_outdated` for Trash actions and everything else keeps working.
 -- Per-environment data (documents, users, files) stays in SQLite files under writable/cloud/. This file holds only console state.
 SET NAMES utf8mb4;
 
@@ -10,6 +11,7 @@ CREATE TABLE IF NOT EXISTS projects (
  services VARCHAR(512) NOT NULL DEFAULT '["config"]', quota BIGINT NOT NULL DEFAULT 5,
  version BIGINT NOT NULL DEFAULT 1, revision BIGINT NOT NULL DEFAULT 0,
  draft MEDIUMTEXT NOT NULL DEFAULT ('[]'),
+ trashed_at BIGINT NULL, purge_after BIGINT NULL, purge_started BIGINT NULL,
  PRIMARY KEY (id), UNIQUE KEY project_env (project, env)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
