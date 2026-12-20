@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import {view,p,change,busy,typedFor,isProd} from '../api'
+import {useRoute,useRouter} from 'vue-router'
+import {view,p,change,busy,typedFor,isProd,ctx,data,run,request,inform,choose,link} from '../api'
 import Dialog from '../components/Dialog.vue'
+import TrashPanel from '../components/TrashPanel.vue'
+const route=useRoute(),router=useRouter()
 
 const options:Record<string,string>={auth:'Authentication',config:'Remote Config',database:'Database',storage:'Storage',licenses:'Licenses'}
 function read(){
@@ -44,8 +47,27 @@ function review(){
  if(original.value.quota===f.value.quota && original.value.services.length===f.value.services.length&&!removed.value.length)return save()
  mode.value='save'
 }
+const trashing=ref<'env'|'project'>()
+const trashTyped=computed(()=>trashing.value==='project'?ctx.project:ctx.project+'/'+ctx.env)
+const siblings=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length)
+async function trash(password:string){
+ const scope=trashing.value!
+ const body=scope==='project'?{project:ctx.project,confirm:ctx.project,password}:{project:ctx.project,env:ctx.env,confirm:ctx.project+'/'+ctx.env,version:p.value.version,password}
+ await run(()=>request('trash',body))
+ inform('Moved to Trash. Restore it there within 30 days.')
+ const rest=data.value.projects.filter(x=>scope==='project'?x.project!==ctx.project:!(x.project===ctx.project&&x.env===ctx.env))
+ trashing.value=undefined
+ if(rest.length)await choose(rest[0].project,rest[0].env)
+ else{view.value=undefined;await router.push({name:'welcome'})}
+}
 </script>
 <template>
+<div class="linkbar">
+ <RouterLink :aria-current="route.query.tab!=='trash'?'page':undefined" :to="link('settings')">Settings</RouterLink>
+ <RouterLink :aria-current="route.query.tab==='trash'?'page':undefined" :to="link('settings',{tab:'trash'})">Trash</RouterLink>
+</div>
+<TrashPanel v-if="route.query.tab==='trash'"/>
+<template v-else>
 <form id="settings" @submit.prevent="review">
  <label>Project name<input dir="auto" v-model.trim="f.name" required maxlength="90"></label>
  <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
@@ -60,6 +82,10 @@ function review(){
  <p v-if="dirty">Save or discard the form changes first.</p>
  <div class="row"><p>{{original.enabled?'While paused, apps cannot reach any service.':'Apps regain access to the enabled services.'}}</p>
  <button :class="{danger:original.enabled}" :disabled="busy||dirty" @click="mode='enabled'">{{original.enabled?'Pause environment':'Resume environment'}}</button></div>
+ <div class="row"><p>Apps lose access at once. Everything is kept for 30 days in Trash and can be restored. Backups do not cover console data (keys, apps, licenses, settings).</p>
+ <button class="danger" :disabled="busy||dirty" @click="trashing='env'">Move environment to Trash</button></div>
+ <div class="row"><p>Moves all {{siblings}} environment{{siblings===1?'':'s'}} of <bdi>{{ctx.project}}</bdi> to Trash together.</p>
+ <button class="danger" :disabled="busy||dirty" @click="trashing='project'">Move project to Trash</button></div>
  <div class="row"><p>{{original.registration?'Registration is open. Closing it does not affect existing users.':'Opening it lets anyone create a user when Authentication is on.'}}</p>
  <button :disabled="busy||dirty" @click="mode='registration'">{{original.registration?'Close registration':'Open registration'}}</button></div>
 </section>
@@ -69,4 +95,9 @@ function review(){
  <p v-if="removed.includes('auth')" class="warning">Turning off Authentication ends all user sessions.</p>
  <p v-if="dataOff" class="warning">Apps lose access to the data of disabled services. The data is kept.</p>
 </Dialog>
+<Dialog v-if="trashing" :title="trashing==='project'?'Move project to Trash?':'Move environment to Trash?'" tone="danger" confirm="Move to Trash" password :typed="trashTyped" :submit="trash" @close="trashing=undefined">
+ <p>{{trashing==='project'?'Every environment of this project':'This environment'}} stops answering apps immediately: keys, sign-in, push, licenses and scheduled work stop. Nothing is deleted for 30 days. Restore it from Project settings, Trash, or delete it permanently there.</p>
+ <p class="hint">A name in Trash stays reserved and still counts toward the limit of 12 environments until it is deleted permanently.</p>
+</Dialog>
+</template>
 </template>

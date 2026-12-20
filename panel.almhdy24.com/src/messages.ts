@@ -54,6 +54,11 @@ export const errors:Record<string,string>={
  sigv4_unavailable:'curl on the server has no SigV4 support, so R2 cannot work. Update PHP or curl.',mail_failed:'Sending the email failed. Check the provider settings.',
  invalid_backends:'The allowed storage backends are not valid.',invalid_storage_default:'The default storage must be one of the allowed backends.',
  refresh_reuse:'A refresh token was reused, so every session of that account was ended.',
+ // trash
+ project_trashed:'This environment is in Trash. Restore it from Project settings, Trash.',trashed:'That name belongs to an environment in Trash. Restore it or delete it permanently first.',
+ already_trashed:'It is already in Trash. Open Project settings, Trash to restore it.',not_trashed:'It is not in Trash. Move it to Trash before deleting it permanently.',too_soon:'It was moved to Trash less than a minute ago. Wait a moment, then delete it permanently.',
+ purging:'A permanent delete already started for this item. Finish it; it cannot be restored.',wrong_confirmation:'The typed name does not match. Type it exactly as shown.',
+ schema_outdated:'The console database needs one change before Trash works: run the ALTER TABLE from docs/DEPLOY-PLESK.md in phpMyAdmin, then try again.',purge_failed:'A file could not be removed. Nothing else was deleted. Try again.',
  // push
  invalid_token:'The push token is not valid.',invalid_platform:'The platform must be android, ios, web or macos.',invalid_locale:'The locale is not valid. Example: ar-SD.',
  invalid_topic:'A topic uses lowercase letters, digits, hyphens and underscores, starts with a letter and holds no personal data or long numbers.',

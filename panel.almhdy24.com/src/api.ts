@@ -114,7 +114,7 @@ let loadedKey=''
 const viewKey=()=>[ctx.project,ctx.env,ctx.target,ctx.section].join('/')
 export const typedFor=()=>ctx.project+'/'+ctx.env
 export const isProd=computed(()=>ctx.env==='prod')
-export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number}>()
+export const secretMeta=ref<{kind?:string;scopes?:string[];until?:number;app?:string}>()
 export function forgetSecret(){secret.value='';secretTitle.value='';secretMeta.value=undefined}
 const fmtDate=new Intl.DateTimeFormat('en-US',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
 const fmtClock=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Khartoum',hourCycle:'h23'})
@@ -177,12 +177,12 @@ export async function change(action:string,body:object={},headers:Record<string,
    return
   }
   if(r.secret){
-   const input=body as {kind?:string;scopes?:string[];key_id?:string}
+   const input=body as {kind?:string;scopes?:string[];key_id?:string;app?:string}
    const key=input.key_id?data.value.keys?.find(k=>k.id===input.key_id):undefined
    const meta=(r.secretMeta??r) as {kind?:string;scopes?:string[]}
    const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
    const scopes=meta.scopes||(key?parseList(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
-   secretMeta.value={kind,scopes,until:Number(r.until)||undefined}
+   secretMeta.value={kind,scopes,until:Number(r.until)||undefined,app:input.app||key?.app||undefined}
    secretTitle.value=r.until?'One-time code, valid until '+date(Number(r.until)):'Copy the key now'
    secret.value=String(r.secret)
   }
@@ -201,7 +201,15 @@ export async function choose(project:string,env:string,target=''){
 export function scopesFor(app:string){return data.value.apps.find(a=>a.slug===app)?.scopes??[]}
 
 export {relTime,isolate,num,formatBytes,formatQty,formatOf,qtyBytes,pctOf,hasLimit,bytesText,BLOCKED} from './format'
-export function describeAction(action:string):string{return Object.hasOwn(actions,action)?actions[action]:action}
+export function describeAction(action:string):string{
+ if(typeof action!=='string')return action
+ if(Object.hasOwn(actions,action))return actions[action]
+ // Owner-level Trash rows carry the item: "trash-purge:my-app/prod".
+ const [head,item]=action.split(':')
+ return item&&Object.hasOwn(actions,head)?actions[head]+' · '+item:action
+}
+export interface TrashItem {project:string;env:string;name:string;trashed_at:number;purge_after:number;days_left:number;purging:boolean;erasable_at:number;bytes:number;remote_files:number}
+export interface TrashList {items:TrashItem[];schema_outdated:boolean;retention_days:number}
 export function formatState(value:string){return Object.hasOwn(states,value)?states[value]:value}
 
 export const formatPlatform=(v:string)=>Object.hasOwn(platforms,v)?platforms[v]:v

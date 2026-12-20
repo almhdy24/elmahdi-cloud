@@ -34,7 +34,8 @@ export const done:Record<string,string>={
  restore:'Backup restored. Resume the environment when you have checked it.',user:'User updated.',file:'File deleted permanently.',document:'Document updated.',
  collection:'Schema saved.',notify:'Message published.',withdraw:'Message withdrawn.',license:'License updated.',
  'license-policy':'License policy saved.','trial-settings':'Trial settings saved.','trial-reset':'Trial reset. The device or account can start a new one.',connector:'Provider saved.','email-settings':'Email settings saved.',
- 'ai-route':'Route saved.','disk-settings':'Quota saved.','push-purge':'Push data removed.'
+ 'ai-route':'Route saved.','disk-settings':'Quota saved.','push-purge':'Push data removed.',
+ trash:'Moved to Trash. Apps can no longer reach it.','trash-restore':'Restored from Trash.','trash-purge':'Deleted permanently.'
 }
 /** Audit log wording. */
 export const actions:Record<string,string>={
@@ -43,6 +44,7 @@ export const actions:Record<string,string>={
  collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy','trial-settings':'Update trial settings','trial-reset':'Reset a trial',backup:'Create backup',
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',
  withdraw:'Withdraw message','disk-settings':'Update disk quota','owner-login':'Owner signed in','owner-login-failed':'Failed sign-in',
+ trash:'Move to Trash','trash-restore':'Restore from Trash','trash-purge':'Delete permanently','trash-auto-purge':'Deleted automatically after 30 days in Trash','trash-purge-abandoned':'Deleted permanently (cloud files left in the bucket)',
  'push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
 }
 
