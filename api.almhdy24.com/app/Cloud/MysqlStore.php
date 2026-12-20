@@ -58,6 +58,8 @@ final class MysqlStore implements Db
         $t = preg_replace('/DELETE\s+FROM\s+(\w+)\s+WHERE\s+rowid\s+IN\s*\(\s*SELECT\s+rowid\s+FROM\s+\1\s+WHERE\s+(.+?)\s+LIMIT\s+(\d+)\s*\)/is', 'DELETE FROM $1 WHERE $2 LIMIT $3', $t);
         // MySQL refuses LIMIT inside IN (...): wrap the sub-select in a derived table.
         $t = preg_replace('/\b(NOT\s+IN|IN)\s*\(\s*(SELECT\s+(\w+)\s+FROM\s+\w+\s+WHERE\s+.+?\s+LIMIT\s+\d+)\s*\)/is', '$1 (SELECT $3 FROM ($2) AS lim)', $t);
+        // MySQL 8 has no CAST(x AS INTEGER) (MariaDB and SQLite do); SIGNED is accepted everywhere.
+        $t = preg_replace('/\bAS\s+INTEGER\s*\)/i', 'AS SIGNED)', $t);
         $t = preg_replace('/,\s*rowid\s+DESC\b/i', '', $t);
         if (preg_match('/FROM\s+projects\b/i', $t)) $t = preg_replace('/ORDER\s+BY\s+rowid\b/i', 'ORDER BY project,env', $t);
         $t = preg_replace_callback("/\bGLOB\s+'([^']*)'/i", fn($m) => "LIKE '".str_replace('*', '%', addcslashes($m[1], '%_'))."'", $t);
