@@ -57,6 +57,35 @@ Do not log the invitation. On a timeout after redemption, call check() before re
 Protected data requests require their own service scopes and the same session and installation headers. See LICENSING.md in the main project. A client-side check alone cannot prevent a modified client from enabling offline features. This release provides online checks only.
 
 
+## Free trial
+
+A server-enforced trial (owner enables it per app in the console, off by default). One trial per installation key, hardware fingerprint and account, so reinstalling does not restart it. The client never sends time.
+
+```dart
+final trial = await licenses.startTrial();      // idempotent: same installation, same trial
+if (trial.isActive) { /* unlock trial.features for trial.remainingSeconds */ }
+final status = await licenses.trialStatus();    // eligible, active, expired, converted or disabled
+```
+
+`startTrial()` needs an `installationKey`; pass `accessToken` when the user is signed in. A redeemed or admin-issued license makes the state `converted`. When the app is named, `check()` also includes the features of an active trial.
+
+## License admin (server side only)
+
+`CloudLicenseAdmin` takes a server key (`ecs_`) with the `licenses.manage` scope. Never ship it in an app. Changes send an `Idempotency-Key` (generated, or pass `idempotencyKey` to retry safely).
+
+```dart
+final admin = CloudLicenseAdmin(project: 'waraqatak', app: 'waraqatak-api', serverKey: serverKey);
+final issued = await admin.issue(label: 'Ahmed', mode: 'device', features: ['pro'], days: 30);
+print(issued.code); // lic_... shown once
+final page = await admin.list(status: 'active', limit: 50);
+await admin.extend(issued.id, 30);
+await admin.resetTrial(subject: userId);
+admin.close();
+```
+
+Methods: `list get events searchUsers trials issue invite extend revoke release cancelCode resetTrial`. Errors are `CloudError` (status, code, details, retryAfter).
+
+
 ## Registered App storage
 
 Version 2 requires the App ID in both clients. For storage use an App public key with the selected scopes and an access token from that App's Authentication realm. When a storage license is enforced, also pass installationKey and hardwareFingerprint as applicable.

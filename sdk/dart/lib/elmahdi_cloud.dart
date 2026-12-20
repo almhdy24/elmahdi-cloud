@@ -34,6 +34,34 @@ final class LicenseAccess {
   bool allows(String feature) => features.contains(feature);
 }
 
+/// Free trial state. [state] is eligible, active, expired, converted or disabled.
+final class CloudTrial {
+  final String state;
+  final DateTime? started, expires;
+  final Set<String> features;
+  final int remainingSeconds, days;
+  final DateTime serverTime;
+  /// True only for a trial this call just created. Absent on status calls.
+  final bool created;
+  CloudTrial._(Map<String, dynamic> r)
+      : state = r['state'] as String,
+        started = _time(r['started']),
+        expires = _time(r['expires']),
+        features = Set.unmodifiable((r['features'] as List).cast<String>()),
+        remainingSeconds = r['remaining_seconds'] as int,
+        days = r['days'] as int,
+        serverTime = _time(r['server_time'])!,
+        created = r['created'] == true;
+  static DateTime? _time(Object? v) =>
+      v == null ? null : DateTime.fromMillisecondsSinceEpoch((v as int) * 1000, isUtc: true);
+  bool get isActive => state == 'active';
+  bool get isExpired => state == 'expired';
+  bool get isEligible => state == 'eligible';
+  /// A license replaced the trial: use [LicenseAccess] from check().
+  bool get isConverted => state == 'converted';
+  bool allows(String feature) => (isActive || isConverted) && features.contains(feature);
+}
+
 /// Call once per installation and project. Persist in the OS secure store
 /// before redeeming any code. Never use a public identifier as this secret.
 String newInstallationKey() {
@@ -98,7 +126,21 @@ final class CloudLicenses {
     return _request('redeem', {'code': code, 'name': deviceName}, accessToken);
   }
 
+  /// Starts the free trial of this app, or returns the one this installation, hardware or account already has.
+  /// Needs [installationKey]. The server owns the clock: nothing time-related is sent.
+  Future<CloudTrial> startTrial({String? accessToken}) async {
+    if (installationKey == null) throw ArgumentError('startTrial needs an installationKey');
+    return CloudTrial._(await _post('trial/start', {}, accessToken));
+  }
+
+  Future<CloudTrial> trialStatus({String? accessToken}) async =>
+      CloudTrial._(await _post('trial/status', {}, accessToken));
+
   Future<LicenseAccess> _request(
+          String method, Map<String, String> data, String? token) async =>
+      LicenseAccess._(await _post(method, data, token));
+
+  Future<Map<String, dynamic>> _post(
       String method, Map<String, String> data, String? token) async {
     if (token != null && !_hex.hasMatch(token))
       throw ArgumentError('Invalid access token format');
@@ -125,7 +167,7 @@ final class CloudLicenses {
       throw CloudError(
           response.statusCode, body['code'] as String? ?? 'invalid_response');
     }
-    return LicenseAccess._(body);
+    return body;
   }
 
   void close() => _client.close();
@@ -239,4 +281,143 @@ final class CloudStorage {
   }
 
   void close() => _client.close();
+}
+
+/// Server-to-server license administration with a server key (`ecs_`) that has `licenses.manage`.
+/// Never ship this in an app. Changes send an Idempotency-Key: pass the same [idempotencyKey] when you retry.
+final class CloudLicenseAdmin {
+  final String project, environment, app, serverKey;
+  final Uri _base;
+  final http.Client _client;
+  CloudLicenseAdmin({
+    required this.project,
+    required this.app,
+    this.environment = 'prod',
+    required this.serverKey,
+    http.Client? client,
+    bool localTest = false,
+  })  : _client = client ?? http.Client(),
+        _base = Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com') {
+    final slug = RegExp(r'^[a-z][a-z0-9-]{1,39}$');
+    if (!slug.hasMatch(project) || !slug.hasMatch(environment) || !slug.hasMatch(app) ||
+        !RegExp(r'^ecs_[a-f0-9]{64}$').hasMatch(serverKey)) {
+      throw ArgumentError('Invalid project, app or server key');
+    }
+  }
+
+  static String _newKey() {
+    final r = Random.secure();
+    return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  Future<Map<String, dynamic>> _call(String op, Map<String, Object?> body, {String? idempotencyKey}) async {
+    final request = http.Request('POST', _base.resolve('/api/v1/projects/$project/envs/$environment/apps/$app/licenses/admin/$op'))
+      ..followRedirects = false
+      ..headers.addAll({
+        'Content-Type': 'application/json',
+        'X-Project-Key': serverKey,
+        if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
+      })
+      ..body = jsonEncode(body);
+    final response = await _client.send(request).then(http.Response.fromStream).timeout(const Duration(seconds: 15));
+    Map<String, dynamic> out;
+    try {
+      out = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw CloudError(response.statusCode, 'invalid_response');
+    }
+    if (response.statusCode >= 300 || out['ok'] != true) {
+      final retry = int.tryParse(response.headers['retry-after'] ?? '');
+      throw CloudError(response.statusCode, out['code'] as String? ?? 'invalid_response',
+          (out['details'] as Map?)?.cast<String, dynamic>() ?? const {}, retry == null ? null : Duration(seconds: retry));
+    }
+    return out;
+  }
+
+  Future<Map<String, dynamic>> _write(String op, Map<String, Object?> body, String? key) =>
+      _call(op, body, idempotencyKey: key ?? _newKey());
+
+  /// Filters: status (active, pending, expired, revoked), mode (account, device, combined), search. limit 1 to 100.
+  Future<LicensePage> list({String? status, String? mode, String? search, int limit = 25, int offset = 0}) async =>
+      LicensePage._(await _call('list', {
+        if (status != null) 'status': status,
+        if (mode != null) 'mode': mode,
+        if (search != null) 'search': search,
+        'limit': limit,
+        'offset': offset
+      }));
+
+  Future<Map<String, dynamic>> get(String id) => _call('get', {'id': id});
+
+  Future<Map<String, dynamic>> events(String id, {int limit = 50, int? before}) =>
+      _call('events', {'id': id, 'limit': limit, if (before != null) 'before': before});
+
+  Future<List<Map<String, dynamic>>> searchUsers(String search, {int limit = 10}) async =>
+      ((await _call('users-search', {'search': search, 'limit': limit}))['users'] as List).cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> trials({String? status, int limit = 25, int offset = 0}) =>
+      _call('trials', {if (status != null) 'status': status, 'limit': limit, 'offset': offset});
+
+  /// [mode] is account, device or combined. [days] 0 means permanent. Returns the one-time code unless bound to a user.
+  Future<IssuedLicense> issue(
+          {required String label,
+          required String mode,
+          required List<String> features,
+          int seats = 1,
+          int days = 30,
+          String? subject,
+          String hardware = 'off',
+          String? fingerprint,
+          String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('issue', {
+        'label': label,
+        'mode': mode,
+        'features': features,
+        'seats': seats,
+        'days': days,
+        'hardware': hardware,
+        if (subject != null) 'subject': subject,
+        if (fingerprint != null) 'fingerprint': fingerprint
+      }, idempotencyKey));
+
+  Future<IssuedLicense> invite(String id, {String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('invite', {'id': id}, idempotencyKey));
+  Future<IssuedLicense> extend(String id, int days, {String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('extend', {'id': id, 'days': days}, idempotencyKey));
+  Future<IssuedLicense> revoke(String id, {String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('revoke', {'id': id}, idempotencyKey));
+  Future<IssuedLicense> release(String id, String seat, {String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('release', {'id': id, 'seat': seat}, idempotencyKey));
+  Future<IssuedLicense> cancelCode(String id, {String? idempotencyKey}) async =>
+      IssuedLicense._(await _write('cancel', {'id': id}, idempotencyKey));
+
+  /// Give an installation or account a fresh trial. Pass exactly one of [trial] and [subject].
+  Future<int> resetTrial({String? trial, String? subject, String? idempotencyKey}) async {
+    if ((trial == null) == (subject == null)) throw ArgumentError('Pass exactly one of trial and subject');
+    return (await _write('trial-reset', {if (trial != null) 'trial': trial, if (subject != null) 'subject': subject}, idempotencyKey))['reset'] as int;
+  }
+
+  void close() => _client.close();
+}
+
+final class LicensePage {
+  final List<Map<String, dynamic>> licenses;
+  final bool more;
+  final int? nextOffset;
+  LicensePage._(Map<String, dynamic> r)
+      : licenses = List.unmodifiable((r['licenses'] as List).cast<Map<String, dynamic>>()),
+        more = r['more'] == true,
+        nextOffset = r['next_offset'] as int?;
+}
+
+final class IssuedLicense {
+  final Map<String, dynamic> license;
+  /// The one-time invitation code (`lic_...`). Shown only now; null when the license needs none.
+  final String? code;
+  final DateTime? codeUntil;
+  IssuedLicense._(Map<String, dynamic> r)
+      : license = Map.unmodifiable(r['license'] as Map<String, dynamic>),
+        code = r['code'] as String?,
+        codeUntil = r['code_until'] == null ? null : DateTime.fromMillisecondsSinceEpoch((r['code_until'] as int) * 1000, isUtc: true);
+  String get id => license['id'] as String;
 }

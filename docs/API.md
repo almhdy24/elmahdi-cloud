@@ -15,7 +15,9 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `config`, `flags`, `notices` | GET | `config.read`, `flags.read`, `notices.read` | ETag and `If-None-Match` for config and flags |
 | `database/{collection}` | GET, POST | `documents.read` / `documents.write` | ops `create edit delete list get changes`; `changes` (scope `documents.read`) takes `after` (sequence, 0 first) and `limit` (1 to 100) and returns `changes` (latest state per document: `{seq,id,deleted,revision,data}` or a tombstone `{seq,id,deleted:true}`), `cursor`, `more` and `reset` (cursor older than the 30 days tombstones are kept: start again from 0); a person only sees their own documents; page size 1 to 20; document at most 12288 bytes; edit and delete need `revision`; `stale` 409 returns `details.revision` and `details.current` |
 | `auth/{op}` | POST | `auth.start` | ops: `register login refresh logout logout-all me profile sessions revoke request-verification verify request-reset reset delete-account`; 12 requests per minute per IP |
-| `licenses/redeem`, `licenses/check` | POST | `licenses.use` | public key only |
+| `licenses/redeem`, `licenses/check` | POST | `licenses.use` | public key only. `check` also counts an active free trial (grant `mode: "trial"`) |
+| `licenses/trial/start`, `licenses/trial/status` | POST | `licenses.use` | public key only; free trial, see below |
+| `licenses/admin/{action}` | POST | `licenses.manage` | **server key only**; license administration, see below |
 | `app-storage`, `storage`, `objects` | POST | `files.*`, `objects.*` | local files at most 1 MiB, types jpeg, png, webp, pdf, plain text |
 | `files/{id}` | GET | none, signed or public | signed links last 5 minutes |
 | `events` | POST | `events.write` | up to 25 names per call, 40 distinct per day |
@@ -46,9 +48,39 @@ Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` cr
 - `refresh` rotates the token. Presenting an already used refresh token after more than 30 seconds revokes all sessions of that account (`refresh_reuse` 401); within 30 seconds it is a plain 401 so a lost reply can be retried by signing in.
 - `delete-account` needs the password. It deletes the account, tokens, documents and local files of that person. The person's R2 objects are deleted too; any that R2 refuses stay in `remote_cleanup` and are retried lazily (up to once a day each) until R2 accepts, never dropped.
 
+## Free trial (app side)
+
+`POST .../licenses/trial/start` and `.../licenses/trial/status`, body `{}`. Headers: `X-Project-Key` (public), `X-Installation-Key` (64 hex, required for start), optional `X-Hardware-Fingerprint` (64 hex) and `Authorization: Bearer` (account). Only server time is used; the client sends none.
+
+Response: `{state, started, expires, features, remaining_seconds, days, server_time}` plus `created` on start. `state` is `eligible` (can start), `active`, `expired` (at the expiry second), `converted` (a redeemed or admin-issued license is active; start creates nothing) or `disabled` (the owner has not enabled trials for this app). A trial is claimed by installation key, hardware fingerprint and account: any known identity returns the same trial and links the new ones, so reinstalling or clearing data does not restart it. Starting is idempotent. Settings per app (owner actions `trial-settings`: `app enabled days(1-90) features`, `trial-reset`: `trial` or `subject`; both need the password). Disabling stops new trials; running ones finish. Limits: 6 starts per minute per IP, 60 per minute per app, 300 new trials per app per day (`daily_limit`).
+
+Errors: `trial_disabled` 403, `installation_required` 422, `fingerprint_required` 422, `daily_limit` 429, `too_many` 429.
+
+## License admin API (server to server)
+
+`POST .../licenses/admin/{action}` with a **server key** that holds `licenses.manage` (never allowed on public keys; `issue` of a public key with it is `invalid_scope`). JSON body. Mutations (`issue invite extend revoke release cancel trial-reset`) require `Idempotency-Key` (`400 idempotency_required`); replay returns the stored answer with `Idempotent-Replay: true`, another body is `409 idempotency_mismatch`. Each mutation writes an audit row `license-api:<action>:<key id>`. Limits: reads 120/min per IP and 240/min per key; mutations 30/min per IP and 60/min per key.
+
+| Action | Body | Result |
+|---|---|---|
+| `list` | `status` (active pending expired revoked), `mode`, `search` (label, id or user id), `limit` 1-100 (25), `offset` | `licenses`, `more`, `limit`, `offset`, `next_offset` |
+| `get` | `id` | `license` (with `devices`), `events` (last 25) |
+| `issue` | `label mode features seats days hardware fingerprint subject` as in the console (`days` 0 is permanent) | `license`, and `code`, `code_until` unless bound to a user. HTTP 201 |
+| `invite` | `id` | new `code` (valid 24 hours), replaces the old one |
+| `extend` | `id days` | `license`; starts from now if expired; `permanent` 409 on permanent |
+| `revoke`, `cancel` | `id` | `license`; revoke is final |
+| `release` | `id seat` | frees one device seat |
+| `events` | `id limit before` | `events` newest first, `more`, `next_before` |
+| `users-search` | `search` (2+ chars), `limit` 1-25 | `users` (id, email, name, active, verified) |
+| `trials` | `status` (active expired reset), `limit`, `offset` | `trials`, paging as `list` |
+| `trial-reset` | `trial` or `subject` | `reset` count |
+
+Responses never contain code hashes, pins, credentials or fingerprints; the only secret is the one-time `code` (an idempotent replay returns the same code for 24 hours). Account licenses bound to a user need no code. Suspended or unknown users are `invalid_user`; unverified users are accepted.
+
+New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 403, `invalid_trial` 422, `idempotency_required` 400, `invalid_limit` 422 (paging), `invalid_input` 422 (filters). Existing ones keep their meaning: `inactive_license`, `permanent`, `seat_limit`, `stale` (unknown seat), `claimed` 409; `invalid_invite`, `hardware_mismatch` 403; `denied`, `disabled` 403 (wrong scope or key kind, paused environment, service off); `unknown_app` 404 (suspended app).
+
 ## Owner routes
 
-`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy application ai-route connector email-settings` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
+`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
 
 | Action | Password | Audit | Notes |
 |---|---|---|---|
@@ -56,7 +88,7 @@ Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` cr
 | `logout`, `logout-all`, `disconnect-session` | no | `owner-*` | session only |
 | `sessions`, `view`, `health`, `disk` | no | no | read only |
 | `create`, `settings`, `draft`, `publish`, `rollback`, `collection`, `document`, `user`, `notify`, `withdraw`, `disk-settings`, `revoke`, `backup` | no | project audit (`audit` table) | reversible or protective; `backup` copies only |
-| `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `restore` | yes | project audit | secrets, money or data replacement |
+| `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `trial-settings`, `trial-reset`, `restore` | yes | project audit | secrets, money or data replacement |
 | `file` | only for `op=delete` | project audit | deleting is permanent |
 
 All project actions except `create` carry the project `version`; a stale one is `409 stale`.

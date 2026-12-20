@@ -31,6 +31,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 4 | Overview status page + attention rules | passed | 4d8ebb5 | Check, build, PHP lint and overview metadata fixture passed. |
 | 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | 856e7b0 | Check and build passed. Device checks remain manual. |
 | 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | bf6276b | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
+| 8 | Free trial, license admin API (`licenses.manage`), console Free trials and Admin API card, Dart `startTrial` and `CloudLicenseAdmin` | passed | see `git log` (`api: server-enforced free trial`) | SQLite and MariaDB suites pass; `test/trial.php`, `test/licenses-admin.php`, `sdk/dart/test/licenses.dart`. HTTP gateway wiring not exercised end to end (no server was running). Re-import `control-mysql.sql` on MySQL. See `docs/LICENSING.md`. |
 | 7 | Prettier formatting commit (optional) | skipped | | Optional formatter would add a dependency and a repo-wide diff. |
 
 If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
