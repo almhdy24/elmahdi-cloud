@@ -82,7 +82,7 @@ New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 40
 
 ## Owner routes
 
-`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings push-purge` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
+`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings push-purge trash trash-purge` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
 
 | Action | Password | Audit | Notes |
 |---|---|---|---|
@@ -93,6 +93,9 @@ New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 40
 | `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `trial-settings`, `trial-reset`, `restore`, `push-purge` | yes | project audit | secrets, money or data replacement |
 | `push-send` | no | `push-send`, `push-continue`, `push-cancel` | sends in chunks, one call per Continue; needs `Idempotency-Key`; `dry_run` is a read. Details, limits and the audience types are in `docs/PUSH.md` |
 | `file` | only for `op=delete` | project audit | deleting is permanent |
+| `trash` | yes | project audit `trash` | soft delete (see below) |
+| `trash-list`, `trash-restore` | no | `trash-restore` | restore is reversible |
+| `trash-purge` | yes | owner-level `trash-purge:project/env`, `trash-auto-purge:project/env` (no project: the project is gone) | permanent; takes the exclusive gate lock like `restore` |
 
 All project actions except `create` carry the project `version`; a stale one is `409 stale`.
 
@@ -110,3 +113,20 @@ Firebase Cloud Messaging, built on the vault (`connector` service `fcm`: the ser
 - Owner actions `push-send`, `push-list`, `push-devices`, `push-purge`, `push-test`. A send returns `{message, more, processed}`; while `more` is true the console calls `push-send` again with `{message, continue: true}`.
 - New error codes: `invalid_token` 422, `invalid_platform` 422, `invalid_locale` 422, `invalid_topic` 422, `topic_limit` 422, `not_registered` 404, `device_limit` 409, `invalid_audience` 422, `invalid_push` 422, `invalid_push_data` 422, `invalid_push_link` 422, `empty_audience` 422, `audience_too_large` 422, `push_not_found` 404, `push_finished` 409, `fcm_auth`, `fcm_denied`, `fcm_rejected`, `fcm_unreachable` (502). Existing codes keep their meaning (`daily_limit` 429 with `retry_after`, `in_progress` 409, `connector_disabled` 503, `idempotency_required` 400, `stale` 409).
 - Provider hosts allowed in `ProviderHttp`: `oauth2.googleapis.com`, `fcm.googleapis.com`.
+
+## Trash (environments and projects)
+
+Owner actions, see `docs/TRASH.md` for the full behaviour.
+
+- `trash` `{project, env?, confirm, version?, password}`: with `env`, soft-deletes one environment (`confirm` is `project/env`, `version` must match, else `409 stale`); without `env`, every live environment of the project (`confirm` is `project`). Reply `{trashed:["project/env",...], purge_after}`. The environment answers apps and owner actions with **`410 project_trashed`** at once (keys, auth, push, licenses, trials, webhooks, downloads), nothing is deleted, and the `enabled` flag is untouched.
+- `trash-list` `{}`: `{items:[{project,env,name,trashed_at,purge_after,days_left,purging,erasable_at,bytes,remote_files}], schema_outdated, retention_days}`. `schema_outdated:true` means the MySQL ALTER in `docs/DEPLOY-PLESK.md` is not applied (the list is empty then).
+- `trash-restore` `{project, env}`: back to the state it had (paused stays paused). `409 not_trashed`, or `409 purging` once a permanent delete started.
+- `trash-purge` `{project, env, confirm: "project/env", password, abandon_remote?}`: only for an item already in Trash for at least 60 s (`409 too_soon`). Deletes R2 objects first through the `remote_cleanup` queue, then the SQLite files, then every console row of the environment in one transaction. Reply `{purged:true}`, or `{purged:false, remote_remaining:n}` when R2 did not answer in time: call it again (nothing else is removed and the item can no longer be restored). `abandon_remote:true` skips the objects that cannot be deleted (explicit, audited as `trash-purge-abandoned`). Repeating it after success answers `{purged:true, already:true}`. An optional `Idempotency-Key` replays the stored answer.
+- Items older than 30 days are erased automatically on the next owner request (at most two per request, 12 s budget, only when no app request is running).
+- Name reuse: creating `project/env` while it is in Trash is `409 trashed`; after the purge the name is free and gets a new id. Items in Trash still count toward the 12 environments.
+- New error codes: `project_trashed` 410, `trashed` 409, `already_trashed` 409, `not_trashed` 409, `too_soon` 409, `purging` 409, `wrong_confirmation` 422, `schema_outdated` 409, `purge_failed` 503.
+- Not an existing contract change: every other owner action on a trashed environment now answers `410 project_trashed` instead of working; `view`'s `projects` list and the default environment skip trashed ones.
+
+## App config files
+
+Built by the console in the browser while a public key is on screen; no server route. Format and rules: `docs/CLOUD-CONFIG.md`.

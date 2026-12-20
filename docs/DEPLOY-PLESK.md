@@ -61,6 +61,16 @@ Needs MySQL 8.0.13+ or MariaDB 10.4+ (Plesk's default MariaDB is fine).
 1. Websites & Domains > `api.almhdy24.com` > Databases > Add Database. Use exactly the **database name, user and password** printed in `PRIVATE-credentials.txt` under "MySQL" (name and user are `ec_console`; the password is random and is also in the API's `.env`). Related site: `api.almhdy24.com`. Character set utf8mb4 if asked.
 2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 36 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
 3. If your host adds a prefix to names (for example `almhdy_ec_console`), edit `database.default.database` and `database.default.username` in the API's `.env` to match. Keep host `localhost`.
+3b. **Trash columns (existing databases only).** A database imported before the Trash feature has no `trashed_at`, `purge_after` and `purge_started` columns, and `CREATE TABLE IF NOT EXISTS` cannot add them, so importing the new `control-mysql.sql` again is not enough. Run this once in phpMyAdmin (SQL tab, with the console database selected):
+
+   ```sql
+   ALTER TABLE projects
+     ADD COLUMN trashed_at BIGINT NULL,
+     ADD COLUMN purge_after BIGINT NULL,
+     ADD COLUMN purge_started BIGINT NULL;
+   ```
+
+   On MariaDB you can write `ADD COLUMN IF NOT EXISTS` for each column to make it repeatable; on MySQL, running it twice fails with "Duplicate column name", which is harmless. A new database imported from the current file already has the columns. Until the ALTER is applied, everything else works and the console answers `schema_outdated` (Project settings, Trash shows the same hint) when you try to use Trash. SQLite (local preview) adds the columns by itself on the first owner request. See `docs/TRASH.md`.
 4. Console data is **not** inside the console's own Backups (those copy each environment's SQLite file). Back the MySQL database up with Plesk's backup or an export from phpMyAdmin (Export > Quick > SQL) before upgrades.
 
 ### 3. SSL and HTTPS
@@ -243,7 +253,7 @@ Replace `app/`, `system/`, `vendor/` and `public/` only. **Keep `writable/` and 
 3. Upload the new zip, extract it into a **temporary folder** `release-new/` (not on top of the live folder).
 4. Move `app`, `system`, `vendor`, `public` from `release-new/` into the API folder. Do **not** move `writable/`, `.env` or `.htaccess` (the live ones stay).
 5. Run the permissions one-liner from step 6. Delete `release-new/` and the zip.
-6. If the release notes mention a schema change, import the new `control-mysql.sql` again (safe: it only creates what is missing). Then open the console, Overview > Health, and test one login. Push notifications (`docs/PUSH.md`) need the schema above (four `push_*` tables) and outbound HTTPS from PHP to `oauth2.googleapis.com` and `fcm.googleapis.com`.
+6. If the release notes mention a schema change, import the new `control-mysql.sql` again (safe: it only creates what is missing). A change to an existing table (the Trash columns, step 2b.3b) needs the `ALTER TABLE` shown there. Then open the console, Overview > Health, and test one login. Push notifications (`docs/PUSH.md`) need the schema above (four `push_*` tables) and outbound HTTPS from PHP to `oauth2.googleapis.com` and `fcm.googleapis.com`.
 
 New builds contain a different `.env` and `owner.php`: ignore them. Your live `.env` and `writable/cloud/owner.php` keep working. (If a new version needs a new `.env` key, the release notes in `docs/HANDOFF.md` say so.)
 

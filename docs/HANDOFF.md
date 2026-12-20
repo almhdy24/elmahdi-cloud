@@ -33,6 +33,8 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | bf6276b | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
 | 8 | Free trial, license admin API (`licenses.manage`), console Free trials and Admin API card, Dart `startTrial` and `CloudLicenseAdmin` | passed | see `git log` (`api: server-enforced free trial`) | SQLite and MariaDB suites pass; `test/trial.php`, `test/licenses-admin.php`, `sdk/dart/test/licenses.dart`. HTTP gateway wiring not exercised end to end (no server was running). Re-import `control-mysql.sql` on MySQL. See `docs/LICENSING.md`. |
 | 9 | Push notifications (FCM): `fcm` connector, `push.register` scope and app routes, owner `push-send/list/devices/purge/test`, chunked sends with a cursor, console Push tab and Firebase provider, Dart `CloudPush` | passed | see `git log` (`api: FCM push notifications`) | SQLite and MariaDB suites pass (`test/push.php`, plus every existing suite); gateway smoke drives the real routes with a fake provider that only exists under `php -S`; panel `vue-tsc` and `test/ui/run.mjs`; `sdk/dart/test/push.dart`. No real FCM round trip. Re-import `control-mysql.sql` on MySQL (additive). See `docs/PUSH.md`. |
+| 10 | Trash: soft delete and permanent purge of environments and projects (`trash`, `trash-list`, `trash-restore`, `trash-purge`, auto purge), console Trash tab and danger zone | passed | see `git log` (`api: environment Trash`) | SQLite and MariaDB: `test/trash.php` plus every existing suite; gateway smoke drives all app routes to `410 project_trashed`, restore, purge, reuse (both drivers). MySQL needs the ALTER in `docs/DEPLOY-PLESK.md` (step 2b.3b) for existing databases; checked on a legacy-schema MariaDB (`schema_outdated` before, works after). No real R2. See `docs/TRASH.md`. |
+| 11 | App config files, Add-app wizard, Dart `CloudConfig` | passed | see `git log` (`panel: Add-app wizard and config file download`) | Browser-built file (`src/cloudConfig.ts`), unit-tested in `test/ui/run.mjs`; `sdk/dart/test/config.dart` reads files written by the TS builder. Download and Copy buttons and the wizard clicks are untested in a browser. See `docs/CLOUD-CONFIG.md`. |
 | 7 | Prettier formatting commit (optional) | skipped | | Optional formatter would add a dependency and a repo-wide diff. |
 
 If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
@@ -174,3 +176,11 @@ Branch checked: `english-ltr` contains `ui-polish` and `api-hardening` (`git mer
 | Not verified | Apache `.htaccess` behaviour, Plesk nginx/Apache interplay and `mod_remoteip` (no Apache on the phone); CSP in a real browser; HTTPS-only cookie behaviour. See the doc. |
 
 Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `my-app` with a `prod` environment, create a backup and one key.
+
+### Manual checks for the owner: Trash and config files
+
+1. Production MySQL: run the `ALTER TABLE projects ...` from `docs/DEPLOY-PLESK.md` (2b.3b). Then Project settings > Trash must stop showing the "needs one change" notice.
+2. Create a throwaway environment (`scratch/test`), add an app, then Move to Trash: the app must get `410 project_trashed` at once, and the environment must vanish from the picker. Restore it, then trash it again and Delete permanently (after one minute): confirm the name can be created again.
+3. With a real R2 bucket and one uploaded file in a throwaway environment, Delete permanently and confirm the object is gone from the bucket.
+4. Add app (wizard): download the file in a real browser on the phone and open it; check Copy on a phone browser; check the web snippet on a test page served from the registered origin.
+5. Trash an environment on Plesk and confirm the automatic purge only happens after 30 days (or temporarily set `purge_after` in phpMyAdmin to a past time and open any console page).
