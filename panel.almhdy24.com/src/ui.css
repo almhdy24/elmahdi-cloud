@@ -181,7 +181,7 @@ a{font-weight:500;color:var(--accent)}
  .workspace>.scroll{background:var(--surface);border-radius:var(--radius-control);box-shadow:var(--elev);overflow:hidden}
  .scroll td{padding:1px 0;font-size:14px}.scroll td::before{font-size:12px;min-inline-size:70px}.scroll td:first-child{font-size:15px}
  .scroll td[data-label=""]{margin-block-start:4px;padding-block-start:4px}
- .copy-mini{display:none}
+ .copy-mini{min-block-size:36px;padding-inline:12px}
 }
 
 /* Palette, snippets, density */
