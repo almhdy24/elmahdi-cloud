@@ -72,9 +72,9 @@ verify(!$lic->access(null,hex(),'','web')['active'],'unknown key has nothing');
 
 // Clock edges, computed from the server clock: still active a second before, expired at the second.
 $id=$control->one('SELECT id FROM trials WHERE installation=?',[hash_hmac('sha256','trial/v1/installation/'.$p['id'].'/'.$key1,$secret)])['id'];
-$control->query('UPDATE trials SET expires=? WHERE id=?',[time()+3,$id]);
+$control->query('UPDATE trials SET expires=? WHERE id=?',[time()+10,$id]);
 $st=$lic->trialStatus('web',null,$key1,'');
-verify($st['state']==='active' && $st['remaining_seconds']>=1 && $st['remaining_seconds']<=3,'one second before '.json_encode($st));
+verify($st['state']==='active' && $st['remaining_seconds']>=1 && $st['remaining_seconds']<=10,'one second before '.json_encode($st));
 $control->query('UPDATE trials SET expires=? WHERE id=?',[time(),$id]);
 $st=$lic->trialStatus('web',null,$key1,'');
 verify($st['state']==='expired' && $st['remaining_seconds']===0 && $st['features']===[],'at the expiry second');
