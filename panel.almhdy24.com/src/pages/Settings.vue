@@ -51,7 +51,7 @@ function review(){
  <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
  <h2>Services</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
- <label>Local storage quota per Database (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
+ <label>Local file storage quota (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
  <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>

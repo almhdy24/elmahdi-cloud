@@ -20,7 +20,7 @@ function cancel(){if(!busy.value)clear()}
   <h2 id="resume-title">Session expired</h2>
   <p>Sign in to continue. Your last request is not sent again automatically.</p>
   <label>Password<input dir="ltr" type="password" required v-model="password" autocomplete="current-password"></label>
-  <label>OTP<input dir="ltr" inputmode="numeric" maxlength="6" required pattern="[0-9]{6}" autocomplete="one-time-code" v-model="otp"></label>
+  <label>One-time code<input dir="ltr" inputmode="numeric" maxlength="6" required pattern="[0-9]{6}" autocomplete="one-time-code" v-model="otp"></label>
   <p class="error-text" role="alert">{{error}} <ErrorChip/></p>
   <div class="actions"><button class="primary" :disabled="busy">Sign in</button>
   <button type="button" :disabled="busy" @click="cancel">Log out and discard changes</button></div>

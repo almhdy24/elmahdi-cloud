@@ -12,7 +12,7 @@ onMounted(async()=>{
  try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}
  try{const r=await request<{problems:string[]}&NonNullable<typeof host.value>>('health');health.value=r.problems;host.value=r}catch{/* Optional host check. */}
 })
-const healthText:Record<string,string>={display_errors_on:'display_errors is on at the server. Turn it off in PHP Settings in Plesk.',integrity_failed:'The control database integrity check failed. Create a backup and restore from it if needed.',root_not_writable:'The data folder is not writable. Check its permissions.',disk_low:'Free disk space is below 50 MiB.'}
+const healthText:Record<string,string>={display_errors_on:'display_errors is on at the server. Turn it off in PHP Settings in Plesk.',integrity_failed:'The console database check failed. Check the database in Plesk and restore it from a backup if needed.',root_not_writable:'The data folder is not writable. Check its permissions.',disk_low:'Free disk space is below 50 MiB.'}
 const providerRows=computed(()=>data.value.providers.map(r=>({name:r.service,on:!!r.enabled})))
 const firstRun=computed(()=>!data.value.apps.length)
 const singleEnv=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length===1)
@@ -52,7 +52,7 @@ const attention=computed(()=>{
 const services=computed(()=>[
  ['config','Revision '+(p.value.revision??0)],['database',data.value.collection_count+' Collection'],
  ['storage',Math.round(local.value)+'% Local'],['auth',p.value.registration?'Registration open':'Registration closed'],
- ['licenses',service('require_storage')||service('require_database')?'Guards on':'Optional']
+ ['licenses',service('require_storage')||service('require_database')?'License required':'Optional']
 ])
 const sevIcon:Record<string,string>={Critical:'danger',Warning:'alert',Info:'info'}
 const sevTone=(l:string)=>l==='Critical'?'critical':l==='Warning'?'warn':'info'
@@ -107,7 +107,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 <section class="ui-card" aria-labelledby="health-title"><h2 id="health-title" class="ui-card-title">Health</h2>
  <ul class="rows"><li><span>Server</span><Badge v-if="!host" tone="neutral">Not checked</Badge><Badge v-else-if="!health.length" tone="ok">Healthy</Badge><Badge v-else tone="danger">{{health.length}} {{health.length===1?'issue':'issues'}}</Badge></li>
  <li v-if="host?.php"><span>PHP</span><span>{{host.php.version}} · {{host.php.memory_limit}} · {{host.php.max_execution_time}}s</span></li>
- <li v-if="host?.integrity"><span>Control database integrity</span><Badge :tone="host.integrity==='ok'?'ok':'danger'">{{host.integrity==='ok'?'Passed':'Failed'}}</Badge></li>
+ <li v-if="host?.integrity"><span>Console database</span><Badge :tone="host.integrity==='ok'?'ok':'danger'">{{host.integrity==='ok'?'Passed':'Failed'}}</Badge></li>
  <li v-for="r in providerRows" :key="r.name"><span>{{r.name}}</span><Badge :tone="r.on?'ok':'neutral'">{{r.on?'Enabled':'Not enabled'}}</Badge></li></ul>
  <small>The check reads server settings only and does not contact providers. To test a provider, open <RouterLink :to="link('providers')">Providers</RouterLink>.</small></section>
 <div class="panes">

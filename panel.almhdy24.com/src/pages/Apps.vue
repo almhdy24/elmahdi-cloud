@@ -35,7 +35,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <template>
 <div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="edit()">Register app</button></div>
 <Grid :rows="data.apps" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',a.enabled?'Active':'Disabled']" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
-<button @click="info=row">SDK</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="edit()">Register your first app</button></template></Grid>
+<button @click="info=row">SDK setup</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="edit()">Register your first app</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default storage · {{info.default_storage==='local'?'Local':info.default_storage==='r2'?'Cloudflare R2':'None'}} · <code>/app-storage</code></p><p>Base URL</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>
 <p v-if="info.origin">Web origin · <bdi>{{info.origin}}</bdi></p>
@@ -56,7 +56,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <div class="split"><div v-for="backend in ['local','r2']" :key="backend">
 <label class="check"><input type="checkbox" :name="backend" :checked="f.allowed_backends.includes(backend)" @change="toggleStorage(backend,($event.target as HTMLInputElement).checked)">{{backend==='local'?'Local':'Cloudflare R2'}}</label>
 <template v-if="f.allowed_backends.includes(backend)">
-<label v-if="backend==='local'">Local storage limit per Database (MiB)<input type="number" min="0" max="20" required v-model.number="f.local_mb"></label>
+<label v-if="backend==='local'">Local file storage limit (MiB)<input type="number" min="0" max="20" required v-model.number="f.local_mb"></label>
 <label v-else>R2 quota (MiB)<input type="number" min="0" max="10240" required v-model.number="f.storage_mb"></label>
 <label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}} <small>{{scopeInfo[s]}}</small></label>
 </template></div></div>

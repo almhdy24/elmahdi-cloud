@@ -143,7 +143,7 @@ async function save(password:string){
 <p class="hint">A trial lets a new installation try features before it has a license. The server keeps the clock and allows one trial per installation, per hardware fingerprint and per account, so reinstalling does not start another. Off by default.</p>
 <Grid :rows="trialRows" :headers="['App','Trial','Length','Features']" :cells="r=>[r.name,r.enabled?'Enabled':'Disabled',r.days+' days',r.features.join(', ')||'—']" empty="Register an app first."><template #default="{row}"><button type="button" data-act="trial-edit" @click="editTrial(row)">Edit</button></template></Grid>
 <h3 class="form-group">Trials</h3>
-<Grid :rows="data.trials" :headers="['App','Device','Account','Started','Expires','Status']" :cells="r=>[r.app,r.device+(r.hardware?' · hardware':''),r.subject?data.users.find(u=>u.id===r.subject)?.email||r.subject:'—',date(r.started),date(r.expires),trialStates[r.status]||r.status]" empty="No trials yet. Enable one above and start it from the app with startTrial()."><template #default="{row}"><button v-if="row.status!=='reset'" type="button" data-act="trial-reset" @click="trialCurrent=row;op='trial-reset'">Reset</button></template></Grid>
+<Grid :rows="data.trials" :headers="['App','Device','Account','Started','Expires','Status']" :cells="r=>[r.app,r.device+(r.hardware?' · hardware':''),r.subject?data.users.find(u=>u.id===r.subject)?.email||r.subject:'—',date(r.started),date(r.expires),trialStates[r.status]||r.status]" empty="No trials yet. Enable one above and start it from the app with startTrial()."><template #default="{row}"><button v-if="row.status!=='reset'" type="button" data-act="trial-reset" @click="trialCurrent=row;op='trial-reset'">Reset trial</button></template></Grid>
 <div class="tools"><button type="button" data-act="trial-reset-account" @click="trialCurrent=undefined;trialUser='';op='trial-reset'">Reset by account</button></div>
 <details><summary>Start a trial from the app</summary><p>Public key with <code>licenses.use</code>. The SDK sends the installation key and, if you have one, the account token. The app never sends a time.</p><CodeSnippet lang="dart" label="Start or read the trial" :code="trialSdk"/></details>
 </section>
@@ -158,7 +158,7 @@ async function save(password:string){
 <p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
 <template v-if="current.subject"><p>User</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>
 <Grid v-if="current.seats" :rows="current.devices" :headers="['Device','Redeem']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
-<button @click="seat=row.id;op='release'">Release</button></Grid>
+<button @click="seat=row.id;op='release'">Release device</button></Grid>
 <p v-if="pending">The code is valid until {{date(current.code_until||0)}}</p>
 <div v-if="!current.revoked" class="tools"><button v-if="canInvite" @click="op='invite'">{{pending?'Replace code':'Issue code'}}</button>
 <button v-if="pending" @click="op='cancel'">Cancel code</button><button v-if="current.expires" @click="op='extend'">Extend</button>
