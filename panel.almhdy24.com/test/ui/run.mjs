@@ -242,6 +242,62 @@ for(const fx of ['full.json','no-apps.json']){
   if(!hit)fail(fx+' licenses guide is missing: '+needle)
  }
 }
+
+// Round 7: theme switch, tokens, hard-coded colours, dark theme blocks, icon geometry
+{
+ const r=await renderObj(Shell,'overview',JSON.parse(readFileSync(join(here,'fixtures',fixtures[0]),'utf8')));cases++
+ for(const needle of ['aria-label="Theme"','>System<','>Light<','>Dark<','class="avatar"','class="tab-ind"','class="mi"'])if(!r.html.includes(needle))fail('shell is missing: '+needle)
+ const theme=await load('/theme.ts');cases++
+ theme.setTheme('dark');if(store.get('cloud.theme')!=='dark'||theme.theme.value!=='dark')fail('theme.setTheme(dark) did not store or update')
+ theme.setTheme('system');if(store.has('cloud.theme')||theme.theme.value!=='system')fail('theme.setTheme(system) did not clear the choice')
+ const srcDir=join(here,'../../src'),css={}
+ for(const f of ['style.css','ui.css','firebase.css'])css[f]=readFileSync(join(srcDir,f),'utf8')
+ const vues=[];(function walk(d){for(const e of readdirSync(d,{withFileTypes:true})){const q=join(d,e.name);if(e.isDirectory())walk(q);else if(e.name.endsWith('.vue'))vues.push(q)}})(srcDir)
+ const all=Object.values(css).join('\n')+vues.map(f=>readFileSync(f,'utf8')).join('\n')
+ const declared=new Set([...all.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m=>m[1])),used=new Set([...all.matchAll(/var\((--[a-z0-9-]+)/g)].map(m=>m[1]))
+ cases++;for(const u of used)if(!declared.has(u))fail('CSS token is used but never defined: '+u)
+ // every token the light palette defines must exist in both dark blocks (except tokens that are the same in both themes)
+ const block=(re)=>{const m=re.exec(css['style.css']);return m?m[1]:''}
+ const light=block(/:root\{([\s\S]*?)\n\}/),dark=block(/:root\[data-theme=dark\]\{([\s\S]*?)\n\}/),media=block(/:root:not\(\[data-theme=light\]\)\{([\s\S]*?)\n\s*\}/)
+ const names=t=>new Set([...t.matchAll(/(--[a-z0-9-]+):/g)].map(m=>m[1]))
+ cases++;if(!dark||!media)fail('dark theme blocks are missing in style.css')
+ else{
+  const same=new Set(['--on-amber','--radius-card','--radius-control','--radius-pill','--radius-dialog','--elev','--brand','--brand-soft','--info','--info-soft','--info-ink','--on-accent'])
+  const d=names(dark),m=names(media)
+  for(const n of names(light))if(!same.has(n)&&!['--on-accent'].includes(n)){if(!d.has(n))fail('dark block lacks '+n);if(!m.has(n))fail('prefers-color-scheme block lacks '+n)}
+  for(const n of d)if(!m.has(n))fail('prefers-color-scheme block lacks '+n+' that data-theme=dark defines')
+  for(const n of m)if(!d.has(n))fail('data-theme=dark lacks '+n+' that the media block defines')
+ }
+ // hard-coded colours may live only in :root token blocks
+ cases++
+ const strip=t=>t.replace(/:root[^{]*\{[^}]*\}/g,'').replace(/@media\s*\(prefers-color-scheme:dark\)\{\s*\}/g,'')
+ for(const [f,t] of Object.entries(css)){const m=/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.exec(strip(t).replace(/url\([^)]*\)/g,''));if(m)fail(f+' has a hard-coded colour outside :root: '+m[0]+' near '+strip(t).slice(Math.max(0,m.index-50),m.index+20).replace(/\s+/g,' '))}
+ for(const f of vues){const t=readFileSync(f,'utf8');for(const sm of t.matchAll(/<style[\s\S]*?<\/style>/g)){const m=/#[0-9a-fA-F]{3,8}\b|rgba?\(/.exec(sm[0]);if(m)fail(f+' <style> has a hard-coded colour '+m[0])}}
+ // icon path data stays inside the 24px grid (guards typos)
+ cases++
+ for(const f of ['components/ui/Icon.vue','components/NavIcon.vue']){
+  const t=readFileSync(join(srcDir,f),'utf8')
+  for(const m of t.matchAll(/^\s*'?([a-z-]+)'?:'([^']+)'/gm)){
+   const toks=m[2].match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g)||[];let cmd='',i=0,x=0,y=0,sx=0,sy=0,minx=99,miny=99,maxx=-99,maxy=-99,bad=false
+   const num=()=>{const v=parseFloat(toks[i++]);if(Number.isNaN(v))bad=true;return v}
+   const pt=()=>{minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y)}
+   while(i<toks.length&&!bad){
+    if(/[a-zA-Z]/.test(toks[i]))cmd=toks[i++]
+    const rel=cmd===cmd.toLowerCase(),C=cmd.toUpperCase()
+    if(C==='Z'){x=sx;y=sy;pt();continue}
+    const args={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7}[C];if(!args){bad=true;break}
+    const a=Array.from({length:args},num);if(bad)break
+    if(C==='H')x=rel?x+a[0]:a[0];else if(C==='V')y=rel?y+a[0]:a[0]
+    else{
+     for(let k=0;k<args-2&&C!=='A';k+=2){const px=rel?x+a[k]:a[k],py=rel?y+a[k+1]:a[k+1];minx=Math.min(minx,px);maxx=Math.max(maxx,px);miny=Math.min(miny,py);maxy=Math.max(maxy,py)}
+     const ex=a[args-2],ey=a[args-1];x=rel?x+ex:ex;y=rel?y+ey:ey
+    }
+    pt();if(C==='M'){sx=x;sy=y;cmd=rel?'l':'L'}
+   }
+   if(bad||minx<-0.01||miny<-0.01||maxx>24.01||maxy>24.01)fail(f+' icon "'+m[1]+'" is malformed or outside 24x24: '+[minx,miny,maxx,maxy].join(','))
+  }
+ }
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
