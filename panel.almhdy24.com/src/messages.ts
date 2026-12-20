@@ -4,7 +4,7 @@ export const errors:Record<string,string>={
  credentials:'Wrong password or one-time code. Use a fresh code and try again.',session:'Your session expired. Sign in again.',
  request:'The server rejected the request. Refresh the page and try again.',origin:'This origin is not allowed. Open the console from its own domain.',
  too_many:'Rate limit reached. Wait a minute and try again.',busy:'The server is busy. Try again in a few seconds.',unavailable:'The server is temporarily unavailable. Try again shortly.',
- not_initialized:'The platform database is not set up. Run php tools/init.php on the server.',unknown_action:'Unknown action. Refresh the page and try again.',
+ not_initialized:'The platform is not set up on the server. Run php tools/init.php there, then reload.',unknown_action:'Unknown action. Refresh the page and try again.',
  too_large:'The request is larger than the limit. Reduce its size and try again.',invalid_json:'The JSON is not valid. Check its syntax.',invalid_input:'A value is missing or invalid. Check the fields.',
  stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
  invalid_operation:'This operation is not supported here.',invalid_version:'The version is not valid. Use a format like 1.2.0.',
@@ -42,7 +42,7 @@ export const errors:Record<string,string>={
  restore_failed:'Restore failed. The current data is unchanged.',checksum_mismatch:'The checksum does not match. Nothing was restored.',
  backup_exists:'A backup with that name exists. Try again.',below_usage:'The quota is below current usage. Raise it or delete files.',
  invalid_budget:'The budget is not valid. The critical level must be above the warning level.',disk_busy:'A disk measurement is running. Try again shortly.',
- store_missing:'The data file of this environment is missing on the server.',invalid_store:'The data file of this environment is damaged or from another version.',
+ store_missing:'The data of this environment is missing on the server. If you just set up the console database, import control-mysql.sql in Plesk, Databases, phpMyAdmin, Import. Otherwise restore a backup in Activity and backups.',invalid_store:'The data of this environment is damaged or from another version. Restore a backup in Activity and backups.',
  invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
  vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
@@ -58,7 +58,7 @@ export const errors:Record<string,string>={
  project_trashed:'This environment is in Trash. Restore it from Project settings, Trash.',trashed:'That name belongs to an environment in Trash. Restore it or delete it permanently first.',
  already_trashed:'It is already in Trash. Open Project settings, Trash to restore it.',not_trashed:'It is not in Trash. Move it to Trash before deleting it permanently.',too_soon:'It was moved to Trash less than a minute ago. Wait a moment, then delete it permanently.',
  purging:'A permanent delete already started for this item. Finish it; it cannot be restored.',wrong_confirmation:'The typed name does not match. Type it exactly as shown.',
- schema_outdated:'The console database needs one change before Trash works: run the ALTER TABLE from docs/DEPLOY-PLESK.md in phpMyAdmin, then try again.',purge_failed:'A file could not be removed. Nothing else was deleted. Try again.',
+ schema_outdated:'The console database needs one change before Trash works. In Plesk, Databases, phpMyAdmin, SQL tab, run the ALTER TABLE projects statement from docs/DEPLOY-PLESK.md step 3b (it is also shown in Project settings, Trash), then try again.',purge_failed:'A file could not be removed. Nothing else was deleted. Try again.',
  // push
  invalid_token:'The push token is not valid.',invalid_platform:'The platform must be android, ios, web or macos.',invalid_locale:'The locale is not valid. Example: ar-SD.',
  invalid_topic:'A topic uses lowercase letters, digits, hyphens and underscores, starts with a letter and holds no personal data or long numbers.',

@@ -3,6 +3,8 @@ import {ref,onMounted} from 'vue'
 import {request,run,refresh,inform,date,formatBytes,friendly,type TrashItem,type TrashList} from '../api'
 import Grid from './Grid.vue'
 import Dialog from './Dialog.vue'
+import CodeSnippet from './ui/CodeSnippet.vue'
+const alterSql='ALTER TABLE projects\n  ADD COLUMN trashed_at BIGINT NULL,\n  ADD COLUMN purge_after BIGINT NULL,\n  ADD COLUMN purge_started BIGINT NULL;'
 // `initial` lets the UI harness render the list without a request.
 const props=defineProps<{initial?:TrashList}>()
 const list=ref<TrashList>(props.initial??{items:[],schema_outdated:false,retention_days:30}),loaded=ref(!!props.initial),loadError=ref('')
@@ -36,7 +38,8 @@ function ask(i:TrashItem){target.value=i;abandon.value=false}
 <section class="surface" aria-labelledby="trash-title">
  <h2 id="trash-title">Trash</h2>
  <p class="hint">Environments you move to Trash stop working for apps at once but keep all their data for {{list.retention_days}} days. After that they are deleted permanently. Backups do not cover console data (apps, keys, licenses, provider settings, push devices and usage): deleting an environment permanently removes those too, and they cannot be recovered.</p>
- <p v-if="list.schema_outdated" class="warning" role="status">The console database needs one change before Trash works. Run the ALTER TABLE statement from docs/DEPLOY-PLESK.md in phpMyAdmin once, then reload this page.</p>
+ <div v-if="list.schema_outdated" class="warning" role="status"><p>The console database needs one change before Trash works. In Plesk open Databases, phpMyAdmin, select the console database, open the SQL tab, paste this once and run it, then reload this page. Steps: docs/DEPLOY-PLESK.md, 3b.</p>
+  <CodeSnippet :code="alterSql" lang="sql" label="Run once in phpMyAdmin"/></div>
  <p v-if="loadError" class="error-text" role="alert">{{loadError}}</p>
  <p v-if="note" class="warning" role="status">{{note}}</p>
  <Grid :rows="list.items" :headers="['Environment','Name','Moved to Trash','Time left','Size','Cloud files']" inline
