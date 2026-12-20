@@ -1,0 +1,132 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start } = require('./helpers');
+
+const HOSTILE = '<script>alert(1)</script>"\'><img src=x onerror=alert(2)>';
+const ARABIC = 'رخصة العميل الأول';
+const clean = (text, where) => {
+  for (const bad of ['undefined', 'NaN', '[object', 'Invalid Date', 'null<', '>null']) assert.ok(!text.includes(bad), `${where}: ${bad}`);
+};
+
+test('every page renders with realistic data in the configured time zone', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const lic = t.fake.seed.license({ label: 'Ahmed laptop', devices: [{ id: 'seat1', name: 'Pixel 8', created: 1760000000 }] });
+    t.fake.seed.license({ label: 'Pending one' });
+    t.fake.seed.license({ label: 'Forever', expires: null });
+    const user = t.fake.seed.user();
+    t.fake.seed.trial({ subject: user.id }); t.fake.seed.trial({ status: 'expired' });
+    const pages = ['/', '/licenses', '/licenses?status=active&mode=device&search=Ahmed', '/licenses/new', `/licenses/new?user=${user.id}`, `/licenses/${lic.id}`, `/licenses/${lic.id}/events`, `/licenses/${lic.id}/revoke`, '/trials', '/trials?status=expired', '/users', '/users?search=user'];
+    for (const p of pages) {
+      const r = await t.client.get(p);
+      assert.equal(r.status, 200, p);
+      clean(r.text, p);
+      assert.match(r.text, /<html lang="en" dir="ltr">/);
+    }
+    const detail = await t.client.get(`/licenses/${lic.id}`);
+    assert.match(detail.text, /GMT\+2 Khartoum/);
+    assert.match(detail.text, /<time datetime="\d{4}-\d\d-\d\dT[\d:.]+Z" title="[^"]*Z · [^"]*"/);
+    assert.match(detail.text, /Pixel 8/);
+    assert.match(detail.text, /Release device/);
+    const home = await t.client.get('/');
+    assert.match(home.text, /Expiring in 14 days/);
+    assert.match(home.text, /Recent events/);
+  } finally { await t.close(); }
+});
+
+test('hostile and Arabic data is escaped, direction-aware and clipped', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const a = t.fake.seed.license({ label: HOSTILE, features: ['pro'] });
+    const b = t.fake.seed.license({ label: ARABIC });
+    const c = t.fake.seed.license({ label: 'L'.repeat(5000), features: ['x'.repeat(3000)] });
+    t.fake.seed.user({ name: HOSTILE, email: `${ARABIC}@example.org` });
+    t.fake.seed.trial({ subject: HOSTILE });
+    for (const p of ['/', '/licenses', `/licenses/${a.id}`, `/licenses/${b.id}`, `/licenses/${c.id}`, `/licenses/${a.id}/revoke`, '/users?search=' + encodeURIComponent('رخصة'), '/users?search=sample', '/trials', `/licenses?search=${encodeURIComponent(HOSTILE)}`]) {
+      const r = await t.client.get(p);
+      assert.ok(r.status === 200 || r.status === 422, `${p} ${r.status}`);
+      assert.ok(!r.text.includes('<script>alert'), p);
+      assert.ok(!r.text.includes('<img src=x'), p);
+      assert.ok(!/onerror=alert/.test(r.text.replace(/&#39;|&quot;/g, '')) || r.text.includes('&gt;&lt;img'), p);
+      assert.ok(r.text.length < 200000, `${p} size ${r.text.length}`);
+    }
+    const list = await t.client.get('/licenses');
+    assert.match(list.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.match(list.text, new RegExp(`<bdi dir="auto" class="ut">${ARABIC}</bdi>`));
+    assert.ok(!list.text.includes('L'.repeat(400)), 'long labels are clipped');
+    const search = await t.client.get('/licenses?search=' + encodeURIComponent(HOSTILE));
+    assert.ok(!search.text.includes(HOSTILE));
+  } finally { await t.close(); }
+});
+
+test('empty lists show an empty state with one action', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const home = await t.client.get('/');
+    assert.equal(home.status, 200); assert.match(home.text, /Nothing expires/); assert.match(home.text, /No events yet/);
+    assert.match((await t.client.get('/licenses')).text, /No licenses yet\. Issue one/);
+    assert.match((await t.client.get('/licenses?status=active')).text, /No licenses match these filters/);
+    assert.match((await t.client.get('/trials')).text, /No trials yet/);
+    assert.match((await t.client.get('/users')).text, /Find app users/);
+    assert.match((await t.client.get('/users?search=zzzz')).text, /No users match/);
+  } finally { await t.close(); }
+});
+
+test('missing, null and odd fields never break a page', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const odd = [{ id: 'x1' }, { id: 'x2', label: null, mode: 'weird', status: 'strange', features: 'nope', devices: null, seats: 'many', expires: 'soon', created: -5 }, { id: 'x3', label: 12345, features: [1, null, {}], expires: 99999999999999999, created: 'now' }, {}];
+    const raw = (body) => { t.fake.control.raw = { status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }; };
+    raw({ ok: true, licenses: odd, more: true, events: [{}, null, { action: 'zzz', created: 'x' }], trials: [{}, { id: 1, status: 'weird', features: null }], users: [{}, { id: 7 }], license: odd[1] });
+    for (const p of ['/', '/licenses', '/licenses/x1', '/licenses/x1/events', '/licenses/x1/revoke', '/trials', '/users?search=ab']) {
+      const r = await t.client.get(p);
+      assert.ok(r.status < 500, `${p} ${r.status}`);
+      clean(r.text, p);
+    }
+    raw({ ok: true });
+    for (const p of ['/', '/licenses', '/trials', '/users?search=ab', '/licenses/x1']) assert.ok((await t.client.get(p)).status < 500, p);
+    raw([1, 2]);
+    assert.equal((await t.client.get('/licenses')).status, 502);
+  } finally { await t.close(); }
+});
+
+test('pagination shows the range and links with offsets; filters reach the API', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    for (let i = 0; i < 30; i++) t.fake.seed.license({ label: `Item ${i}`, created: 1700000000 + i });
+    const one = await t.client.get('/licenses');
+    assert.match(one.text, /Showing 1 to 25, more available/);
+    assert.match(one.text, /href="\/licenses\?offset=25" rel="next"/);
+    assert.ok(!/rel="prev"/.test(one.text));
+    const two = await t.client.get('/licenses?offset=25');
+    assert.match(two.text, /Showing 26 to 30/);
+    assert.match(two.text, /rel="prev"/);
+    assert.equal((await t.client.get('/licenses?offset=-4')).status, 200);
+    const last = t.fake.requests().at(-1);
+    assert.equal(last.body.offset, 0);
+    await t.client.get('/licenses?status=pending&mode=combined&search=Item%201&offset=0');
+    assert.deepEqual(t.fake.requests().at(-1).body, { status: 'pending', mode: 'combined', search: 'Item 1', limit: 25, offset: 0 });
+    await t.client.get('/licenses?status=bogus&mode=bogus');
+    assert.deepEqual(t.fake.requests().at(-1).body, { limit: 25, offset: 0 });
+  } finally { await t.close(); }
+});
+
+test('users lookup returns JSON for the issue form and is escaped by the client script', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    t.fake.seed.user({ id: 'u1', name: 'Ann', email: 'ann@example.org' });
+    const r = await t.client.get('/users.json?search=ann');
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /application\/json/);
+    assert.deepEqual(JSON.parse(r.text).users.map((u) => u.id), ['u1']);
+    assert.deepEqual(JSON.parse((await t.client.get('/users.json?search=a')).text), { users: [] });
+    const js = await t.client.get('/static/app.js');
+    assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|eval\(/.test(js.text));
+  } finally { await t.close(); }
+});
