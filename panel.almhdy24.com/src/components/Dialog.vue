@@ -16,7 +16,13 @@ onMounted(()=>{
  error.value='';dialog.value?.showModal()})
 onBeforeUnmount(()=>{dialogCount.value--;passwordText.value='';const back=opener;opener=null;if(back&&back.isConnected)nextTick(()=>back.focus?.())})
 function close(){if(!busy.value){error.value='';emit('close')}}
-async function send(){if(busy.value||!ready.value||!props.submit)return;await props.submit(passwordText.value);emit('close')}
+// A failed submit keeps the dialog open and shows the error (run() sets it). The password is cleared so a wrong one is retyped, not resent.
+async function send(){
+ if(busy.value||!ready.value||!props.submit)return
+ try{await props.submit(passwordText.value)}
+ catch{if(props.password){passwordText.value='';await nextTick();dialog.value?.querySelector<HTMLInputElement>('input[name=password]')?.focus()}return}
+ emit('close')
+}
 </script>
 <template><dialog ref="dialog" :class="{wide,destructive:tone==='danger'}"  :aria-label="title" @cancel.prevent="close">
 <form id="editor" @submit.prevent="send"><h2>{{title}}</h2><p v-if="description" class="hint">{{description}}</p><slot/>
