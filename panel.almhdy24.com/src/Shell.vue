@@ -136,7 +136,7 @@ function skip(){document.getElementById('page')?.focus()}
     <h2 id="welcome-title" class="ui-card-title">Welcome to Elmahdi Cloud</h2>
     <p>This install has no projects yet. Three steps get an app with licenses running.</p>
     <ol class="stepper">
-     <li data-next><span class="step-text"><span>1. Create the project</span><small>A project holds your app. Start with the <code>prod</code> environment for the real app, or add <code>test</code> later.</small></span></li>
+     <li data-next><span class="step-text"><span>1. Create the project</span><small>A project holds your app. The first environment is <code>test</code>, a safe place to try things. Add <code>prod</code> for real users when the app is ready.</small></span></li>
      <li><span class="step-text"><span>2. Turn on services</span><small>In Project settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
      <li><span class="step-text"><span>3. Register the app, create a key, issue a license</span><small>The Licenses page then shows the setup guide with code for the app.</small></span></li>
     </ol>

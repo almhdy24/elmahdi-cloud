@@ -29,7 +29,8 @@ onMounted(async()=>{
  try{const r=await request<{problems:string[]}&NonNullable<typeof host.value>>('health');health.value=r.problems;host.value=r}catch{/* Optional host check. */}
 })
 const healthText:Record<string,string>={display_errors_on:'display_errors is on at the server. Turn it off in PHP Settings in Plesk.',integrity_failed:'The console database check failed. Check the database in Plesk and restore it from a backup if needed.',root_not_writable:'The data folder is not writable. Check its permissions.',disk_low:'Free disk space is below 50 MiB.'}
-const providerRows=computed(()=>data.value.providers.map(r=>({name:r.service,on:!!r.enabled})))
+const providerNames:Record<string,string>={r2:'Cloudflare R2',resend:'Resend','resend-webhook':'Resend Webhook',openai:'OpenAI',gemini:'Gemini',fcm:'Firebase Cloud Messaging'}
+const providerRows=computed(()=>data.value.providers.map(r=>({name:providerNames[r.service]||r.service,on:!!r.enabled})))
 const firstRun=computed(()=>!data.value.apps.length)
 const singleEnv=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length===1)
 const ratio=(n:number,d:number)=>d?n*100/d:0
@@ -69,7 +70,7 @@ const attention=computed(()=>{
  return rows
 })
 const services=computed(()=>[
- ['config','Revision '+(p.value.revision??0)],['database',data.value.collection_count+' Collection'],
+ ['config','Revision '+(p.value.revision??0)],['database',data.value.collection_count+(data.value.collection_count===1?' collection':' collections')],
  ['storage',Math.round(local.value)+'% Local'],['auth',p.value.registration?'Registration open':'Registration closed'],
  ['licenses',service('require_storage')||service('require_database')?'License required':'Optional']
 ])
