@@ -244,3 +244,5 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 .breakdown .database,.legend .database,.legend-rows .database{background:var(--accent-ink)}
 @media(max-width:1023px){.searchbox{background:transparent}}
 @media(max-width:630px){.scroll td.row-actions{inline-size:auto;white-space:normal}.scroll td.row-actions button{margin-inline-start:auto}}
+nav.tabs a,nav.tabs a.router-link-active{background:transparent;border-radius:0}
+nav.tabs a[aria-current=page]{color:var(--accent-ink)}
