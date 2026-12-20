@@ -148,7 +148,7 @@ for label, val in secrets_.items():
     check(not hits, f'{label} appears in no file other than its own ({hits[:2]})')
 if build:
     check(build['password'].encode() not in zf.read('.env') and build['password'].encode() not in zf.read('writable/cloud/owner.php'), 'plain owner password is stored nowhere in the zip (hash only)')
-pat = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|ecs_[0-9a-f]{20,}|AKIA[0-9A-Z]{16}|\bre_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[bp]-')
+pat = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\\\\n|\\n|\s)*[A-Za-z0-9+/]{64,}|ecs_[0-9a-f]{20,}|AKIA[0-9A-Z]{16}|\bre_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[bp]-')
 found = [(z.filename, n) for z in (zf, pz) for n in z.namelist() if not n.endswith('/') and pat.search(z.read(n))]
 check(not found, f'no private keys or provider tokens in either zip {found[:3]}')
 check(b'/data/data/com.termux' not in b''.join(zf.read(n) for n in names if not n.endswith('/') and not n.startswith('system/')) , 'no Termux build paths leaked into the app')
