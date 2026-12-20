@@ -86,7 +86,14 @@ final class TransactionalMail
         $ids=[$pid,$slug,$key];
         $now=time();
         $existing=$this->db->atomic(function () use ($pid,$slug,$ids,$recipient,$purpose,$provider,$settings,$now) {
-            $old=$this->db->one('SELECT recipient,message FROM email_log WHERE pid=? AND app=? AND request=?',$ids);
+            $old=$this->db->one('SELECT recipient,message,status,provider FROM email_log WHERE pid=? AND app=? AND request=?',$ids);
+            // Nothing left the server when the daily cap refused it, and Resend deduplicates by request id, so those two may be retried
+            // under the same request id. Any other unfinished attempt could have been delivered: it stays a conflict.
+            if ($old && !$old['message'] && hash_equals($old['recipient'],$recipient)
+                && ($old['status']==='limited' || ($old['status']==='failed' && $old['provider']==='resend'))) {
+                $this->db->query('DELETE FROM email_log WHERE pid=? AND app=? AND request=?',$ids);
+                $old=null;
+            }
             if ($old) {
                 Fault::check($old['message'] && hash_equals($old['recipient'],$recipient),'request_conflict',409);
                 return $old['message'];

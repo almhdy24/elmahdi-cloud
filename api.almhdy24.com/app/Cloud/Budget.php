@@ -16,10 +16,15 @@ final class Budget
         $file=fopen($path,'c+');
         Fault::check($file,'busy',503);
         try {
-            Fault::check(flock($file,LOCK_EX|LOCK_NB),'busy',503);
+            // The critical section is microseconds, so wait briefly for a parallel request instead of failing it with a 503.
+            $locked=false;
+            for ($try=0;$try<60 && !($locked=flock($file,LOCK_EX|LOCK_NB));$try++) usleep(5000);
+            Fault::check($locked,'busy',503);
             $now=time();
             $raw=stream_get_contents($file,65536);
-            $rows=$raw===''?[]:json_decode($raw,true,4,JSON_THROW_ON_ERROR);
+            // A file cut short by a crash or a full disk must not lock a whole bucket out: start it again.
+            $rows=json_decode($raw===false || $raw==='' ? '[]' : $raw,true,4);
+            if (!is_array($rows)) $rows=[];
             foreach ($rows as $key=>$row) {
                 if ($row[0]<=$now) unset($rows[$key]);
             }

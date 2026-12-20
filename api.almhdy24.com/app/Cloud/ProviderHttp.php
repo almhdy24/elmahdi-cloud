@@ -19,7 +19,7 @@ class ProviderHttp
         $options=[
             CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_PROXY=>'',CURLOPT_FOLLOWLOCATION=>false,
             CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_SSL_VERIFYPEER=>true,
-            CURLOPT_TIMEOUT=>$host==='api.resend.com'?6:15,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_CUSTOMREQUEST=>$method,
+            CURLOPT_TIMEOUT=>$host==='api.resend.com'?6:($aws===null?25:15),   // a long AI completion needs more than R2 doesCURLOPT_CONNECTTIMEOUT=>4,CURLOPT_CUSTOMREQUEST=>$method,
             CURLOPT_HTTPHEADER=>$headers,
             CURLOPT_WRITEFUNCTION=>static function ($c,$data) use (&$out,$max) {
                 if (strlen($out)+strlen($data)>$max) return 0;

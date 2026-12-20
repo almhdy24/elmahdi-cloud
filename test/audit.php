@@ -103,4 +103,34 @@ $ownerApp=$app('mailer',['scopes'=>['config.read']]);
 $saved=$control->one('SELECT templates FROM email_settings WHERE pid=? AND app=?',[$ownerApp['pid'],'mailer'])['templates'];
 verify(json_decode($saved,true)['reset']['text']===$long,'A7 templates round-trip');
 
+// A8. Rate-limit files: a corrupt file does not lock its bucket out, and a parallel request waits a few ms instead of getting a 503.
+$bucket=$root.'rate-'.substr(hash('sha256',"grp\0client"),0,2);
+file_put_contents($bucket,'{"truncated":[');
+\App\Cloud\Budget::check($root,'grp','client',5);
+verify(json_decode(file_get_contents($bucket),true)!==null,'A8 corrupt file replaced');
+$holder=proc_open([PHP_BINARY,'-r','$f=fopen($argv[1],"c+");flock($f,LOCK_EX);fwrite(STDOUT,"held\n");usleep(150000);'.'',$bucket],[1=>['pipe','w']],$pipes);
+fgets($pipes[1]);
+$t=microtime(true);
+\App\Cloud\Budget::check($root,'grp','client',5);
+verify(microtime(true)-$t>0.05,'A8 waited for the lock');
+proc_close($holder);
+
+// A9. A mail refused by the daily cap can be retried with the same request id once there is room; a possibly-delivered one cannot.
+$mailApp=$app('mailcap',['mail_daily'=>1]);
+$fake=new class implements \App\Cloud\EmailAdapter {
+    public int $sent=0;
+    public function deliver(string $from,string $to,string $subject,string $text,string $request): string { return 'm'.(++$this->sent); }
+};
+$mailer=new \App\Cloud\TransactionalMail($control,new \App\Cloud\Connectors($control,str_repeat('s',64)),new \App\Cloud\ProviderHttp(),str_repeat('s',64),$fake);
+\App\Cloud\TransactionalMail::save($control,$mailApp['pid'],'mailcap',['provider'=>'smtp','sender'=>'a@example.com','per_minute'=>9,'retries'=>0,
+    'templates'=>\App\Cloud\TransactionalMail::TEMPLATES]);
+$msg=fn($id)=>['to'=>'to@example.com','request_id'=>$id,'subject'=>'s','text'=>'t'];
+$mailer->send($mailApp,$msg('first-request-id'));
+verify(denied(fn()=>$mailer->send($mailApp,$msg('second-request-id')),'daily_limit'),'A9 cap refuses');
+verify($mailer->send(['mail_daily'=>5]+$mailApp,$msg('second-request-id'))['id']==='m2' && $fake->sent===2,'A9 limited request retried');
+$flaky=new class implements \App\Cloud\EmailAdapter { public function deliver(string $from,string $to,string $subject,string $text,string $request): string { throw new Fault('mail_failed',502); } };
+$mailer2=new \App\Cloud\TransactionalMail($control,new \App\Cloud\Connectors($control,str_repeat('s',64)),new \App\Cloud\ProviderHttp(),str_repeat('s',64),$flaky);
+verify(denied(fn()=>$mailer2->send(['mail_daily'=>9]+$mailApp,$msg('third-request-id')),'mail_failed'),'A9 smtp failure');
+verify(denied(fn()=>$mailer->send(['mail_daily'=>9]+$mailApp,$msg('third-request-id')),'request_conflict'),'A9 smtp failure may have been delivered: conflict kept');
+
 echo "PASS audit regressions\n";
