@@ -59,7 +59,7 @@ In Plesk they appear as toggles under Tools & Settings > PHP Settings > (version
 Needs MySQL 8.0.13+ or MariaDB 10.4+ (Plesk's default MariaDB is fine).
 
 1. Websites & Domains > `api.almhdy24.com` > Databases > Add Database. Use exactly the **database name, user and password** printed in `PRIVATE-credentials.txt` under "MySQL" (name and user are `ec_console`; the password is random and is also in the API's `.env`). Related site: `api.almhdy24.com`. Character set utf8mb4 if asked.
-2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 29 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
+2. Databases > the new database > phpMyAdmin > select the database > Import > choose `control-mysql.sql` > Go. It creates 36 tables and two seed rows. It never drops or deletes anything, so importing it again later is safe.
 3. If your host adds a prefix to names (for example `almhdy_ec_console`), edit `database.default.database` and `database.default.username` in the API's `.env` to match. Keep host `localhost`.
 4. Console data is **not** inside the console's own Backups (those copy each environment's SQLite file). Back the MySQL database up with Plesk's backup or an export from phpMyAdmin (Export > Quick > SQL) before upgrades.
 
@@ -243,7 +243,7 @@ Replace `app/`, `system/`, `vendor/` and `public/` only. **Keep `writable/` and 
 3. Upload the new zip, extract it into a **temporary folder** `release-new/` (not on top of the live folder).
 4. Move `app`, `system`, `vendor`, `public` from `release-new/` into the API folder. Do **not** move `writable/`, `.env` or `.htaccess` (the live ones stay).
 5. Run the permissions one-liner from step 6. Delete `release-new/` and the zip.
-6. If the release notes mention a schema change, import the new `control-mysql.sql` again (safe: it only creates what is missing). Then open the console, Overview > Health, and test one login.
+6. If the release notes mention a schema change, import the new `control-mysql.sql` again (safe: it only creates what is missing). Then open the console, Overview > Health, and test one login. Push notifications (`docs/PUSH.md`) need the schema above (four `push_*` tables) and outbound HTTPS from PHP to `oauth2.googleapis.com` and `fcm.googleapis.com`.
 
 New builds contain a different `.env` and `owner.php`: ignore them. Your live `.env` and `writable/cloud/owner.php` keep working. (If a new version needs a new `.env` key, the release notes in `docs/HANDOFF.md` say so.)
 
@@ -271,7 +271,7 @@ Run by `tools/verify-plesk-release` at the end of every build (the build fails i
 | Contents | allow-list: top level is exactly `app system vendor writable public .env .htaccess`; no tests, docs, `*.md`, maps, logs, backups, `.git`, `node_modules`, `private`, demo data; the only sqlite file is the empty `writable/cloud/control.sqlite` | the builder copies only app, system and runtime vendor packages (4: escaper, constant_time_encoding, google2fa, psr/log) |
 | Panel zip | equals a fresh `dist/` byte for byte (35 files) | extra static files equal `panel.almhdy24.com/static/` |
 | Secrets | the generated password, TOTP secret, signing key and encryption key appear only in their own files (`.env`, `owner.php`); the plain password appears nowhere; no private keys or provider tokens in either zip | pattern scan for PEM keys, `ecs_`, AWS, Resend, OpenAI, Google keys |
-| Console database | a throwaway MariaDB is created with the database, user and password from the shipped `.env`, `control-mysql.sql` is imported twice (second run proves it is re-runnable), 29 tables | row counts read back with the `mariadb` client: project, audit and session rows and the TOTP step are in MySQL |
+| Console database | a throwaway MariaDB is created with the database, user and password from the shipped `.env`, `control-mysql.sql` is imported twice (second run proves it is re-runnable), 36 tables | row counts read back with the `mariadb` client: project, audit and session rows and the TOTP step are in MySQL |
 | Login and owner actions | `curl`: wrong password 403, login with the build password plus a generated TOTP code 200, sessions, health, create project, view | `urllib`: health with the session cookie, no session means no data |
 | CORS | `curl`: panel origin gets 204 with exactly that origin and credentials; another origin 403 with no CORS header; no Origin 403 | `urllib`: same two results |
 | Leaks | invalid JSON, unknown action, missing project, unknown route and an oversized body return JSON errors with no stack trace, path, SQL or `X-Powered-By` | `urllib`: `Cache-Control: no-store`, `nosniff`, no `X-Powered-By` |

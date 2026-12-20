@@ -66,7 +66,7 @@ The JSON is sent unescaped, so Arabic is 2 bytes a letter on the wire and the wh
 The host allows 30 s a request, so a send is a series of calls, each at most 200 tokens:
 
 1. The first call (`push-send`) creates the message row (`state: sending`, a cursor `resume_id`, the audience `total`) and sends the first chunk.
-2. A chunk sends 50 requests at a time in parallel (`curl_multi`). It stops starting new rounds after **18 s** and never runs past **24 s** including retries.
+2. A chunk sends 50 requests at a time in parallel (`curl_multi`). It stops starting new rounds after **18 s**, and no round or retry starts after **22 s**; a round has a 2 to 10 s timeout, so a call ends before 25 s.
 3. The reply has `more: true` while devices remain. The console shows a **Continue** step; pressing it sends `{message, continue: true}` and picks up exactly after the last device handled.
 4. A call takes a 35 s lease on the message, so two Continues cannot overlap (`in_progress` 409). If a call dies mid-way, the lease expires and Continue repeats at most one round of 50.
 
@@ -109,6 +109,13 @@ The audit log gets `push-send`, `push-continue`, `push-cancel`, `push-purge` row
 ## Error codes
 
 `invalid_token`, `invalid_platform`, `invalid_locale`, `invalid_version`, `invalid_topic`, `topic_limit`, `not_registered` 404, `device_limit` 409, `installation_required`, `invalid_audience`, `invalid_push`, `invalid_push_data`, `invalid_push_link`, `empty_audience`, `audience_too_large`, `push_not_found` 404, `push_finished` 409, `in_progress` 409, `daily_limit` 429, `idempotency_required` 400, `connector_disabled` 503, `invalid_secret` (service-account file), `fcm_auth`, `fcm_denied`, `fcm_rejected`, `fcm_unreachable` (all 502; also stored as a message `error`). The console maps each to a sentence in `messages.ts`.
+
+## Limits worth knowing
+
+- A public key can register tokens, so anyone who extracts the key from the app can fill the 5000 device slots with made-up tokens (60 registrations a minute per IP, 30 per installation key). Firebase rejects made-up tokens on the first send and they are removed then, or with `push-purge`. For one owner and a few apps this is accepted; the rate limits make it slow.
+- Delivery is not confirmed: FCM `accepted` means Google took the message. There is no per-device delivery report, and no scheduled or recurring sends.
+- Tokens are stored in the clear in the control database (they are identifiers, not credentials). Anyone with the database can see them but cannot send with them: sending needs the sealed service account.
+- Two owners sending at once to the same app each get their own message; only one call may run per message at a time.
 
 ## Not verified
 

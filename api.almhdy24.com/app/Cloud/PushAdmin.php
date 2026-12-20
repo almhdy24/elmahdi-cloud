@@ -28,7 +28,7 @@ final class PushAdmin
     public const CHUNK=200;          // tokens per request
     public const BATCH=50;           // tokens per parallel round
     public const BUDGET=18;          // seconds after which no new batch starts
-    public const DEADLINE=24;        // seconds: nothing, including retries, runs past this
+    public const DEADLINE=22;        // seconds: no round or retry starts after this, so a call ends before 25 s (a round has a 2 to 10 s timeout)
     public const RETRIES=2;
     public const SENDS_PER_DAY=50;           // messages per app per UTC day
     public const RECIPIENTS_PER_DAY=20000;   // tokens per app per UTC day
