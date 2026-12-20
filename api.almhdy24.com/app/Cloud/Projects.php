@@ -319,6 +319,20 @@ final class Projects
                         // A client holding a pre-restore revision must reload before editing.
                         $restored->query('UPDATE main.documents SET revision=max(revision,coalesce(
                             (SELECT revision FROM live.documents d WHERE d.id=main.documents.id),0))+1');
+                        // The change feed must keep moving forward for clients that synced before the restore: sequence numbers
+                        // continue above the live ones, every restored document is announced again and every document that
+                        // only existed live is announced as deleted. Without this a client never sees the rollback and new
+                        // changes could reuse sequence numbers it has already passed.
+                        $restored->query('CREATE TABLE IF NOT EXISTS main.changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,collection TEXT NOT NULL,id TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL)');
+                        $restored->query('CREATE INDEX IF NOT EXISTS main.change_feed ON changes(collection,subject,seq)');
+                        $liveFeed=$restored->one("SELECT 1 FROM live.sqlite_master WHERE type='table' AND name='changes'")
+                            ? (int)$restored->one('SELECT coalesce(max(seq),0) n FROM live.changes')['n'] : 0;
+                        $base=max($liveFeed,(int)$restored->one('SELECT coalesce(max(seq),0) n FROM main.changes')['n']);
+                        $restored->query("DELETE FROM main.sqlite_sequence WHERE name='changes'");
+                        $restored->query("INSERT INTO main.sqlite_sequence(name,seq) VALUES('changes',?)",[$base]);
+                        $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT collection,id,subject,? FROM main.documents ORDER BY id',[time()]);
+                        $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT d.collection,d.id,d.subject,? FROM live.documents d
+                            WHERE NOT EXISTS (SELECT 1 FROM main.documents m WHERE m.id=d.id) ORDER BY d.id',[time()]);
                         $restored->query('DETACH DATABASE live');
                     } else {
                         $restored->query('UPDATE users SET active=0,verified=0');
