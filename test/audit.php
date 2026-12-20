@@ -81,4 +81,26 @@ foreach ([$dataA,$dataB] as $d) {
 verify($remote===['sib-a','sib-b'],'A4 R2 purge runs for each sharing app '.json_encode($remote));
 verify($authStore->one('SELECT count(*) n FROM users WHERE id=?',[$me['id']])['n']===0,'A4 account removed');
 
+// A5. A number flag of 1e999 decodes to INF; it is a validation error, not a 503 from json_encode.
+$inf=json_decode('{"draft":[{"key":"ratio","type":"number","default":1e999,"rules":[]}]}',true)['draft'];
+verify(denied(fn()=>Flags::compile($inf),'invalid_type'),'A5 INF default');
+verify(is_string(Flags::compile([['key'=>'ratio','type'=>'number','default'=>1.5,'rules'=>[]]])),'A5 finite default');
+
+// A6. Daily caps tell the client when they reset (00:00 UTC) instead of a flat 60 seconds.
+$m=$app('caps',['daily'=>1,'ai_daily'=>1,'ai_budget'=>10]);
+$meter=new Meter($control,$m);
+$meter->reserve('requests',1);
+try { $meter->reserve('requests',1); verify(false); } catch (Fault $e) { verify($e->getMessage()==='daily_limit' && $e->details['retry_after']===86400-time()%86400,'A6 daily retry_after'); }
+$meter->reserve('ai',1,10);
+try { $meter->reserve('ai',5,1); verify(false); } catch (Fault $e) { verify($e->getMessage()==='ai_budget' && ($e->details['retry_after'] ?? 0)>0,'A6 budget retry_after'); }
+
+// A7. Mail templates written in Arabic at the documented maximum must fit the control column (a TEXT column holds 64 KB, JSON escapes each letter to 6 bytes).
+$long=str_repeat('م',3990).' {{code}}';
+$tpl=fn($key)=>['subject'=>str_repeat('ع',170),'text'=>$key==='message'?str_repeat('م',3990).' {{text}}':$long];
+$ownerApp=$app('mailer',['scopes'=>['config.read']]);
+\App\Cloud\TransactionalMail::save($control,$ownerApp['pid'],'mailer',['provider'=>'smtp','sender'=>'a@example.com','per_minute'=>5,'retries'=>0,
+    'templates'=>['reset'=>$tpl('reset'),'verify'=>$tpl('verify'),'message'=>$tpl('message')]]);
+$saved=$control->one('SELECT templates FROM email_settings WHERE pid=? AND app=?',[$ownerApp['pid'],'mailer'])['templates'];
+verify(json_decode($saved,true)['reset']['text']===$long,'A7 templates round-trip');
+
 echo "PASS audit regressions\n";

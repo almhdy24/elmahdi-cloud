@@ -38,7 +38,7 @@ final class Flags
     private static function typed(mixed $type, mixed $v): void
     {
         Fault::check(match ($type) {
-            'boolean'=>is_bool($v), 'string'=>is_string($v), 'number'=>is_float($v)||is_int($v),
+            'boolean'=>is_bool($v), 'string'=>is_string($v), 'number'=>is_int($v)||(is_float($v) && is_finite($v)),
             'json'=>is_array($v)||is_object($v), default=>false
         }, 'invalid_type');
     }

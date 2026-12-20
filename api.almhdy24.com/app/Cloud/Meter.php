@@ -26,9 +26,10 @@ final class Meter
         $this->db->atomic(function () use ($metric,$limit,$estimate,$route) {
             $row=$this->db->one('SELECT count,cost FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric=?',
                 [$this->app['pid'],$this->app['slug'],$this->day,$metric]);
-            Fault::check(($row['count']??0)<$limit,'daily_limit',429);
+            $wait=['retry_after'=>86400-time()%86400];   // counters reset at 00:00 UTC
+            if (($row['count']??0)>=$limit) throw new Fault('daily_limit',429,$wait);
             if ($metric==='ai') {
-                Fault::check($estimate>0 && ($row['cost']??0)+$estimate<=$this->app['ai_budget'],'ai_budget',429);
+                if (!($estimate>0 && ($row['cost']??0)+$estimate<=$this->app['ai_budget'])) throw new Fault('ai_budget',429,$wait);
             }
             $this->add($metric,1,0,0,$estimate);
             if ($route!==null) $this->add('route.'.$route,1,0,0,$estimate);

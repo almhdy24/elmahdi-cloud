@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS app_storage (
 
 CREATE TABLE IF NOT EXISTS email_settings (
  pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, provider VARCHAR(8) NOT NULL, sender VARCHAR(255) NOT NULL,
- per_minute BIGINT NOT NULL, retries BIGINT NOT NULL, templates TEXT NOT NULL,
+ per_minute BIGINT NOT NULL, retries BIGINT NOT NULL, templates MEDIUMTEXT NOT NULL,
  PRIMARY KEY (pid, app), FOREIGN KEY (pid, app) REFERENCES apps (pid, slug), CHECK (provider IN ('resend','smtp','off'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
