@@ -74,7 +74,7 @@ final status = await licenses.trialStatus();    // eligible, active, expired, co
 `CloudLicenseAdmin` takes a server key (`ecs_`) with the `licenses.manage` scope. Never ship it in an app. Changes send an `Idempotency-Key` (generated, or pass `idempotencyKey` to retry safely).
 
 ```dart
-final admin = CloudLicenseAdmin(project: 'waraqatak', app: 'waraqatak-api', serverKey: serverKey);
+final admin = CloudLicenseAdmin(project: 'my-app', app: 'my-app-api', serverKey: serverKey);
 final issued = await admin.issue(label: 'Ahmed', mode: 'device', features: ['pro'], days: 30);
 print(issued.code); // lic_... shown once
 final page = await admin.list(status: 'active', limit: 50);
@@ -114,7 +114,7 @@ Import dart:convert for utf8. The gateway resolves an omitted backend using Defa
 ```dart
 import 'package:elmahdi_cloud/elmahdi_cloud_auth.dart';
 
-final auth = CloudAuth(project: 'waraqatak', environment: 'prod', app: 'mobile', publicKey: 'ecp_...');
+final auth = CloudAuth(project: 'my-app', environment: 'prod', app: 'mobile', publicKey: 'ecp_...');
 await auth.login(email, password);              // or register(); tokens refresh by themselves
 final notes = CloudDocuments(auth, 'notes');
 final id = await notes.create({'title': 'مرحبا'});

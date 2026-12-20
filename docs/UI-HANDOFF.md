@@ -179,7 +179,7 @@ Supersedes the language and palette rules of rounds 2 to 4 (glossary, "developer
 
 ## Round 6: first-run guidance and Licenses
 
-- Empty install: `/welcome` shows a three-step guide with "Create project waraqatak" (prefills name, ID and the prod environment).
+- Empty install: `/welcome` shows a three-step guide with "Create your first project".
 - Overview checklist deep-links: Register app (`intent=register`), Create key (`intent=issue`), Issue license (`licenses?intent=issue`, shown when Licenses is on).
 - Licenses: "Set up licenses" guide (4 steps with status, then Dart code from `sdk/dart`: `CloudLicenses`, `check()`, `redeem(code)`), radio cards for Device / Account / Account + Device, 30/90/365 day shortcuts, empty state, status chip in detail, one-time code text in the secret dialog.
 - Live field messages (`idProblem`, `featureProblem`, `versionProblem`, `scopeProblem` in `api.ts`): Project ID, Environment ID, App ID, Config key, fingerprint, digest, custom feature.

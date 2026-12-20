@@ -218,7 +218,7 @@ An error must not leak: `curl -s -X POST https://api.almhdy24.com/api/v1/owner/l
 3. Enter the owner password and the current 6-digit code. Tick "Remember this device" only on your own phone.
 4. Right after the first login, in this order. **Do not change anything in `.env`.**
    1. Overview > Health: Server should read Healthy; if an extension is missing, fix it in PHP Settings.
-   2. Create the first project: choose "Create your first project", name `Waraqatak`, ID `waraqatak`, first environment `prod`.
+   2. Create the first project: choose "Create your first project", name `My App`, ID `my-app`, first environment `prod`.
    3. Activity and backups > Backups > Create backup (an empty one, to prove the path works).
    4. Apps > Register app, then API keys > Create key (public key for the app, secret keys for servers only). Copy the key from the dialog: it is shown once.
    5. Move `PRIVATE-credentials.txt` off the build machine into your password manager.

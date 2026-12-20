@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
-const dir=process.cwd()+'/../_snapshots/waraqatak-browser',root=dir+'/root'+process.env.PREFIX
+const dir=process.cwd()+'/../_snapshots/my-app-browser',root=dir+'/root'+process.env.PREFIX
 if(process.platform==='android')Object.defineProperty(process,'platform',{value:'linux'})
 const {chromium}=await import(dir+'/node_modules/playwright/index.mjs')
 const browser=await chromium.launch({executablePath:root+'/lib/chromium/headless_shell',args:['--disable-dev-shm-usage','--disable-background-networking'],env:{...process.env,LD_LIBRARY_PATH:root+'/lib:'+root+'/lib/chromium'}})

@@ -56,13 +56,13 @@ Response (shape, not final naming; keep the platform's `ok` convention):
   "categories": [ { "key": "database", "bytes": 100, "estimate": false } ],
   "projects": [
     {
-      "project": "waraqatak", "env": "prod", "bytes": 100,
+      "project": "my-app", "env": "prod", "bytes": 100,
       "by_category": { "database": 60, "files": 30, "mail": 5, "analytics": 3, "backups": 2 },
-      "apps": [ { "slug": "waraqatak-android", "bytes": 80, "by_category": { }, "quota_mb": 10, "estimate": ["mail"] } ],
+      "apps": [ { "slug": "my-app-android", "bytes": 80, "by_category": { }, "quota_mb": 10, "estimate": ["mail"] } ],
       "unattributed_bytes": 20
     }
   ],
-  "remote": [ { "app": "waraqatak-android", "bytes": 0, "files": 0 } ],
+  "remote": [ { "app": "my-app-android", "bytes": 0, "files": 0 } ],
   "history": [ { "day": "2026-12-18", "bytes": 120000000 } ]
 }
 ```

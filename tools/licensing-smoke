@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end licensing check on the SHIPPED API zip with a throwaway MariaDB (console database) and php -S.
-Flow: waraqatak/prod, Licenses service, android app, public key, issue, redeem, check, seat limit, release, extend, revoke, pinned hardware.
+Flow: my-app/prod, Licenses service, android app, public key, issue, redeem, check, seat limit, release, extend, revoke, pinned hardware.
 Run after tools/make-plesk-release. Uses nothing outside temporary directories."""
 import json, os, re, secrets, shutil, signal, socket, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -43,7 +43,7 @@ try:
     otp = run(['php', str(ROOT / 'tools/totp.php')], env={**os.environ, 'TOTP_SECRET': totp_secret}).stdout.strip()
     code, j, h = call('/api/v1/owner/login', {'password': password, 'otp': otp}, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'])
     cookie = re.search(r'(__Host-ec=[^;]+)', h).group(1); check(code == 200, 'owner login')
-    P = {'project': 'waraqatak', 'env': 'prod'}
+    P = {'project': 'my-app', 'env': 'prod'}
     def owner(action, body, expect=200):
         v = call('/api/v1/owner/view', {**P, 'section': 'licenses'}, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'], cookie)[1] if action != 'create' else {}
         payload = {**P, **body, **({'version': v['selected']['version']} if v else {})}
@@ -51,17 +51,17 @@ try:
         if action in ('settings', 'application', 'issue', 'license'): payload.setdefault('password', password)
         c, jj, _ = call('/api/v1/owner/' + action, payload, [f'Origin: {ORIGIN}', 'X-Cloud-Console: 1'], cookie)
         check(c == expect, f'owner {action} {body.get("op", "")} -> {c}', json.dumps(jj)[:140]); return jj
-    owner('create', {'name': 'Waraqatak', 'description': ''})
-    owner('settings', {'name': 'Waraqatak', 'description': '', 'enabled': True, 'services': ['config', 'licenses'], 'quota': 5, 'registration': True})
-    app = owner('application', {'app': 'waraqatak', 'edit': False, 'name': 'Waraqatak', 'platform': 'android', 'client': 'com.waraqatak.app', 'origin': '', 'enabled': True,
+    owner('create', {'name': 'My App', 'description': ''})
+    owner('settings', {'name': 'My App', 'description': '', 'enabled': True, 'services': ['config', 'licenses'], 'quota': 5, 'registration': True})
+    app = owner('application', {'app': 'my-app', 'edit': False, 'name': 'My App', 'platform': 'android', 'client': 'com.example.app', 'origin': '', 'enabled': True,
                                 'scopes': ['config.read', 'licenses.use'], 'daily': 1000, 'storage_mb': 0, 'ai_daily': 0, 'ai_budget': 0, 'mail_daily': 0, 'share_auth': False, 'share_data': False})
     key = app.get('secret', ''); check(key.startswith('ecp_'), 'public key issued for the app')
-    lic_base = '/api/v1/projects/waraqatak/envs/prod/apps/waraqatak/licenses/'
+    lic_base = '/api/v1/projects/my-app/envs/prod/apps/my-app/licenses/'
     def appcall(part, body, install, fp=None):
         hs = [f'X-Project-Key: {key}', f'X-Installation-Key: {install}'] + ([f'X-Hardware-Fingerprint: {fp}'] if fp else [])
         return call(lib := lic_base + part, body, hs)
     # 1 device license, one seat
-    iss = owner('license', {'op': 'issue', 'label': 'Waraqatak Pro', 'mode': 'device', 'hardware': 'off', 'seats': 1, 'days': 30, 'features': ['pro', 'export']})
+    iss = owner('license', {'op': 'issue', 'label': 'Pro license', 'mode': 'device', 'hardware': 'off', 'seats': 1, 'days': 30, 'features': ['pro', 'export']})
     lid, codeA = iss.get('id'), iss.get('secret', ''); check(codeA.startswith('lic_') and lid, 'license issued with a one-time code')
     i1, i2 = secrets.token_hex(32), secrets.token_hex(32)
     c, j, _ = appcall('check', {}, i1); check(c in (402, 403, 404, 409) or not j.get('ok', False) or j.get('features') in ([], None), 'before redeem the device has no access', f'{c} {j}')

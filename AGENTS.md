@@ -5,7 +5,7 @@ Read this first. Keep it short and current; update it if a fact changes.
 
 ## What this is
 
-"Elmahdi Cloud": a **personal-use** platform for the owner's own apps (for example Waraqatak).
+"Elmahdi Cloud": a **personal-use** platform for the owner's own apps.
 One owner, a handful of apps, no public sign-up for the console. It is not a multi-tenant SaaS.
 Prefer simple and safe over general and clever. Do not add enterprise features.
 

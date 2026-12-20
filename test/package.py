@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(dir='test') as directory:
         assert requests.get(host).json()['service']=='Elmahdi Cloud'
         headers={'Origin':'https://panel.almhdy24.com','X-Cloud-Console':'1'}
         assert requests.post(host+'api/v1/owner/view',json={},headers=headers).status_code==401
-        assert requests.get(host+'api/v1/projects/waraqatak/envs/prod/config').status_code==404
+        assert requests.get(host+'api/v1/projects/my-app/envs/prod/config').status_code==404
         print('Extracted package and fresh production seed copy passed')
     finally:
         server.terminate()

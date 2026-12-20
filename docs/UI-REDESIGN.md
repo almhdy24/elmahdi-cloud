@@ -119,7 +119,7 @@ Today `Shell.vue` renders `<p v-if="loading">` before the page, so every mutatio
 - Unknown error codes: show "تعذر تنفيذ الطلب" and the code in small `dir=ltr` text, never the bare code.
 - `navigator.clipboard` callers: try/catch everywhere.
 
-Acceptance for phase 2: reload keeps project/env; a deep link to `#/p/waraqatak/test/config` works; after disabling a user the search box text and scroll position are preserved; letting the session expire with a dialog open keeps the dialog's fields.
+Acceptance for phase 2: reload keeps project/env; a deep link to `#/p/my-app/test/config` works; after disabling a user the search box text and scroll position are preserved; letting the session expire with a dialog open keeps the dialog's fields.
 
 ---
 

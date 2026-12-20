@@ -161,4 +161,4 @@ Branch checked: `english-ltr` contains `ui-polish` and `api-hardening` (`git mer
 | `docs/DEPLOY-PLESK.md` | Done: ordered Plesk checklist, permissions click path and Scheduled Task one-liner, nginx and Apache snippets (nginx tested), post-deploy curl checks, upgrade and rollback, do-not list, verification record. |
 | Not verified | Apache `.htaccess` behaviour, Plesk nginx/Apache interplay and `mod_remoteip` (no Apache on the phone); CSP in a real browser; HTTPS-only cookie behaviour. See the doc. |
 
-Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `waraqatak` with a `prod` environment, create a backup and one key.
+Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `my-app` with a `prod` environment, create a backup and one key.

@@ -8,7 +8,7 @@ Scope: `api.almhdy24.com` (PHP API), its SDKs (`elmahdi-cloud-dart` and any web 
   - Breaking API changes are allowed and preferred over compatibility layers. Remove legacy routes, old field names and "compat" branches. Do not add deprecation shims.
   - When a contract changes, change **API, console types (`api.ts`), SDKs, tests and docs in the same commit**, and bump the API version constant once at the end.
   - Do not delete or wipe the owner's existing local data files. If a schema change needs a migration, write one forward-only migration (idempotent, tested on a copy of a seeded database) instead of resetting.
-- The platform must be good enough that the owner's apps (Waraqatak, Wex, Englishak, Daftari-style apps and future ones) **need no custom backend**. Section 3 defines what that means.
+- The platform must be good enough that the owner's apps (all of them, present and future) **need no custom backend**. Section 3 defines what that means.
 - Hosting limits from `AGENTS.md` apply: no `exec`/`shell_exec`/`proc_open`, `open_basedir`, 128M memory, 30s execution, no cron, SQLite. Lazy maintenance instead of cron.
 - Device limits from `AGENTS.md` apply: no browsers, Playwright, emulators or Docker. Static checks, `php -l`, targeted tests, `npm run build`. If `npm run check` fails with `vue-tsc: not found`, run `npm ci` (dev dependencies were not installed) and retry before falling back to calling node directly. (Decision log: not run while the owner's Vite dev server is running; node is called directly.)
 - Work on a new branch `api-hardening` created from the current HEAD (note: `ui-redesign` and `main` currently point at the same commit; baseline for diffs is `b15bfba`).
