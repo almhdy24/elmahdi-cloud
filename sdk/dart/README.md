@@ -133,3 +133,31 @@ await auth.deleteAccount(password);              // removes the account, its doc
 ## App client, retries and sync (2.2.0)
 
 `CloudApp` (`elmahdi_cloud_app.dart`) reads config with an ETag cache and the `status` of forced update and maintenance, notices, events, and `reportCrash`. `CloudAuth` retries outages and limits with backoff and jitter (`maxAttempts`, `retryBase`); every document create, edit and delete carries one `Idempotency-Key` for all of its retries. `CloudDocuments.changes(cursor:)` returns the offline sync feed; when `reset` is true, clear the local copy and start from 0.
+
+## Push notifications (Firebase Cloud Messaging)
+
+`CloudPush` (in `package:elmahdi_cloud/elmahdi_cloud_push.dart`) tells the platform which FCM token belongs to this installation, which topics it follows and whether the user wants push at all. **The SDK has no Firebase dependency**: your app adds `firebase_messaging`, gets the token and passes it in. The owner sends from the console (Notifications, Push); setup of the Firebase service account is in `docs/PUSH.md`.
+
+The app needs the `push.register` scope and the same public key and installation key as `CloudLicenses`. Everything below throws `ArgumentError` for bad input before any request and `CloudError` for server answers (`e.isInvalidToken`, `e.isNotRegistered`, `e.isTopicLimit`, `e.isPushNotAllowed`, `e.retryable`, `e.retryAfter`).
+
+```dart
+import 'package:elmahdi_cloud/elmahdi_cloud_push.dart';
+
+final push = CloudPush(project: 'example', app: 'my-app', publicKey: publicKey, installationKey: installation);
+
+// On every start, and whenever Firebase refreshes the token. It is an upsert; the platform keeps at most 3 tokens per installation.
+Future<void> sync(String? token) async {
+  if (token == null) return;
+  await push.register(token, platform: 'android', appVersion: '1.4.0', locale: 'ar-SD',
+      accessToken: accessToken /* optional: links the token to the signed-in account */);
+}
+await sync(await FirebaseMessaging.instance.getToken());
+FirebaseMessaging.instance.onTokenRefresh.listen(sync);
+
+await push.subscribe(['news', 'beta-testers']);   // topics are public labels, never personal data; 20 at most
+await push.unsubscribe(['beta-testers']);
+await push.setEnabled(false);                      // the user turned notifications off: nothing is sent to this installation
+await push.unregister();                           // sign-out or account deletion: removes every token and topic
+```
+
+When the user signs out, call `register` again without `accessToken` (or `unregister`) so the token is no longer linked to the account. A token is deleted by the server when Firebase reports it as no longer valid; the next `register` brings a healthy device back.
