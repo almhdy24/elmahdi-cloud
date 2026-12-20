@@ -107,7 +107,7 @@ All repeated words (service names, scope hints, platforms, statuses, toasts, aud
 | `EmptyState` | `title`, `text`, slot for the next action. Every empty list offers one. |
 | `Skeleton` | Replaces the word "loading". |
 | `InlineBanner` | `tone` info / warn / danger / ok; `action` slot for a button. |
-| `Toast` | Mounted once in `Shell.vue`. Call `inform('Key revoked.', 'ok' | 'danger')`; say what changed. |
+| `Toast` | Mounted once in `Shell.vue`. Call `inform('Key revoked.', 'ok' | 'danger')`; say what changed. A third argument `{label:'Undo',run}` adds an action button and keeps the toast 8 s. |
 | `SegmentedControl` | `v-model`, `options`, `label`. For 2 to 4 exclusive choices. |
 | `Sheet` | Bottom sheet on phones, centred on desktop, for pickers and lists. Use `Dialog` for anything that submits. |
 | `CodeSnippet` | Language label and copy button for SDK quickstarts, endpoints and webhook URLs. |

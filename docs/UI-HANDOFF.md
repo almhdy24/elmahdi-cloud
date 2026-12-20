@@ -216,3 +216,23 @@ Open the console at 360px wide (phone) and again on a desktop window, once in li
 11. Dark: no white patches, text readable on cards, chips, banners and the code boxes; check Overview, Keys, Licenses and a dialog.
 12. Theme choice survives a reload; System follows the phone setting.
 13. Compare against firebase.google.com: tell me what still looks different (spacing, icon shapes, colours) with a screenshot.
+
+
+# Round 8: UX review
+
+Full findings, severity and skipped ideas are in `docs/UX-REVIEW.md`. Checked by reading CSS and SSR text (`node test/ui/text.mjs <page>`), never in a browser. `node test/ui/run.mjs`: 2911 checks, 0 failures; `vue-tsc` clean; build ok.
+
+What changed: Overview attention list adds unread feedback, failed push, expiring licenses; license setup step reads a real count; Undo on the Trash toast (`inform(msg,tone,{label,run})`, additive in `api.ts`); Copied toasts; offline banner; page scroll lock behind dialogs; wrong password cleared and refocused; one-time code cleared after a failed sign-in; store_missing and schema_outdated name the SQL file or ALTER and where to run it (Plesk, Databases, phpMyAdmin); Trash tab shows the ALTER in a copy box; Revoke/Rotate/Restore dialogs state consequences; Copy buttons back in phone table cards; "Showing x to y" on Licenses and Analytics; shortcuts in Help.
+
+## Owner phone checklist (Round 8)
+
+1. Sign in with a wrong code: the code field empties, the password stays, the error shows.
+2. Overview with an app that has `feedback.write`: unread tickets appear under Needs attention and open Feedback.
+3. Settings, Move environment to Trash on a throwaway env: toast shows Undo for about 8 seconds; tap it and the env returns.
+4. Keys: open Revoke and Rotate; read the consequence line. In a danger dialog type a wrong password: field clears and gets focus.
+5. Open any sheet and try to scroll the page behind it: it must not move.
+6. Keys or Activity table at 360px: the Copy button is visible in each card and a "Copied to clipboard." toast appears.
+7. Switch the phone to airplane mode: the "You are offline" banner appears; switch back: "Back online" toast and data refreshes.
+8. Activity, Backups: press Restore on a backup; the dialog names its date. With the environment running, Restore is disabled with a hover title.
+9. Help (question mark): shortcuts and environment tips are listed.
+10. Dark theme: look at the Undo toast text and the copy box in Settings, Trash (only when `schema_outdated`).
