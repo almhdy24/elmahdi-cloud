@@ -1,0 +1,17 @@
+{
+  "name": "license-admin",
+  "version": "1.0.0",
+  "description": "Small admin panel for the license admin API of Elmahdi Cloud. Zero runtime dependencies.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/",
+    "check": "node scripts/check-syntax.js",
+    "hash-password": "node scripts/hash-password.js",
+    "gen-secret": "node scripts/gen-secret.js"
+  }
+}
