@@ -148,7 +148,7 @@ final class Gateway extends BaseController
                 if (flock($this->lock,LOCK_EX|LOCK_NB)) $this->projects->trash()->auto();
                 else Fault::check(flock($this->lock,LOCK_SH|LOCK_NB),'busy',503);   // a failed upgrade may have released the shared lock
             }
-            if (in_array($action,['trash','trash-restore','trash-purge'],true)) {
+            if (in_array($action,['trash','trash-restore'],true)) {   // trash-purge is idempotent by itself; a stored `purged:false` must never be replayed
                 $key=$this->request->getHeaderLine('Idempotency-Key');
                 if ($key!=='') return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
             }

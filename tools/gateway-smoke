@@ -520,12 +520,13 @@ App\Cloud\Control::open($argv[2].'/')->query('UPDATE projects SET trashed_at=tra
         'withdraw': {'id': 1}, 'revoke': {'key_id': 'abc'}, 'rotate': {'key_id': 'abc'}, 'publish': {'reason': 'r'}, 'rollback': {'revision': 1},
         'push-send': {'app': 'droid', 'audience': {'type': 'all'}, 'title': 't', 'body': 'b', 'dry_run': True}, 'push-devices': {'app': 'droid', 'limit': 5},
         'push-list': {'limit': 5}, 'push-purge': {'app': 'droid', 'what': 'history', 'days': 90}, 'push-test': {},
+        'trash': {'env': 'prod', 'confirm': 'nope'}, 'trash-list': {}, 'trash-restore': {}, 'trash-purge': {'env': 'prod', 'confirm': 'nope'},
         'view': {'section': 'config'}, 'disk': {'refresh': False}, 'sessions': {}, 'health': {},
     }
     ob = []
     m = 0
     for action, payload0 in bases.items():
-        if only_push and not action.startswith(('push', 'connector')): continue
+        if only_push and not action.startswith(('push', 'connector', 'trash')): continue
         for key in list(payload0) + ['project', 'env', 'version', 'password']:
             for w in weird:
                 for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
