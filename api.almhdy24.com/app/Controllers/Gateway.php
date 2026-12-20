@@ -31,8 +31,7 @@ final class Gateway extends BaseController
         $this->response->setHeader('Cache-Control','no-store')->setHeader('X-Content-Type-Options','nosniff')
             ->setHeader('Vary','Origin')->setHeader('Referrer-Policy','no-referrer');
         try {
-            $this->local = PHP_SAPI==='cli-server' && ($_SERVER['REMOTE_ADDR'] ?? '')==='127.0.0.1'
-                && in_array(getenv('EC_PREVIEW'),['local','test'],true);
+            $this->local = $this->previewLocal();
             $root = $this->local ? ROOTPATH.'../private/'.getenv('EC_PREVIEW').'/cloud/' : WRITEPATH.'cloud/';
             Fault::check(is_file($root.'owner.php'),'not_initialized',503);
             $lock = fopen($root.'gate.lock','c');
@@ -56,12 +55,31 @@ final class Gateway extends BaseController
                     'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
                 $e = new Fault('unavailable',503);
             }
+            $this->panelCors();
             if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
             if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
         } finally {
             if (isset($lock) && is_resource($lock)) fclose($lock);
+        }
+    }
+
+    private function previewLocal(): bool
+    {
+        return PHP_SAPI==='cli-server' && ($_SERVER['REMOTE_ADDR'] ?? '')==='127.0.0.1' && in_array(getenv('EC_PREVIEW'),['local','test'],true);
+    }
+
+    /**
+     * A failed owner request must still carry the CORS headers for the console, otherwise the browser hides the real
+     * error (for example store_missing) behind "could not reach the server". Only the console's own origin gets them.
+     */
+    private function panelCors(): void
+    {
+        $origin = $this->local ? 'http://127.0.0.1:8787' : 'https://panel.almhdy24.com';
+        if ($this->request->getHeaderLine('Origin')===$origin && str_contains($this->request->getUri()->getPath(),'/api/v1/owner/')) {
+            $this->response->setHeader('Access-Control-Allow-Origin',$origin)->setHeader('Access-Control-Allow-Credentials','true')
+                ->setHeader('Access-Control-Expose-Headers','Retry-After');
         }
     }
 
@@ -125,6 +143,17 @@ final class Gateway extends BaseController
 
     public function owner(string $action)
     {
+        // A preflight needs no database: answer it before the stores are opened so a broken database still reports its own error.
+        if ($this->request->getMethod()==='OPTIONS') {
+            $this->local = $this->previewLocal();
+            try {
+                header_remove('X-Powered-By');
+                $this->cors($this->local?'http://127.0.0.1:8787':'https://panel.almhdy24.com',true);
+                return $this->response->setStatusCode(204)->setHeader('Cache-Control','no-store')->setHeader('Vary','Origin');
+            } catch (Fault $e) {
+                return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]);
+            }
+        }
         return $this->run(function () use ($action) {
             if ($this->cors($this->local?'http://127.0.0.1:8787':'https://panel.almhdy24.com',true)) return $this->response->setStatusCode(204);
             Fault::check($this->request->getHeaderLine('X-Cloud-Console')==='1','request',403);
