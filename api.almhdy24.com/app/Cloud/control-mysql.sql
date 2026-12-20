@@ -173,3 +173,20 @@ CREATE TABLE IF NOT EXISTS idempotency (
  scope VARCHAR(190) NOT NULL, `key` VARCHAR(64) NOT NULL, hash VARCHAR(64) NOT NULL, state VARCHAR(16) NOT NULL, response MEDIUMTEXT NULL, created BIGINT NOT NULL,
  PRIMARY KEY (scope, `key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Free trials (added after the first release). Same column order as the SQLite tables Trials.php creates on first use.
+CREATE TABLE IF NOT EXISTS trial_settings (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, enabled BIGINT NOT NULL, days BIGINT NOT NULL, features VARCHAR(2048) NOT NULL, updated BIGINT NOT NULL,
+ PRIMARY KEY (pid, app)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS trials (
+ id VARCHAR(64) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, installation VARCHAR(64) NOT NULL, fingerprint VARCHAR(64) NULL,
+ subject VARCHAR(64) NULL, features VARCHAR(2048) NOT NULL, started BIGINT NOT NULL, expires BIGINT NOT NULL, cleared BIGINT NULL,
+ PRIMARY KEY (id), KEY trial_list (pid, app, started)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS trial_claims (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, kind VARCHAR(16) NOT NULL, digest VARCHAR(64) NOT NULL, trial VARCHAR(64) NOT NULL,
+ PRIMARY KEY (pid, app, kind, digest), KEY trial_claim_owner (trial)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -14,6 +14,10 @@ foreach (['database','auth','licenses'] as $service) {
     $methods=$service==='database'?['get','post','options']:['post','options'];
     $routes->match($methods,$appBase.'/'.$service.'/(:segment)','Gateway::appClient/$1/$2/$3/'.$service.'/$4');
 }
+// Two-segment license routes: licenses/trial/{start,status} and licenses/admin/{op}. The controller sees `trial-start`, `admin-list`, ...
+foreach (['trial','admin'] as $group) {
+    $routes->match(['post','options'],$appBase.'/licenses/'.$group.'/(:segment)','Gateway::appClient/$1/$2/$3/licenses/'.$group.'-$4');
+}
 foreach (['app-storage','storage','objects','ai','events','mail','crash'] as $service) {
     $routes->match(['post','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }

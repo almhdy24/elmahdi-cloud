@@ -158,7 +158,8 @@ final class Licensing
         return $this->access($subject,$key,$hardware);
     }
 
-    public function access(?string $subject,string $key,string $hardware): array
+    /** Licenses only: redeemed or admin-issued grants that apply to this identity right now. */
+    private function grants(?string $subject,string $key,string $hardware): array
     {
         $credential=$key===''?null:$this->installation($key);
         $fp=$hardware===''?null:$this->fingerprint($hardware);
@@ -168,45 +169,106 @@ final class Licensing
             AND (l.mode='device' OR l.subject=?)
             AND (l.mode='account' OR (i.id IS NOT NULL AND (l.hardware='off' OR i.fingerprint=?)))",
             [$credential,$this->project['id'],time(),$subject,$fp]);
+        foreach ($rows as &$row) $row['features']=json_decode($row['features'],true);
+        return $rows;
+    }
+
+    /** $app, when given, also counts an active free trial of that app. */
+    public function access(?string $subject,string $key,string $hardware,?string $app=null): array
+    {
+        $rows=$this->grants($subject,$key,$hardware);
+        $trial=$app===null ? null : (new Trials($this->db,$this->project,$this->secret))->grant($app,$subject,$key,$hardware);
+        if ($trial) $rows[]=$trial;
         $all=[];
-        foreach ($rows as &$row) {
-            $row['features']=json_decode($row['features'],true);
-            foreach ($row['features'] as $value) $all[$value]=true;
-        }
+        foreach ($rows as $row) foreach ($row['features'] as $value) $all[$value]=true;
         return ['active'=>(bool)$rows,'features'=>array_keys($all),'grants'=>$rows,'server_time'=>time()];
     }
 
-    public function view(Store $users,array $in): array
+    private function licensedFeatures(?string $subject,string $key,string $hardware): ?array
+    {
+        $rows=$this->grants($subject,$key,$hardware);
+        if (!$rows) return null;
+        return array_values(array_unique(array_merge(...array_column($rows,'features'))));
+    }
+
+    public function trialStatus(string $app,?string $subject,string $key,string $hardware): array
+    {
+        return (new Trials($this->db,$this->project,$this->secret))->status($app,$subject,$key,$hardware,$this->licensedFeatures($subject,$key,$hardware));
+    }
+
+    public function trialStart(string $app,?string $subject,string $key,string $hardware,?callable $reserve=null): array
+    {
+        return (new Trials($this->db,$this->project,$this->secret))->start($app,$subject,$key,$hardware,$this->licensedFeatures($subject,$key,$hardware),$reserve);
+    }
+
+    public function trials(): Trials
+    {
+        return new Trials($this->db,$this->project,$this->secret);
+    }
+
+    /**
+     * One page of licenses with devices and a computed status. Filters: search (label, id or subject), status
+     * (active, pending, expired, revoked), mode, and an exact id. Shared by the console and the admin API.
+     */
+    public function page(array $in,int $limit,?string $id=null): array
     {
         $args=[$this->project['id']];
         $filter='';
+        $now=time();
+        if ($id!==null) { $filter.=' AND id=?'; $args[]=$id; }
         $search=Fault::text($in['search'] ?? '',80,true);
         if ($search!=='') {
-            $filter=' AND (instr(lower(label),lower(?))>0 OR id=? OR subject=?)';
-            $args[]=$search;
-            $args[]=$search;
-            $args[]=$search;
+            $filter.=' AND (instr(lower(label),lower(?))>0 OR id=? OR subject=?)';
+            array_push($args,$search,$search,$search);
+        }
+        $mode=$in['mode'] ?? '';
+        if ($mode!=='') {
+            Fault::check(in_array($mode,['account','device','combined'],true));
+            $filter.=' AND mode=?';
+            $args[]=$mode;
+        }
+        $status=$in['status'] ?? '';
+        if ($status!=='') {
+            Fault::check(in_array($status,['active','pending','expired','revoked'],true));
+            $bound="((mode='account' AND subject IS NOT NULL) OR (mode<>'account' AND EXISTS(SELECT 1 FROM installations i WHERE i.license=licenses.id)))";
+            $live='revoked IS NULL AND (expires IS NULL OR expires>?)';
+            if ($status==='revoked') $filter.=' AND revoked IS NOT NULL';
+            elseif ($status==='expired') { $filter.=' AND revoked IS NULL AND expires IS NOT NULL AND expires<=?'; $args[]=$now; }
+            elseif ($status==='active') { $filter.=" AND $live AND $bound"; $args[]=$now; }
+            else { $filter.=" AND $live AND NOT $bound"; $args[]=$now; }
         }
         $offset=max(0,min(100000,(int)($in['offset'] ?? 0)));
         $rows=$this->db->rows("SELECT id,label,mode,subject,features,seats,hardware,created,expires,revoked,code_until
-            FROM licenses WHERE pid=? $filter ORDER BY created DESC,id LIMIT 26 OFFSET $offset",$args);
-        $out=['more'=>count($rows)>25,'licenses'=>array_slice($rows,0,25),
-            'users'=>$users->rows('SELECT id,name,email,verified FROM users WHERE active=1 ORDER BY created DESC LIMIT 100')];
-        if ($rows) {
+            FROM licenses WHERE pid=? $filter ORDER BY created DESC,id LIMIT ".($limit+1)." OFFSET $offset",$args);
+        $out=['more'=>count($rows)>$limit,'licenses'=>array_slice($rows,0,$limit)];
+        if ($out['licenses']) {
             $ids=array_column($out['licenses'],'id');
             $marks=implode(',',array_fill(0,count($ids),'?'));
-            $devices=$this->db->rows("SELECT id,license,name,created FROM installations WHERE license IN ($marks) ORDER BY created",$ids);
+            $devices=$this->db->rows("SELECT id,license,name,created FROM installations WHERE license IN ($marks) ORDER BY created,id",$ids);
             $group=[];
             foreach ($devices as $device) $group[$device['license']][]=$device;
             foreach ($out['licenses'] as &$row) {
                 $row['devices']=$group[$row['id']] ?? [];
                 $row['features']=json_decode($row['features'],true);
-                $row['status']=$row['revoked']?'revoked':($row['expires'] && $row['expires']<=time()?'expired':
+                $row['status']=$row['revoked']?'revoked':($row['expires'] && $row['expires']<=$now?'expired':
                     (($row['mode']==='account'?$row['subject']:$row['devices'])?'active':'pending'));
             }
         }
+        return $out;
+    }
+
+    public function view(Store $users,array $in): array
+    {
+        $out=$this->page($in,25)+['users'=>$users->rows('SELECT id,name,email,verified FROM users WHERE active=1 ORDER BY created DESC LIMIT 100')];
         $out['events']=$this->db->rows('SELECT e.action,e.created,e.seat,l.label,l.id FROM license_events e
             JOIN licenses l ON l.id=e.license WHERE l.pid=? ORDER BY e.id DESC LIMIT 25',[$this->project['id']]);
-        return $out;
+        return $out+$this->trials()->view();
+    }
+
+    /** Timeline of one license, newest first, cursor by event id. */
+    public function timeline(string $id,int $before,int $limit): array
+    {
+        $rows=$this->db->rows('SELECT id,action,seat,created FROM license_events WHERE license=?'.($before>0?' AND id<'.$before:'').' ORDER BY id DESC LIMIT '.($limit+1),[$id]);
+        return ['more'=>count($rows)>$limit,'events'=>array_slice($rows,0,$limit)];
     }
 }

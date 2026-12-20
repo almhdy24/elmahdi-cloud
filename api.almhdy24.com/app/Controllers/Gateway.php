@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Control,Crashes,Idempotency,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -171,7 +171,7 @@ final class Gateway extends BaseController
             $scope = match($service) {
                 'objects'=>$read?'objects.read':'objects.write','notices'=>'notices.read','events'=>'events.write','crash'=>'crash.write',
                 'mail'=>'mail.send','ai'=>'ai.use','flags'=>'flags.read',
-                'licenses'=>'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
+                'licenses'=>str_starts_with($part,'admin-')?'licenses.manage':'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
                 'storage'=>$read?'files.read':'files.write',
                 'database'=>$read?'documents.read':'documents.write'
             };
@@ -208,6 +208,7 @@ final class Gateway extends BaseController
             $token = $this->request->getHeaderLine('Authorization');
             $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
             if ($service==='licenses') {
+                if (str_starts_with($part,'admin-')) return $this->licenseAdmin($p,$app,$slug,$kind,substr($part,6),$in,$db);
                 Fault::check($kind==='public','denied',403);
                 if ($token!=='') Fault::check(in_array('auth',$p['services'],true),'auth_required',403);
                 $subject=$token===''?null:Identity::subject($db,$token);
@@ -218,8 +219,17 @@ final class Gateway extends BaseController
                     $this->limit('license-redeem',12);
                     return $this->once($p['id'].'/'.$slug.'/'.($subject ?? 'k'.$key),'redeem',$in,fn()=>$licenses->redeem($in,$subject,$key,$fp));
                 }
+                if ($part==='trial-start') {
+                    $this->limit('trial-start',6);
+                    Budget::check($this->projects->root,'trial-app',$p['id'].'/'.$slug,60);
+                    return $licenses->trialStart($slug,$subject,$key,$fp,fn()=>$meter->reserve('trial_start',300));
+                }
+                if ($part==='trial-status') {
+                    $this->limit('trial-status',60);
+                    return $licenses->trialStatus($slug,$subject,$key,$fp);
+                }
                 Fault::check($part==='check','unknown_action',404);
-                return $licenses->access($subject,$key,$fp);
+                return $licenses->access($subject,$key,$fp,$slug);
             }
             if ($service==='auth') {
                 $this->limit('identity',12);
@@ -251,7 +261,7 @@ final class Gateway extends BaseController
             if ($service==='ai') {
                 if ($kind==='public') {
                     Fault::check(in_array('licenses',$p['services'],true),'license_required',403);
-                    $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp);
+                    $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp,$slug);
                     Fault::check(in_array('ai',$access['features'],true),'license_required',403);
                 }
                 $this->limit('ai',10);
@@ -261,7 +271,7 @@ final class Gateway extends BaseController
             if ($objects) $service='storage';
             $protected=in_array('require_'.$service,$p['services'],true);
             if ($kind!=='server' && $protected) {
-                $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp);
+                $access=(new Licensing($this->projects->db,$p,$this->auth['sign']))->access($subject,$key,$fp,$slug);
                 Fault::check(in_array($service,$access['features'],true),'license_required',403);
             }
             if ($objects) {
@@ -293,6 +303,23 @@ final class Gateway extends BaseController
             }
             return $out;
         });
+    }
+
+    /** Server-key license administration. See docs/LICENSING.md. */
+    private function licenseAdmin(array $p,array $app,string $slug,string $kind,string $op,array $in,Store $users)
+    {
+        Fault::check($kind==='server','denied',403);
+        Fault::check(LicenseAdmin::known($op),'unknown_action',404);
+        $write=LicenseAdmin::mutation($op);
+        $this->limit($write?'license-admin-write':'license-admin',$write?30:120);
+        Budget::check($this->projects->root,'license-admin-key',$p['id'].'/'.$slug,$write?60:240);
+        $actor=$this->projects->keyId($p,$slug,$this->request->getHeaderLine('X-Project-Key'));
+        Fault::check($actor!=='','denied',403);
+        $admin=new LicenseAdmin($this->projects->db,$p,$this->auth['sign'],$slug,$users);
+        [$out,$replay]=$admin->handle($op,$in,$actor,$this->request->getHeaderLine('Idempotency-Key'));
+        if ($replay) $this->response->setHeader('Idempotent-Replay','true');
+        if (in_array($op,LicenseAdmin::CREATED,true) && !$replay) $this->response->setStatusCode(201);
+        return $out;
     }
 
     public function download(string $project,string $env,string $id,string $slug)

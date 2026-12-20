@@ -5,7 +5,7 @@ namespace App\Cloud;
 
 final class Projects
 {
-    public const SCOPES = ['config.read','auth.start','documents.read','documents.write','files.read','files.write','licenses.use'];
+    public const SCOPES = ['config.read','auth.start','documents.read','documents.write','files.read','files.write','licenses.use','licenses.manage'];
 
     public function __construct(public Db $db, public string $root,private string $secret = '') {}
 
@@ -53,6 +53,12 @@ final class Projects
         $row = $this->db->one('SELECT kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
         Fault::check($row && in_array($scope,json_decode($row['scopes'],true),true),'denied',403);
         return $row['kind'];
+    }
+
+    /** Identifier of the key (never the key itself), for audit labels. Call after authorize(). */
+    public function keyId(array $p,string $slug,string $key): string
+    {
+        return $this->db->one('SELECT id FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($slug,$key)])['id'] ?? '';
     }
 
     private static function digest(string $app,string $key): string
@@ -187,7 +193,7 @@ final class Projects
                 $this->platform()->saveApp($id,$slug,$in);
                 if (!empty($in['edit'])) return [];
                 $app=$this->platform()->app($id,$slug,false);
-                $scopes=array_values(array_diff($app['scopes'],['mail.send']));
+                $scopes=array_values(array_diff($app['scopes'],['mail.send','licenses.manage']));
                 $issued=$scopes ? $this->apply('issue',$p,['app'=>$slug,'kind'=>'public','scopes'=>$scopes]) : [];
                 if (!$app['share_data']) Store::init($this->location($p,$app,'data').'.sqlite','project');
                 return $issued;
@@ -197,6 +203,13 @@ final class Projects
             case 'notify':
             case 'withdraw':
                 return $this->platform()->change($id,$a,$in);
+            case 'trial-settings':
+            case 'trial-reset':
+                Fault::check(in_array('licenses',$p['services'],true) && $this->secret!=='','disabled',403);
+                $trials=new Trials($this->db,$p,$this->secret);
+                if ($a==='trial-reset') return $trials->reset($in);
+                $trials->configure($this->platform()->app($id,Fault::slug($in['app'] ?? ''),false)['slug'],$in);
+                break;
             case 'license':
             case 'license-policy':
                 Fault::check(in_array('licenses',$p['services'],true) && $this->secret!=='','disabled',403);
@@ -254,7 +267,7 @@ final class Projects
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
                     && !array_diff($scopes,$bound['scopes'])
-                    && !($kind==='public' && in_array('mail.send',$scopes,true)) && !($kind==='server' && array_intersect(['auth.start','licenses.use'],$scopes)), 'invalid_scope');
+                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use'],$scopes)), 'invalid_scope');
                 Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
                 $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
                 $kid=bin2hex(random_bytes(8));
