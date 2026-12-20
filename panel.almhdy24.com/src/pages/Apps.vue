@@ -4,17 +4,18 @@ import Grid from '../components/Grid.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Dialog from '../components/Dialog.vue'
 import Scopes from '../components/Scopes.vue'
+import AddAppWizard from '../components/AddAppWizard.vue'
 import {ref,computed} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,api,change,ctx,formatPlatform,scopeInfo,idProblem,type App} from '../api'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
-const f=ref(fresh()),editing=ref(false),info=ref<App>()
+const f=ref(fresh()),editing=ref(false),info=ref<App>(),wizard=ref(false)
 function edit(a?:App){
  f.value=a?{...a,allowed_backends:[...a.allowed_backends],edit:true,app:a.slug,enabled:!!a.enabled,share_auth:!!a.share_auth,share_data:!!a.share_data,scopes:[...a.scopes]}:fresh()
  editing.value=true
 }
 function save(password:string){return change('application',{...f.value,origin:f.value.platform==='web'?f.value.origin:'',password})}
-if(useRoute().query.intent==='register'&&!data.value.apps.length)edit()
+if(useRoute().query.intent==='register'&&!data.value.apps.length)wizard.value=true
 const appIdError=computed(()=>f.value.edit?'':idProblem(f.value.app,ctx.env+'-app'))
 const storageScopes=['files.read','files.write','objects.read','objects.write']
 function toggleStorage(backend:string,enable:boolean){
@@ -33,14 +34,15 @@ function toggleStorage(backend:string,enable:boolean){
 const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = disabled)',0,5000],['ai_budget','AI budget (µUSD, 0 = disabled)',0,100000000],['mail_daily','Emails (0 = disabled)',0,500]] as const
 </script>
 <template>
-<div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="edit()">Register app</button></div>
+<div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="wizard=true">Add app</button></div>
 <Grid :rows="data.apps" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',a.enabled?'Active':'Disabled']" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
-<button @click="info=row">SDK setup</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="edit()">Register your first app</button></template></Grid>
+<button @click="info=row">SDK setup</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default storage · {{info.default_storage==='local'?'Local':info.default_storage==='r2'?'Cloudflare R2':'None'}} · <code>/app-storage</code></p><p>Base URL</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>
 <p v-if="info.origin">Web origin · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
-<RouterLink :to="link('keys')">Keys</RouterLink></Dialog>
+<p class="hint">A config file can only be made while a public key is on screen. Rotate the key in <RouterLink :to="link('keys')">API keys</RouterLink> to get a new file.</p></Dialog>
+<AddAppWizard v-if="wizard" @close="wizard=false" @advanced="wizard=false;edit()"/>
 <Dialog v-if="editing" :confirm="f.edit?'Save changes':'Register app'"  :title="f.edit?'Edit app':'Register app'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>Name<input required maxlength="80" dir="auto" v-model.trim="f.name" name="name"></label>
 <label>App ID<input dir="ltr" required :readonly="f.edit" v-model.trim="f.app" name="app" :placeholder="ctx.env+'-app'" maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!appIdError" aria-describedby="app-id-note" autocapitalize="none" autocomplete="off" spellcheck="false"><small id="app-id-note" :class="{danger:appIdError}" role="status">{{appIdError||(f.edit?'':'Lowercase letters, digits and hyphens, 2 to 40 characters. Example: my-app-android')}}</small></label>

@@ -365,6 +365,121 @@ for(const fx of ['full.json','no-apps.json']){
  for(const c of ['invalid_token','invalid_topic','topic_limit','device_limit','invalid_audience','invalid_push','invalid_push_data','invalid_push_link','empty_audience','audience_too_large','push_not_found','push_finished','fcm_auth','fcm_denied','fcm_rejected','fcm_unreachable','not_registered','invalid_platform','invalid_locale'])ok(!!errors[c],'missing message for '+c)
  ok(!!api.scopeInfo['push.register'],'push.register has a description')
 }
+
+// Config files, Add-app wizard, Trash: pure builder, rendering, hostile data
+{
+ const cc=await load('/cloudConfig.ts')
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const throws=(f,re,m)=>{cases++;try{f();fail(m+' did not throw')}catch(e){if(!(e instanceof cc.ConfigError)||!re.test(e.message))fail(m+' threw the wrong error: '+e.message)}}
+ const pub='ecp_'+'a1'.repeat(32)
+ const base={project:'my-project',environment:'prod',app:'my-app',platform:'android',client:'com.example.myapp',apiBase:'https://api.almhdy24.com/api/v1/',key:pub,services:['auth','config','jobs'],scopes:['documents.read','config.read','mail.send','licenses.manage','config.read'],now:new Date('2026-12-20T10:00:00Z')}
+ const c=cc.buildConfig(base)
+ ok(c.version===1&&c.kind==='elmahdi-cloud-app-config'&&c.project==='my-project'&&c.environment==='prod'&&c.app==='my-app'&&c.platform==='android'&&c.client_id==='com.example.myapp','config identity fields')
+ ok(c.api_base==='https://api.almhdy24.com/api/v1/'&&c.public_key===pub&&c.generated_at==='2026-12-20T10:00:00.000Z','config api base, key and time')
+ ok(JSON.stringify(c.services)==='["config","auth"]','unknown services are dropped and order is fixed: '+JSON.stringify(c.services))
+ ok(JSON.stringify(c.scopes)==='["config.read","documents.read"]','server-only scopes are dropped, duplicates removed, sorted: '+JSON.stringify(c.scopes))
+ ok(!JSON.stringify(c).includes('ecs_')&&!cc.serialize(c).includes('mail.send'),'the file never mentions a server key or a server-only scope')
+ ok(JSON.stringify(cc.parseConfig(cc.serialize(c)))===JSON.stringify(c),'the written file reads back identically (same rules as the Dart reader)')
+ ok(cc.serialize(c).endsWith('}\n'),'file ends with a newline')
+ throws(()=>cc.buildConfig({...base,key:'ecs_'+'a1'.repeat(32)}),/server key/i,'a server key')
+ throws(()=>cc.buildConfig({...base,key:'ecs_short'}),/server key/i,'a short server key')
+ for(const [k,m] of [['','no key'],['ecp_xyz','bad public key'],['ecp_'+'A1'.repeat(32),'upper case key'],['ecp_'+'a1'.repeat(33),'long key'],['sk-123','foreign key']])throws(()=>cc.buildConfig({...base,key:k}),/key/i,m)
+ throws(()=>cc.buildConfig({...base,platform:'server'}),/server/i,'a server platform')
+ throws(()=>cc.buildConfig({...base,platform:'toaster'}),/platform/i,'unknown platform')
+ throws(()=>cc.buildConfig({...base,project:'My Project'}),/project/i,'bad project id')
+ throws(()=>cc.buildConfig({...base,client:'nodots'}),/package/i,'bad android package')
+ throws(()=>cc.buildConfig({...base,platform:'ios',client:'bad_bundle'}),/bundle/i,'bad ios bundle')
+ throws(()=>cc.buildConfig({...base,platform:'web',client:'web',origin:'http://app.example.org'}),/origin/i,'web origin must be https')
+ throws(()=>cc.buildConfig({...base,apiBase:'http://evil.example/api/v1/'}),/API base/,'plain http API base')
+ throws(()=>cc.buildConfig({...base,apiBase:'https://api.almhdy24.com/'}),/API base/,'API base without /api/v1/')
+ ok(cc.buildConfig({...base,apiBase:'http://127.0.0.1:8788/api/v1/'}).api_base==='http://127.0.0.1:8788/api/v1/','local API base is allowed')
+ const web=cc.buildConfig({...base,platform:'web',client:'web',origin:'https://my-app.example.org'})
+ ok(web.client_id==='https://my-app.example.org','a web file uses the origin as client id')
+ ok(cc.fileName('android')==='elmahdi-services.json'&&cc.fileName('ios')==='ElmahdiCloud-Info.json'&&cc.fileName('macos')==='ElmahdiCloud-Info.json'&&cc.fileName('web')==='elmahdi-config.json'&&cc.fileName('other')==='elmahdi-config.json'&&cc.fileName('linux')==='elmahdi-config.json','file names per platform')
+ ok(/<script type="module">/.test(cc.webSnippet(web))&&cc.webSnippet(web).includes('elmahdi-config.json')&&!/ecp_|ecs_/.test(cc.webSnippet(web)),'web snippet is a module script and carries no key')
+ ok(cc.dartSnippet(c).includes('CloudConfig.fromJson')&&cc.dartSnippet(c).includes('assets/elmahdi-services.json')&&cc.dartSnippet(web).includes('assets/elmahdi-config.json'),'dart snippet names the asset')
+ for(const [file,re,m] of [['[]',/object/,'array'],['null',/object/,'null'],['{',/JSON/,'broken'],[JSON.stringify({...c,version:2}),/version/i,'unknown version'],[JSON.stringify({...c,version:'1'}),/version/i,'string version'],
+   [JSON.stringify({...c,public_key:'ecs_'+'a1'.repeat(32)}),/server key/i,'server key'],[JSON.stringify({...c,public_key:'ecp_zz'}),/public key/i,'wrong key shape'],[JSON.stringify({...c,kind:'other'}),/not an Elmahdi/,'wrong kind'],
+   [JSON.stringify({...c,scopes:'x'}),/scopes/,'scopes not a list'],[JSON.stringify({...c,services:[1]}),/services/,'services not strings']])throws(()=>cc.parseConfig(file),re,'parseConfig '+m)
+ for(const k of Object.keys(c)){const o={...c};delete o[k];throws(()=>cc.parseConfig(JSON.stringify(o)),/Missing field|Unsupported config version/,'parseConfig without '+k)}
+ ok(cc.identityProblem('android','com.example.app')===''&&cc.identityProblem('android','')===''&&cc.identityProblem('android','com')!==''&&cc.identityProblem('android','1com.app')!=='','android identity rule')
+ ok(cc.identityProblem('ios','com.example.app')===''&&cc.identityProblem('ios','com_example.app')!==''&&cc.identityProblem('web','https://a.example.org')===''&&cc.identityProblem('web','https://a.example.org/x')!==''&&cc.identityProblem('web','http://a.example.org')!==''&&cc.identityProblem('linux','x')==='','ios, web and other identity rules')
+ ok(JSON.stringify(cc.missingServices(['auth.start','documents.read','config.read','notices.read'],['config']))==='["auth","database"]','missing services from scopes')
+ ok(api.describeAction('trash-purge:my-app/prod')==='Delete permanently · my-app/prod'&&api.describeAction('trash')==='Move to Trash','Trash rows in the audit log read well')
+ // pages
+ const withApp=(platform='android',client='com.example.myapp',origin='')=>{const v=structuredClone(full);v.apps=[{...(v.apps?.[0]||{}),slug:'my-app',name:'My App',platform,client,origin,enabled:1,scopes:['config.read','documents.read','mail.send']}];v.selected={...v.selected,services:['config','auth','database']};return v}
+ const ConfigFiles=(await load('/components/ConfigFiles.vue')).default
+ const Wizard=(await load('/components/AddAppWizard.vue')).default
+ const Trash=(await load('/components/TrashPanel.vue')).default
+ const mount=async(component,raw,props)=>{
+  const view=api.normalizeView(raw);Object.assign(api.ctx,{project:view.selected.project||'demo',env:view.selected.env||'test',target:'',section:'apps'})
+  api.view.value=view;api.session.value=true;api.loading.value=false;api.error.value=''
+  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{template:'<i/>'}},...Object.keys(pagesMap).map(n=>({path:'/p/:project/:env/'+n,name:n,component:comps[n]})),{path:'/welcome',name:'welcome',component:{template:'<i/>'}}]})
+  await router.push('/');await router.isReady()
+  const errors=[];const app=createSSRApp(component,props);app.use(router);app.config.errorHandler=e=>errors.push(e)
+  return {html:await renderToString(app),errors}
+ }
+ let r=await mount(ConfigFiles,withApp(),{app:'my-app',keyValue:pub,scopes:['config.read','documents.read','mail.send']});check('config files android',r)
+ ok(r.html.includes('elmahdi-services.json')&&r.html.includes('Download elmahdi-services.json')&&r.html.includes('Copy file')&&r.html.includes('assets/'),'android config card')
+ ok(r.html.includes(pub)&&!r.html.includes('mail.send')&&!r.html.includes('ecs_'),'the file shows the public key and no server-only scope')
+ r=await mount(ConfigFiles,withApp('web','web','https://my-app.example.org'),{app:'my-app',keyValue:pub});check('config files web',r)
+ ok(r.html.includes('elmahdi-config.json')&&r.html.includes('type="module"')||r.html.includes('type=&quot;module&quot;')||r.html.includes('&lt;script type'),'web config shows the module snippet')
+ r=await mount(ConfigFiles,withApp('ios','com.example.myapp'),{app:'my-app',keyValue:pub});check('config files ios',r)
+ ok(r.html.includes('ElmahdiCloud-Info.json'),'ios file name')
+ r=await mount(ConfigFiles,withApp(),{app:'my-app',keyValue:'ecs_'+'a1'.repeat(32)});check('config files refuse a server key',r)
+ ok(r.html.includes('server key')&&!r.html.includes('Download')&&!r.html.includes('ecs_'),'a server key is refused and never printed')
+ r=await mount(ConfigFiles,withApp(),{app:'missing-app',keyValue:pub});check('config files unknown app',r)
+ ok(!r.html.includes('Download'),'no file for an app that is not in the list')
+ r=await mount(ConfigFiles,withApp('web','web','<img src=x onerror=alert(1)>'),{app:'my-app',keyValue:pub});check('config files hostile origin',r)
+ ok(!/<img src=x/.test(r.html)&&!r.html.includes('Download'),'a hostile origin is refused and escaped')
+ // wizard
+ r=await mount(Wizard,withApp(),{});check('wizard step 1',r)
+ for(const needle of ['Add app','Platform','Android','iOS','Web','Use the full form'])ok(r.html.includes(needle),'wizard step 1 is missing '+needle)
+ r=await mount(Wizard,withApp(),{preset:{step:2,form:{platform:'android',name:'Mine',app:'Bad_Id',client:'nodots'}}});check('wizard step 2 invalid',r)
+ ok(r.html.includes('Package name')&&r.html.includes('Use lowercase letters only')&&r.html.includes('package name has at least two parts'),'step 2 shows live validation messages')
+ ok(/<button class="primary" disabled[^>]*>Next/.test(r.html),'Next stays disabled while the identity is invalid')
+ r=await mount(Wizard,withApp(),{preset:{step:2,form:{platform:'android',name:'Mine',app:'my-app',client:'com.example.mine'}}});check('wizard step 2 duplicate id',r)
+ ok(r.html.includes('already used'),'an App ID that exists is flagged')
+ r=await mount(Wizard,withApp(),{preset:{step:2,form:{platform:'web',name:'Mine',app:'my-site',client:'https://site.example.org'}}});check('wizard step 2 web',r)
+ ok(r.html.includes('Origin')&&!/<button class="primary" disabled/.test(r.html),'a valid web origin enables Next')
+ r=await mount(Wizard,withApp(),{preset:{step:3,form:{platform:'android',name:'Mine',app:'mine-app',client:'com.example.mine',scopes:['config.read','files.write']}}});check('wizard step 3',r)
+ for(const needle of ['Remote Config only','App with accounts and data','Owner password','Register app','Turned off in this environment'])ok(r.html.includes(needle),'wizard step 3 is missing '+needle)
+ ok(!r.html.includes('value="mail.send"')&&!r.html.includes('value="licenses.manage"'),'server-only scopes are not offered for a public key')
+ r=await mount(Wizard,withApp(),{preset:{step:4,form:{platform:'android',name:'Mine',app:'my-app',client:'com.example.myapp'},key:pub}});check('wizard step 4',r)
+ for(const needle of ['is registered','elmahdi-services.json','Download elmahdi-services.json','I copied the key','CloudConfig.fromJson'])ok(r.html.includes(needle),'wizard result is missing '+needle)
+ r=await mount(Wizard,withApp(),{preset:{step:4,form:{platform:'server',name:'Srv',app:'my-app',client:'x'},key:pub}});check('wizard step 4 server',r)
+ ok(r.html.includes('server key')&&!r.html.includes('Download'),'a server app gets no file')
+ for(const fx of fixtures){
+  const raw=JSON.parse(readFileSync(join(here,'fixtures',fx),'utf8'))
+  for(const [label,props] of [['1',{}],['2',{preset:{step:2,form:{platform:'ios'}}}],['3',{preset:{step:3}}],['4',{preset:{step:4,key:pub,form:{app:'x'}}}]])check(fx+' · wizard step '+label,await mount(Wizard,raw,props))
+  check(fx+' · config files',await mount(ConfigFiles,raw,{app:raw.apps?.[0]?.slug||'x',keyValue:pub}))
+ }
+ // apps page offers the wizard
+ r=await renderObj(comps.apps,'apps',withApp());check('apps page',r)
+ ok(r.html.includes('Add app')&&r.html.includes('SDK setup'),'Apps page has the Add app button')
+ // Trash
+ const item=(o={})=>({project:'my-app',env:'prod',name:'My App',trashed_at:now-86400,purge_after:now+29*86400,days_left:29,purging:false,erasable_at:now-86340,bytes:123456,remote_files:2,...o})
+ r=await mount(Trash,withApp(),{initial:{items:[item(),item({env:'dev',days_left:1,remote_files:0}),item({env:'stage',purging:true})],schema_outdated:false,retention_days:30}});check('trash list',r)
+ for(const needle of ['my-app/prod','29 days','Less than a day','Deleting','Restore','Delete permanently','Backups do not cover console data','30 days'])ok(r.html.includes(needle),'trash list is missing '+needle)
+ r=await mount(Trash,withApp(),{initial:{items:[item({project:'عميل',name:'<img src=x onerror=alert(1)>'})],schema_outdated:false,retention_days:30}});check('hostile trash names',r)
+ ok(!/<img src=x/.test(r.html),'trash names are escaped')
+ r=await mount(Trash,withApp(),{initial:{items:[],schema_outdated:false,retention_days:30}});check('trash empty',r)
+ ok(r.html.includes('Trash is empty'),'empty trash says so')
+ r=await mount(Trash,withApp(),{initial:{items:[],schema_outdated:true,retention_days:30}});check('trash schema outdated',r)
+ ok(r.html.includes('ALTER TABLE')&&r.html.includes('DEPLOY-PLESK'),'schema_outdated points to the ALTER statement')
+ r=await mount(Trash,withApp(),{initial:{items:[item({days_left:'x',trashed_at:'y',bytes:null,remote_files:null,name:null})],schema_outdated:false,retention_days:30}});check('trash hostile item',r)
+ r=await renderObj(comps.settings,'settings',withApp());check('settings page',r)
+ for(const needle of ['Move environment to Trash','Move project to Trash','Trash','Backups do not cover console data'])ok(r.html.includes(needle),'settings is missing '+needle)
+ r=await renderObj(comps.settings,'settings',withApp(),{tab:'trash'});check('settings trash tab',r)
+ ok(r.html.includes('Trash')&&!r.html.includes('Move environment to Trash'),'the Trash tab replaces the form')
+ for(const fx of fixtures){
+  const raw=JSON.parse(readFileSync(join(here,'fixtures',fx),'utf8'))
+  check(fx+' · settings trash tab',await renderObj(comps.settings,'settings',raw,{tab:'trash'}))
+ }
+ const {errors:text}=await load('/messages.ts')
+ for(const c of ['project_trashed','trashed','already_trashed','not_trashed','too_soon','purging','wrong_confirmation','schema_outdated','purge_failed'])ok(typeof text[c]==='string'&&text[c].length>20,'message for '+c)
+ ok(/DEPLOY-PLESK/.test(text.schema_outdated),'schema_outdated names the doc')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

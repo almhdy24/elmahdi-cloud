@@ -320,3 +320,11 @@ label small,.ui-field-hint,.hint{color:var(--muted);font-size:13px}
 .push-card{display:grid;gap:4px;padding:var(--space-3) var(--space-4);border-radius:16px;background:var(--surface-3);border:1px solid var(--line);overflow-wrap:anywhere}
 .push-card small{color:var(--muted)}.push-card p{margin:0;white-space:pre-wrap}
 @media(max-width:760px){.push-layout{grid-template-columns:minmax(0,1fr)}.push-preview{position:static}}
+
+/* Add-app wizard, config files */
+.steps{display:flex;flex-wrap:wrap;gap:var(--space-2);list-style:none;margin:0 0 var(--space-3);padding:0}
+.steps li{padding-block:var(--space-1);padding-inline:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-pill,999px);color:var(--muted,inherit);font-size:13px}
+.steps li[aria-current=step]{background:var(--accent-soft);border-color:var(--accent,currentColor);color:inherit;font-weight:500}
+.wizard .split>button{justify-content:flex-start;text-align:start}
+.config-files{margin-block:var(--space-3)}
+.config-files pre{max-block-size:240px;overflow:auto;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius);margin-inline:0}
