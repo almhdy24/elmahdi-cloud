@@ -32,6 +32,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | 5 | Phone shell: bottom tabs, scope sheet, bottom-sheet dialogs | passed | 856e7b0 | Check and build passed. Device checks remain manual. |
 | 6 | Page polish, Activity page, formatting helpers, Usage page, `owner/disk` API | passed | bf6276b | Check, build, PHP lint, disk and database fixtures passed. Live modules responded on loopback. Browser checks pending. |
 | 8 | Free trial, license admin API (`licenses.manage`), console Free trials and Admin API card, Dart `startTrial` and `CloudLicenseAdmin` | passed | see `git log` (`api: server-enforced free trial`) | SQLite and MariaDB suites pass; `test/trial.php`, `test/licenses-admin.php`, `sdk/dart/test/licenses.dart`. HTTP gateway wiring not exercised end to end (no server was running). Re-import `control-mysql.sql` on MySQL. See `docs/LICENSING.md`. |
+| 9 | Push notifications (FCM): `fcm` connector, `push.register` scope and app routes, owner `push-send/list/devices/purge/test`, chunked sends with a cursor, console Push tab and Firebase provider, Dart `CloudPush` | passed | see `git log` (`api: FCM push notifications`) | SQLite and MariaDB suites pass (`test/push.php`, plus every existing suite); gateway smoke drives the real routes with a fake provider that only exists under `php -S`; panel `vue-tsc` and `test/ui/run.mjs`; `sdk/dart/test/push.dart`. No real FCM round trip. Re-import `control-mysql.sql` on MySQL (additive). See `docs/PUSH.md`. |
 | 7 | Prettier formatting commit (optional) | skipped | | Optional formatter would add a dependency and a repo-wide diff. |
 
 If the budget runs out, mark the remaining rows `not started` and list what is left. A smaller finished set beats a larger half-done one.
@@ -148,6 +149,17 @@ Remaining, in priority order (all in `docs/GAP-ANALYSIS.md`):
 - [ ] Create a backup four times: Activity lists three; restore an older one; confirm `<id>.prerestore.backup` appears on disk.
 - [ ] Deleting a file asks for the owner password.
 - [ ] After a failed owner login, Activity shows the failed attempt.
+
+### Manual checks for the owner: push notifications
+
+- [ ] Providers, Firebase Cloud Messaging: upload the service-account JSON, press Test (expects "Firebase accepted the service account"). Nothing here was run against Google.
+- [ ] Apps: turn on `push.register`, issue a new public key, register a real phone with `CloudPush.register`, and see it in Notifications, Push, Devices.
+- [ ] Send one message to "One installation" (use Send to this on the device row) and check it arrives, including an Arabic title.
+- [ ] Uninstall the app, send to All devices: the dead token must show under Removed and disappear from Devices.
+- [ ] Opt out with `setEnabled(false)`: the device must stop being counted in the audience.
+- [ ] A send of more than 200 devices: after the first step the Continue button appears and finishes the rest.
+- [ ] On the host: `display_errors` is off for the API (see `docs/DEPLOY-PLESK.md`), and the Plesk PHP curl can reach `oauth2.googleapis.com` and `fcm.googleapis.com` (outbound HTTPS is not blocked).
+- [ ] MySQL only: re-import `control-mysql.sql` once (additive) before the first push call.
 
 ## Release branch `release/plesk` (from `english-ltr`)
 

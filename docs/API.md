@@ -24,6 +24,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `mail` | POST | `mail.send` | server keys only |
 | `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
+| `push/{register,unregister,topics,preferences}` | POST | `push.register` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; FCM tokens, topics and opt-out. See `docs/PUSH.md` |
 
 JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):
 
@@ -33,6 +34,7 @@ JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gate
 | `licenses/*` | 4 KiB |
 | `events` | 8 KiB |
 | `ai` | 40000 bytes (prompt at most 8000 characters) |
+| `push/*` | 16 KiB |
 | `database/*`, `storage`, `objects`, `app-storage`, `mail` | 96 KiB (a document is further limited to 12288 bytes) |
 | `owner/*` | 96 KiB |
 
@@ -40,7 +42,7 @@ Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at 
 
 ### Idempotency
 
-Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `storage` and `objects` upload, update and delete, on `ai`, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and all owner actions (each carries the project `version`, so a duplicate is `409 stale`).
+Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `push/*`, on `storage` and `objects` upload, update and delete, on `ai`, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Owner `push-send` (real sends) and `push-purge` **require** the key (`400 idempotency_required`); a replay returns the stored answer. Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and the other owner actions (each carries the project `version`, so a duplicate is `409 stale`).
 
 ### Accounts
 
@@ -80,15 +82,16 @@ New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 40
 
 ## Owner routes
 
-`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
+`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings push-purge` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
 
 | Action | Password | Audit | Notes |
 |---|---|---|---|
 | `login` | yes (and TOTP) | `owner-login`, `owner-login-failed` | no project |
 | `logout`, `logout-all`, `disconnect-session` | no | `owner-*` | session only |
-| `sessions`, `view`, `health`, `disk` | no | no | read only |
+| `sessions`, `view`, `health`, `disk`, `push-list`, `push-devices`, `push-test` | no | no | read only (`push-test` asks FCM to validate a message, delivers nothing) |
 | `create`, `settings`, `draft`, `publish`, `rollback`, `collection`, `document`, `user`, `notify`, `withdraw`, `disk-settings`, `revoke`, `backup` | no | project audit (`audit` table) | reversible or protective; `backup` copies only |
-| `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `trial-settings`, `trial-reset`, `restore` | yes | project audit | secrets, money or data replacement |
+| `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `trial-settings`, `trial-reset`, `restore`, `push-purge` | yes | project audit | secrets, money or data replacement |
+| `push-send` | no | `push-send`, `push-continue`, `push-cancel` | sends in chunks, one call per Continue; needs `Idempotency-Key`; `dry_run` is a read. Details, limits and the audience types are in `docs/PUSH.md` |
 | `file` | only for `op=delete` | project audit | deleting is permanent |
 
 All project actions except `create` carry the project `version`; a stale one is `409 stale`.
@@ -98,3 +101,12 @@ Backups: the last three are kept (`<id>.backup`, `.2.backup`, `.3.backup`). Crea
 ## Hosting files
 
 `public/.user.ini` sets `display_errors=0` and `log_errors=1` and is denied by `public/.htaccess`, as are `.env*`, `*.sqlite*`, `*.backup`, `*.log`, `*.sql`. Headers: `X-Robots-Tag: noindex`, `nosniff`, HSTS, and `Cache-Control: no-store` on API responses.
+
+## Push notifications
+
+Firebase Cloud Messaging, built on the vault (`connector` service `fcm`: the service-account JSON, sealed, never shown again). Setup, limits, flows and the stale-token behaviour are in `docs/PUSH.md`. Summary of the contract additions:
+
+- Scope `push.register` (public keys only; a server key with it is `invalid_scope`). Routes `push/register`, `push/unregister`, `push/topics`, `push/preferences` with `X-Installation-Key`.
+- Owner actions `push-send`, `push-list`, `push-devices`, `push-purge`, `push-test`. A send returns `{message, more, processed}`; while `more` is true the console calls `push-send` again with `{message, continue: true}`.
+- New error codes: `invalid_token` 422, `invalid_platform` 422, `invalid_locale` 422, `invalid_topic` 422, `topic_limit` 422, `not_registered` 404, `device_limit` 409, `invalid_audience` 422, `invalid_push` 422, `invalid_push_data` 422, `invalid_push_link` 422, `empty_audience` 422, `audience_too_large` 422, `push_not_found` 404, `push_finished` 409, `fcm_auth`, `fcm_denied`, `fcm_rejected`, `fcm_unreachable` (502). Existing codes keep their meaning (`daily_limit` 429 with `retry_after`, `in_progress` 409, `connector_disabled` 503, `idempotency_required` 400, `stale` 409).
+- Provider hosts allowed in `ProviderHttp`: `oauth2.googleapis.com`, `fcm.googleapis.com`.
