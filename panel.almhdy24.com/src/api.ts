@@ -125,7 +125,7 @@ const validDate=(ms:number)=>Number.isFinite(ms)&&Math.abs(ms)<=8.64e15
 export const date=(time:number)=>time&&validDate(time*1000)?fmtDate.format(new Date(time*1000)):'—'
 export const isoTime=(sec:number)=>sec&&validDate(sec*1000)?new Date(sec*1000).toISOString():''
 export const clock=(ms:number)=>ms&&validDate(ms)?fmtClock.format(new Date(ms)):''
-export const tzLabel='GMT+2 (Africa/Khartoum)'
+export const tzLabel='GMT+2, Khartoum'
 export const usd=(micro:number)=>'$'+((Number(micro)||0)/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0

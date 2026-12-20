@@ -234,3 +234,13 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 }
 @media(max-width:419px){.appbar .brand{display:none}}
 @media(prefers-reduced-motion:reduce){.tab-ind,button,input[type=checkbox][role=switch],input[type=checkbox][role=switch]::after{transition:none}}
+
+/* Screenshot review fixes: tabs, compact empties, card actions, category colours. */
+.tabs a.router-link-active:not([aria-current=page]){background:transparent;color:var(--muted)}
+.ui-empty.compact{padding:20px 16px;gap:4px}
+.ui-empty.compact .ui-illo{inline-size:64px;block-size:64px}
+.ui-empty.compact .illo-accent,.ui-empty.compact .illo-mark{display:none}
+.ui-empty.compact p{margin:0}
+.breakdown .database,.legend .database,.legend-rows .database{background:var(--accent-ink)}
+@media(max-width:1023px){.searchbox{background:transparent}}
+@media(max-width:630px){.scroll td.row-actions{inline-size:auto;white-space:normal}.scroll td.row-actions button{margin-inline-start:auto}}

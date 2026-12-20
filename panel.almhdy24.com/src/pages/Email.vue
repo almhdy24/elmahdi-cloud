@@ -20,12 +20,12 @@ const rows=computed(()=>data.value.apps.map(a=>{
 </script>
 <template>
 <div class="tools"><p>Auth and app emails, today (UTC)</p><RouterLink :to="link('providers')">Providers and webhook</RouterLink></div>
-<Grid :rows="rows" :headers="['App','Provider','Sender','Used / limit','Delivered','Rate limit per minute']" :cells="r=>[r.a.name,r.cfg?.provider||'Resend',r.cfg?.sender||'Provider default',r.total+' / '+r.a.mail_daily,r.delivered,r.cfg?.per_minute??6]" inline v-slot="{row}">
+<Grid :rows="rows"  empty="No apps yet. Register an app to set up its email." :headers="['App','Provider','Sender','Used / limit','Delivered','Rate limit per minute']" :cells="r=>[r.a.name,r.cfg?.provider||'Resend',r.cfg?.sender||'Provider default',r.total+' / '+r.a.mail_daily,r.delivered,r.cfg?.per_minute??6]" inline v-slot="{row}">
 <button @click="edit(row.a.slug)">Edit</button></Grid>
 <small>Set the limit in <RouterLink :to="link('apps')">Apps</RouterLink>. Accepted means the provider took the request. Delivery is confirmed by the Resend webhook.</small>
 <div class="tools"><h2>Delivery log</h2><select v-model="filter" aria-label="Filter by app"><option value="">All apps</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></div>
 <p class="hint">Latest 100 messages · Suppressed addresses in this environment: {{data.suppressed}}</p>
-<Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)" :headers="['Time','App','Type','Provider','Status','Attempts']" :cells="r=>[date(r.created),r.app,formatPurpose(r.purpose),r.provider,formatMail(r.status),r.attempts]"/>
+<Grid :rows="data.deliveries.filter(d=>!filter||d.app===filter)"  empty="No emails sent yet." :headers="['Time','App','Type','Provider','Status','Attempts']" :cells="r=>[date(r.created),r.app,formatPurpose(r.purpose),r.provider,formatMail(r.status),r.attempts]"/>
 <Dialog confirm="Save email settings" v-if="f" :title="'Email · '+f.app" password wide :submit="password=>change('email-settings',{...f,password})" @close="f=undefined">
 <div class="split"><label>Provider<select v-model="f.provider" @change="f.retries=0"><option value="resend">Resend</option><option value="smtp">SMTP</option><option value="off">Off</option></select></label>
 <label>Sender address<input type="email" placeholder="Provider default" v-model.trim="f.sender"></label>

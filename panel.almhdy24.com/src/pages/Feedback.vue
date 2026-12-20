@@ -59,7 +59,7 @@ onMounted(()=>{if(ctx.target&&!fb.filters.app)fb.filters.app=ctx.target;void loa
 onBeforeUnmount(()=>{clearTimeout(timer);closeTicket()})
 </script>
 <template>
-<section v-if="noScope" class="ui-card" data-test="feedback-noscope">
+<section v-if="noScope" data-test="feedback-noscope">
  <EmptyState title="No app can send feedback yet" text="Turn on the feedback.write scope for an app, then issue a new public key. The app sends reports with the SDK and they appear here.">
   <RouterLink class="ui-btn ui-btn-primary" :to="link('apps')">Open Apps</RouterLink></EmptyState>
  <CodeSnippet :code="sample" lang="dart" label="Feedback SDK example"/>
