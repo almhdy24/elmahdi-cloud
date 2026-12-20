@@ -9,7 +9,7 @@ function ensure(bool $test):void {
 }
 if (($argv[1] ?? '')==='worker') {
     [$dir,$k,$code,$t]=json_decode(stream_get_contents(STDIN),true);
-    $db=new Store($dir.'/control.sqlite');
+    $db=Control::configured() ? Control::open($dir.'/') : new Store($dir.'/control.sqlite');
     $service=new Licensing($db,['id'=>'a'],$k);
     while (microtime(true)<$t) usleep(1000);
     try {

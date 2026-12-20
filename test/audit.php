@@ -176,4 +176,15 @@ sort($codes);
 verify($codes===[0,0,0,0,0,1,1,1],'A13 '.json_encode($codes));
 verify((int)$control->one("SELECT count FROM usage_daily WHERE app='racecap' AND metric='requests'")['count']===5,'A13 counter');
 
+// A14. MySQL: while another connection holds the writer lock, atomic() gives up with a retryable busy (503) instead of hanging or failing raw.
+if ($control instanceof MysqlStore) {
+    $holder=Control::open($root);
+    verify((int)$holder->one("SELECT GET_LOCK('elmahdi-cloud-control',1) l")['l']===1,'A14 lock taken');
+    $t=microtime(true);
+    try { $control->atomic(fn()=>1); verify(false,'A14 should be busy'); } catch (Fault $e) { verify($e->getMessage()==='busy' && $e->getCode()===503,'A14 busy'); }
+    verify(microtime(true)-$t<8,'A14 bounded wait');
+    $holder->one("SELECT RELEASE_LOCK('elmahdi-cloud-control') l");
+    verify($control->atomic(fn()=>'again')==='again','A14 usable again');
+}
+
 echo "PASS audit regressions\n";
