@@ -200,7 +200,7 @@ async function failure(fetcher,{signedIn=false}={}){
 // Arabic and mixed-direction user data must render inside a direction-aware element (bdi, dir=auto, code or pre).
 {
  const mixed=JSON.parse(JSON.stringify(rich))
- const ar='تطبيق Waraqatak 12'
+ const ar='تطبيق MyApp 12'
  mixed.selected.name=ar;mixed.selected.description='وصف '+ar
  mixed.apps.forEach((a,i)=>{a.name=ar+' '+i})
  mixed.users=(mixed.users||[]).map((u,i)=>({...u,name:'أحمد Ali '+i,email:'user'+i+'@example.com'}))
@@ -231,12 +231,16 @@ async function failure(fetcher,{signedIn=false}={}){
  const errors=[];const app=createSSRApp(Shell);app.use(router);app.config.errorHandler=e=>errors.push(e)
  const html=await renderToString(app)
  check('welcome shell',{html,errors})
- for(const needle of ['data-act="welcome-create"','Create project "waraqatak"','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"waraqatak"/,'&quot;waraqatak&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
+ for(const needle of ['data-act="welcome-create"','Create your first project','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"waraqatak"/,'&quot;waraqatak&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
 }
 // Licenses guide: SDK names come from sdk/dart (CloudLicenses, check, redeem)
 for(const fx of ['full.json','no-apps.json']){
  const r=await render(comps.licenses,'licenses',fx);cases++
- for(const needle of ['Free trials','Admin API for your own server','licenses.manage','Idempotency-Key','startTrial()'])if(!r.html.includes(needle))fail(fx+' licenses page is missing: '+needle)
+ for(const needle of ['Free trials','Admin API'])if(!r.html.includes(needle))fail(fx+' licenses tabs are missing: '+needle)
+ const rt=await render(comps.licenses,'licenses',fx,{tab:'trials'});cases++
+ for(const needle of ['Free trials','startTrial()'])if(!rt.html.includes(needle))fail(fx+' trials tab is missing: '+needle)
+ const ra=await render(comps.licenses,'licenses',fx,{tab:'api'});cases++
+ for(const needle of ['Admin API for your own server','licenses.manage','Idempotency-Key'])if(!ra.html.includes(needle))fail(fx+' admin API tab is missing: '+needle)
  for(const needle of ['Set up licenses','CloudLicenses','licenses.redeem','licenses.check','licenses.use']){
   const hit=needle.startsWith('licenses.')&&needle!=='licenses.use'?r.html.includes(needle.replace('licenses.','licenses.')):r.html.includes(needle)
   if(!hit)fail(fx+' licenses guide is missing: '+needle)

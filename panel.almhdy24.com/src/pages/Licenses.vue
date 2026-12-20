@@ -10,6 +10,7 @@ import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,service,ctx,change,refresh,date,parseList,featureProblem,api,type License,type Trial} from '../api'
 const route=useRoute()
+const tab=computed(()=>['trials','api'].includes(String(route.query.tab))?String(route.query.tab):'licenses')
 const hasApp=computed(()=>data.value.apps.length>0)
 const active=computed(()=>!!data.value?.licenses&&service('licenses'))
 const user=computed(()=>active.value&&service('auth')?data.value.users.find(u=>u.id===route.query.user)?.id:'')
@@ -21,7 +22,7 @@ const appScope=computed(()=>data.value.apps.some(a=>a.scopes.includes('licenses.
 const hasKey=computed(()=>data.value.keys.some(k=>!k.revoked&&k.kind==='public'&&parseList(k.scopes).includes('licenses.use')))
 const guideSteps=computed(()=>[
  {done:!!active.value,title:'Turn on Licenses',note:'Project settings, Services.',to:link('settings'),label:'Open settings'},
- {done:appScope.value,title:'Give an app the licenses.use scope',note:hasApp.value?'Edit the app and tick Redeem and check licenses.':'Register the app first, for example Waraqatak.',to:link('apps',hasApp.value?{}:{intent:'register'}),label:hasApp.value?'Open apps':'Register app'},
+ {done:appScope.value,title:'Give an app the licenses.use scope',note:hasApp.value?'Edit the app and tick Redeem and check licenses.':'Register the app first.',to:link('apps',hasApp.value?{}:{intent:'register'}),label:hasApp.value?'Open apps':'Register app'},
  {done:hasKey.value,title:'Create a public key with licenses.use',note:'The key (ecp_) ships inside the app. It is shown once.',to:link('keys',{intent:'issue'}),label:'Create key'},
  {done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:'',label:'Issue license'}
 ])
@@ -123,7 +124,8 @@ async function save(password:string){
 }
 </script>
 <template>
-<section class="ui-card guide" aria-labelledby="lic-guide"><details :open="guideOpen||undefined"><summary id="lic-guide">Set up licenses<small v-if="guideOpen"> · {{guideSteps.filter(x=>!x.done).length}} of {{guideSteps.length}} steps left</small><small v-else> · all steps done</small></summary>
+<nav class="tabs" aria-label="Licenses sections"><RouterLink :to="link('licenses')" :aria-current="tab==='licenses'?'page':undefined">Licenses</RouterLink><RouterLink :to="link('licenses',{tab:'trials'})" :aria-current="tab==='trials'?'page':undefined">Free trials</RouterLink><RouterLink :to="link('licenses',{tab:'api'})" :aria-current="tab==='api'?'page':undefined">Admin API</RouterLink></nav>
+<section v-if="tab==='licenses'" class="ui-card guide" aria-labelledby="lic-guide"><details :open="guideOpen||undefined"><summary id="lic-guide">Set up licenses<small v-if="guideOpen"> · {{guideSteps.filter(x=>!x.done).length}} of {{guideSteps.length}} steps left</small><small v-else> · all steps done</small></summary>
 <ol class="stepper"><li v-for="(x,i) in guideSteps" :key="x.title" :data-done="x.done||undefined" :data-next="x===guideSteps.find(y=>!y.done)||undefined">
 <component :is="x.to?'RouterLink':'button'" v-bind="x.to?{to:x.to}:{type:'button','data-act':'guide-issue',disabled:!active,onClick:()=>{f=fresh();custom='';op='issue'}}"><span class="step-mark" aria-hidden="true"><Icon :name="x.done?'check':'key'" :size="20"/></span><span class="step-text"><span>{{i+1}}. {{x.title}}</span><small>{{x.done?'Done':x.note}}</small></span><span class="step-go">{{x.label}}</span></component></li></ol>
 <h3 class="form-group">5. Call it from the app</h3>
@@ -132,32 +134,34 @@ async function save(password:string){
 <CodeSnippet lang="dart" label="Check or redeem a license" :code="sdkCode"/>
 <small>Combined (account + device) licenses pass both the installation key and <code>accessToken</code>. A client-side check can be bypassed by a modified app: also check on your server for anything that must stay protected.</small>
 </details></section>
-<div class="empty" v-if="!active">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink>, then follow the steps above.</div>
-<template v-else>
+<div class="empty" v-if="!active&&tab==='licenses'">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink>, then follow the steps above.</div>
+<template v-else-if="active">
+<template v-if="tab==='licenses'">
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="Name, license ID or user" aria-label="Search licenses" maxlength="80">
 <button>Search</button><button type="button" @click="op='policy'">License policy</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">Issue license</button></form>
 <p class="hint">Licenses belong to the environment. The selected app decides which users you can bind.</p>
 <Grid :rows="data.licenses" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
 <div class="tools"><button v-if="ctx.offset" @click="search(ctx.offset-25)">Previous</button><button v-if="data.more" @click="search(ctx.offset+25)">Next</button></div>
-<section class="ui-card guide" aria-labelledby="trial-h"><h2 id="trial-h">Free trials</h2>
+</template>
+<section v-if="tab==='trials'" class="ui-card guide" aria-labelledby="trial-h"><h2 id="trial-h">Free trials</h2>
 <p class="hint">A trial lets a new installation try features before it has a license. The server keeps the clock and allows one trial per installation, per hardware fingerprint and per account, so reinstalling does not start another. Off by default.</p>
-<Grid :rows="trialRows" :headers="['App','Trial','Length','Features']" :cells="r=>[r.name,r.enabled?'Enabled':'Disabled',r.days+' days',r.features.join(', ')||'—']" empty="Register an app first."><template #default="{row}"><button type="button" data-act="trial-edit" @click="editTrial(row)">Edit</button></template></Grid>
+<Grid :rows="trialRows" :headers="['App','Trial','Length','Features']" :cells="r=>[r.name,r.enabled?'Enabled':'Disabled',r.days+' days',r.features.join(', ')||'—']" empty="Register an app first." inline><template #default="{row}"><button type="button" data-act="trial-edit" @click="editTrial(row)">Edit</button></template></Grid>
 <h3 class="form-group">Trials</h3>
 <Grid :rows="data.trials" :headers="['App','Device','Account','Started','Expires','Status']" :cells="r=>[r.app,r.device+(r.hardware?' · hardware':''),r.subject?data.users.find(u=>u.id===r.subject)?.email||r.subject:'—',date(r.started),date(r.expires),trialStates[r.status]||r.status]" empty="No trials yet. Enable one above and start it from the app with startTrial()."><template #default="{row}"><button v-if="row.status!=='reset'" type="button" data-act="trial-reset" @click="trialCurrent=row;op='trial-reset'">Reset trial</button></template></Grid>
 <div class="tools"><button type="button" data-act="trial-reset-account" @click="trialCurrent=undefined;trialUser='';op='trial-reset'">Reset by account</button></div>
 <details><summary>Start a trial from the app</summary><p>Public key with <code>licenses.use</code>. The SDK sends the installation key and, if you have one, the account token. The app never sends a time.</p><CodeSnippet lang="dart" label="Start or read the trial" :code="trialSdk"/></details>
 </section>
-<section class="ui-card guide" aria-labelledby="admin-h"><details><summary id="admin-h">Admin API for your own server</summary>
+<section v-if="tab==='api'" class="ui-card guide" aria-labelledby="admin-h"><details open><summary id="admin-h">Admin API for your own server</summary>
 <p>Manage licenses and trials from your back office with a <strong>server key</strong> that has the <code>licenses.manage</code> scope. Create it in <RouterLink :to="link('keys',{intent:'issue'})">API keys</RouterLink> after adding the scope to the app. Every call is a POST with a JSON body to <code>{{adminBase}}/&lt;action&gt;</code>. Changes need an <code>Idempotency-Key</code> header and are audited with the key ID.</p>
 <Grid :rows="adminRoutes" :headers="['Action','What it does']" :cells="r=>[r[0],r[1]]"/>
 <CodeSnippet lang="bash" label="Issue a license" :code="adminCurl"/>
 <small>Never put a server key in an app or a web page. Errors use the usual JSON shape and HTTP status (see docs/API.md).</small>
 </details></section>
-<h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/>
+<template v-if="tab==='licenses'"><h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/></template>
 <Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
 <p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
 <template v-if="current.subject"><p>User</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>
-<Grid v-if="current.seats" :rows="current.devices" :headers="['Device','Redeem']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
+<Grid v-if="current.seats" inline :rows="current.devices" :headers="['Device','Redeem']" :cells="d=>[d.name,date(d.created)]" v-slot="{row}">
 <button @click="seat=row.id;op='release'">Release device</button></Grid>
 <p v-if="pending">The code is valid until {{date(current.code_until||0)}}</p>
 <div v-if="!current.revoked" class="tools"><button v-if="canInvite" @click="op='invite'">{{pending?'Replace code':'Issue code'}}</button>
@@ -176,7 +180,7 @@ async function save(password:string){
 <fieldset class="mode-pick"><legend>What does the license belong to?</legend>
 <label class="check radio-card" v-for="(title,key) in names" :key="key"><input type="radio" name="mode" :value="key" v-model="f.mode" :disabled="key!=='device'&&!service('auth')" @change="f.mode==='device'&&(f.seats=1);f.mode==='account'&&(f.hardware='off')"><span>{{title}}<small>{{modeInfo[key]}}</small></span></label>
 <small v-if="!service('auth')">Turn on Authentication in Project settings to bind licenses to users.</small></fieldset>
-<label>License name<input required name="label" v-model.trim="f.label" maxlength="80" placeholder="Waraqatak Pro, Ahmed"></label>
+<label>License name<input required name="label" v-model.trim="f.label" maxlength="80" placeholder="Pro license"></label>
 <label v-if="f.mode!=='device'">User<select v-model="f.subject" name="subject"><option value="">First user who redeems the code</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}} {{u.verified?'':' · unconfirmed'}}</option></select></label>
 <template v-if="f.mode!=='account'"><label>Hardware ID<select v-model="f.hardware" name="hardware"><option value="off">No fingerprint</option><option value="required">Bind on redeem</option><option value="pinned">Pinned fingerprint</option></select></label>
 <label v-if="f.hardware==='pinned'">SHA-256 fingerprint<input name="fingerprint" class="mono" dir="ltr" v-model.trim="f.fingerprint" required pattern="[a-f0-9]{64}" :aria-invalid="!!f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)"><small :class="{danger:f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)}">{{f.fingerprint&&!/^[a-f0-9]{64}$/.test(f.fingerprint)?'Exactly 64 lowercase hex characters ('+f.fingerprint.length+' now). The SDK prints it with CloudLicenses.fingerprint().':'Use the value of CloudLicenses.fingerprint() from the device.'}}</small></label>

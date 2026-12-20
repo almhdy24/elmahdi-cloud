@@ -57,9 +57,8 @@ onMounted(()=>{document.addEventListener('keydown',paletteKey);window.addEventLi
 onBeforeUnmount(()=>{document.removeEventListener('keydown',paletteKey);window.removeEventListener('scroll',onScroll)})
 function paletteKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&session.value){e.preventDefault();paletteOpen.value=true}}
 async function signOut(){await run(async()=>{await request('logout');clear()})}
-function create(first=false){
+function create(){
  sheet.value='';form.value=fresh();manualId.value=false;environment.value='test'
- if(first===true){form.value={...fresh(),name:'Waraqatak',project:'waraqatak',env:'prod'};manualId.value=true;environment.value='prod'}
  creating.value='project'
 }
 const projectIds=computed(()=>view.value?[...new Set(data.value.projects.map(x=>x.project))]:[])
@@ -137,7 +136,7 @@ function skip(){document.getElementById('page')?.focus()}
      <li><span class="step-text"><span>2. Turn on services</span><small>In Project settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
      <li><span class="step-text"><span>3. Register the app, create a key, issue a license</span><small>The Licenses page then shows the setup guide with code for the app.</small></span></li>
     </ol>
-    <div class="ui-empty-action"><button class="primary" type="button" data-act="welcome-create" @click="create(true)">Create project "waraqatak"</button><button type="button" @click="create()">Choose another name</button></div>
+    <div class="ui-empty-action"><button class="primary" type="button" data-act="welcome-create" @click="create()">Create your first project</button></div>
    </section>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
@@ -176,7 +175,7 @@ function skip(){document.getElementById('page')?.focus()}
  <Dialog v-if="creating==='project'" title="New project" confirm="Create project" :submit="()=>change('create',form)" @close="finish">
  <label>Project name<input dir="auto" v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
  <label>Project ID<input name="project" dir="ltr" v-model="form.project" @input="manualId=true" required maxlength="40" pattern="[a-z][a-z0-9\-]{1,39}" :aria-invalid="!!form.project&&!validSlug(form.project)" aria-describedby="slug-note"></label>
- <small id="slug-note" :class="{danger:idProblem(form.project)}" role="status">{{idProblem(form.project)||'Lowercase letters, digits and hyphens, 2 to 40 characters. Example: waraqatak'}}</small>
+ <small id="slug-note" :class="{danger:idProblem(form.project)}" role="status">{{idProblem(form.project)||'Lowercase letters, digits and hyphens, 2 to 40 characters. Example: my-app'}}</small>
  <label>First environment<select v-model="environment" @change="selectEnvironment"><option value="test">test · experiments</option><option value="dev">dev</option><option value="prod">prod · Production</option><option value="custom">Custom</option></select></label>
  <label v-if="environment==='custom'">Environment ID<input dir="ltr" v-model="form.env" required pattern="[a-z][a-z0-9\-]{1,39}" maxlength="40" autocapitalize="none" autocomplete="off" :aria-invalid="!!idProblem(form.env)" aria-describedby="env-note"><small id="env-note" :class="{danger:idProblem(form.env,'staging')}" role="status">{{idProblem(form.env,'staging')||'Example: staging'}}</small></label>
  <p v-if="form.env==='prod'" class="warning">This is Production. Changes here reach real app users. You can add a test environment to the same project later.</p>

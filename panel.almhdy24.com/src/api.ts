@@ -83,7 +83,7 @@ export function bindRouter(instance:Router){router=instance}
 export const validSlug=(v:unknown):v is string=>typeof v==='string'&&/^[a-z][a-z0-9-]{1,39}$/.test(v)
 // Live field checks. They return '' when the value is fine or empty (empty is handled by `required`), otherwise a sentence for the owner.
 export const idRule='Lowercase letters, digits and hyphens. Starts with a letter. 2 to 40 characters.'
-export function idProblem(v:string,example='waraqatak'):string{
+export function idProblem(v:string,example='my-app'):string{
  if(!v||/^[a-z][a-z0-9-]{1,39}$/.test(v))return ""
  if(/[A-Z]/.test(v))return 'Use lowercase letters only. Example: '+example
  if(/^[^a-z]/.test(v))return 'Start with a lowercase letter. Example: '+example
