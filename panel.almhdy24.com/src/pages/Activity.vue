@@ -8,6 +8,7 @@ import AuditList from '../components/AuditList.vue'
 import Dialog from '../components/Dialog.vue'
 const route=useRoute(),op=ref(''),digest=ref('')
 const restoring=computed(()=>op.value==='restore')
+const chosen=computed(()=>data.value.backups?.find(b=>b.digest===digest.value))
 async function submit(password:string){
  await change(op.value,restoring.value?{digest:digest.value,password}:{})
  digest.value=''
@@ -24,12 +25,12 @@ async function submit(password:string){
 <p class="hint">A backup is the environment SQLite file plus its Local files. Project settings, licenses and R2 files are not included.</p>
 <ul v-if="data.backups?.length" class="plain"><li v-for="(b,i) in data.backups" :key="b.digest">{{i?'Older backup':'Latest backup'}} · {{date(b.created)}} · <bdi>{{formatBytes(b.bytes)}}</bdi>
  <CopyValue :value="b.digest" label="Copy digest"/>
- <button :disabled="!!p.enabled" @click="digest=b.digest;op='restore'">Restore</button></li></ul><p v-else>No backups yet. Create a backup to protect this environment.</p>
+ <button :disabled="!!p.enabled" :title="p.enabled?'Pause the environment in Project settings first':undefined" @click="digest=b.digest;op='restore'">Restore</button></li></ul><p v-else>No backups yet. Create a backup to protect this environment.</p>
 <div class="tools"><button @click="op='backup'" class="primary">Create backup</button></div>
 <small v-if="data.backups?.length && p.enabled">Pause the environment in <RouterLink :to="link('settings')">Project settings</RouterLink> before you restore.</small>
 
 <Dialog v-if="op" :title="restoring?'Restore backup?':'Create backup?'"
- :description="restoring?'This replaces the data of this environment and ends user sessions. The current data is saved first as prerestore.backup (one slot, overwritten by the next restore).':'The last 3 backups are kept. A fourth deletes the oldest.'"
+ :description="restoring?(chosen?'Backup from '+date(chosen.created)+' ('+formatBytes(chosen.bytes)+'). ':'')+'This replaces the data of this environment and ends user sessions. The current data is saved first as prerestore.backup (one slot, overwritten by the next restore).':'The last 3 backups are kept. A fourth deletes the oldest.'"
  :confirm="restoring?'Restore backup':'Create backup'" :password="restoring" :tone="restoring?'danger':'default'"
  :typed="restoring&&isProd?typedFor():undefined" :submit="submit" @close="op='';digest=''">
  <label v-if="restoring">Backup SHA-256 digest<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}" autocapitalize="none" autocomplete="off" :aria-invalid="!!digest&&!/^[a-f0-9]{64}$/.test(digest)"><small :class="{danger:digest&&!/^[a-f0-9]{64}$/.test(digest)}" role="status">{{digest&&!/^[a-f0-9]{64}$/.test(digest)?'Exactly 64 lowercase hex characters ('+digest.length+' now).':'Copy it from the backup row.'}}</small></label>
