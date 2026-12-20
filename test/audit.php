@@ -7,6 +7,13 @@ if (PHP_SAPI!=='cli') exit;
 umask(0077);
 function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
 function denied(callable $f,string $code):bool { try { $f(); return false; } catch (Fault $e) { return $e->getMessage()===$code; } }
+if (($argv[1] ?? '')==='worker') {
+    [$wroot,$wapp,$start]=json_decode(stream_get_contents(STDIN),true);
+    $wdb=Control::configured() ? Control::open($wroot) : new Store($wroot.'control');
+    while (microtime(true)<$start) usleep(500);
+    try { (new Meter($wdb,$wapp))->reserve('requests',5); exit(0); }
+    catch (Fault $e) { exit($e->getMessage()==='daily_limit' ? 1 : 2); }
+}
 $root=sys_get_temp_dir().'/aud'.bin2hex(random_bytes(4)).'/';mkdir($root,0700);
 $control=Control::init($root.'control');
 $projects=new Projects($control,$root,str_repeat('s',64));
@@ -155,5 +162,18 @@ verify(denied(fn()=>$act('rollback',['revision'=>1.18e21]),'unknown_revision'),'
 
 // A12. A non-scalar schema_version is a conflict (409), not an "Array to string" 503.
 verify(denied(fn()=>$alice()->documents('notes',['op'=>'list','schema_version'=>[1]]),'stale'),'A12 schema_version array');
+
+// A13. Eight processes reserving at the same instant against a cap of 5: exactly 5 pass, the rest get daily_limit, none gets another error.
+$race=$app('racecap',['daily'=>5]);
+$start=microtime(true)+1.0;
+$workers=[];
+for ($i=0;$i<8;$i++) {
+    $workers[]=$w=proc_open([PHP_BINARY,__FILE__,'worker'],[0=>['pipe','r']],$pipes);
+    fwrite($pipes[0],json_encode([$root,$race,$start]));fclose($pipes[0]);
+}
+$codes=array_map('proc_close',$workers);
+sort($codes);
+verify($codes===[0,0,0,0,0,1,1,1],'A13 '.json_encode($codes));
+verify((int)$control->one("SELECT count FROM usage_daily WHERE app='racecap' AND metric='requests'")['count']===5,'A13 counter');
 
 echo "PASS audit regressions\n";
