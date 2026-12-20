@@ -30,5 +30,6 @@ if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 <label>Key type<select v-model="kind"><option value="public">Public (ships inside the app)</option><option value="server">Server (secret)</option></select></label>
 <p v-if="kind==='server'" class="warning">Keep it on your server only. It gives direct data access within its scopes.</p>
 <Scopes :presets="presets" :descriptions="descriptions" :options="available" v-model="scopes"/></template>
-<p v-else>The key <code>{{id}}</code> stops working immediately.</p></Dialog>
+<p v-else-if="action==='revoke'">The key <code>{{id}}</code> stops working immediately. Any app still using it loses access until you ship a new key. This cannot be undone.</p>
+<p v-else>Rotating <code>{{id}}</code> creates a new key and stops the old one immediately. Update the app with the new key right away.</p></Dialog>
 </template>
