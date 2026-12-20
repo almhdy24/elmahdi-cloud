@@ -145,4 +145,15 @@ verify($cost()===0,'A10 4xx refunds the reservation');
 verify(denied(fn()=>(new \App\Cloud\Ai($control,$vault,$failWith([])))->generate($aiApp,['route'=>'main','prompt'=>'hi']),'provider_unavailable'),'A10 raises');
 verify($cost()>0,'A10 a timeout keeps the reservation');
 
+// A11. Owner inputs of the wrong type are validation errors, never a TypeError (503): a non-string section, an out-of-range id or revision.
+$pr=['project'=>'au','env'=>'prod'];
+foreach ([[], true, 1.5, ['a'=>1]] as $bad) {
+    verify(denied(fn()=>$projects->handle('view',$pr+['section'=>$bad]),'invalid_input'),'A11 view section');
+}
+verify(denied(fn()=>$act('withdraw',['id'=>1.18e21]),'not_found'),'A11 withdraw huge id');
+verify(denied(fn()=>$act('rollback',['revision'=>1.18e21]),'unknown_revision'),'A11 rollback huge revision');
+
+// A12. A non-scalar schema_version is a conflict (409), not an "Array to string" 503.
+verify(denied(fn()=>$alice()->documents('notes',['op'=>'list','schema_version'=>[1]]),'stale'),'A12 schema_version array');
+
 echo "PASS audit regressions\n";

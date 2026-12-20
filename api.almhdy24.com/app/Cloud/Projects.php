@@ -110,6 +110,7 @@ final class Projects
         $p['registration']=!in_array('closed_registration',$p['services'],true);
         $out = ['projects'=>$this->db->rows('SELECT project,env,name FROM projects ORDER BY project,env'),'selected'=>$p];
         $section = $in['section'] ?? 'config';
+        Fault::check(is_string($section));
         $report=$section==='analytics' && isset($in['report']);
         $out+=$this->platform()->view($id,$report?'analytics-report':$section);
         if ($report) {
@@ -303,7 +304,9 @@ final class Projects
                 break;
             case 'publish':
             case 'rollback':
-                $body = $a==='publish' ? $p['draft'] : ($this->db->one('SELECT body FROM releases WHERE pid=? AND revision=?',[$id,(int)($in['revision'] ?? 0)])['body'] ?? null);
+                $wanted = filter_var($in['revision'] ?? 0,FILTER_VALIDATE_INT);   // a float beyond the integer range must not be cast
+                Fault::check($wanted!==false,'unknown_revision');
+                $body = $a==='publish' ? $p['draft'] : ($this->db->one('SELECT body FROM releases WHERE pid=? AND revision=?',[$id,$wanted])['body'] ?? null);
                 Fault::check($body!==null,'unknown_revision');
                 $this->db->query('INSERT INTO releases VALUES(?,?,?,?,?)',[$id,$p['revision']+1,$body,Fault::text($in['reason'] ?? '',180),time()]);
                 $this->db->query('UPDATE projects SET revision=revision+1,draft=? WHERE id=?',[$body,$id]);

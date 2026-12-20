@@ -78,7 +78,8 @@ final class Platform
             return [];
         }
         if ($action==='withdraw') {
-            Fault::check($this->db->query('UPDATE notices SET active=0 WHERE pid=? AND id=?',[$pid,(int)($in['id']??0)])->rowCount(),'not_found',404);
+            $notice=filter_var($in['id']??0,FILTER_VALIDATE_INT);
+            Fault::check($notice!==false && $this->db->query('UPDATE notices SET active=0 WHERE pid=? AND id=?',[$pid,$notice])->rowCount(),'not_found',404);
             return [];
         }
         $app=Fault::slug($in['app']??'');

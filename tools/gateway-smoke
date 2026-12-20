@@ -290,6 +290,81 @@ echo $totp;
     check(n429 >= 1 and ra and int(ra) <= 60, 'per-IP identity limit answers 429 with Retry-After', f'{n429} {ra}')
     st, j, hd = call('GET', A + 'config', headers=K(pub))
     check(st in (200, 429), 'other groups keep working')
+
+    print('fuzz: hostile field types must never produce a 5xx')
+    weird = [None, True, 1.5, -1, 2 ** 70, 'x' * 300, [], {}, [1], {'a': 1}, '\u0000', 'ا' * 50, '../../etc/passwd', '%', -0.0]
+    targets = [
+        (A + 'auth/register', ['email', 'password', 'name', 'device']), (A + 'auth/login', ['email', 'password', 'device']),
+        (A + 'auth/refresh', ['refresh']), (A + 'auth/profile', ['name']), (A + 'auth/revoke', ['id']), (A + 'auth/reset', ['code', 'password']),
+        (A + 'auth/verify', ['code']), (A + 'auth/request-reset', ['email']), (A + 'auth/delete-account', ['password']),
+        (D, ['op', 'id', 'data', 'revision', 'limit', 'after', 'field', 'equals', 'schema_version']),
+        (A + 'storage', ['op', 'id', 'after', 'public', 'folder']), (A + 'events', ['events']), (A + 'crash', ['message', 'stack', 'version']),
+        (A + 'licenses/redeem', ['code', 'name']), (A + 'ai', ['route', 'prompt']),
+    ]
+    bad = []
+    base_ok = {'op': 'list', 'email': 'f@example.com', 'password': 'a-long-enough-pass', 'events': ['x1'], 'message': 'm', 'version': '1.0.0', 'route': 'main', 'prompt': 'p', 'code': 'abc', 'data': {'title': 't'}, 'id': 'a' * 32}
+    n = 0
+    for path, fields in targets:
+        for f in fields:
+            for w in weird:
+                payload = {k: base_ok[k] for k in fields if k in base_ok}
+                payload[f] = w
+                try:
+                    raw = json.dumps(payload).encode()
+                except Exception:
+                    continue
+                if True:
+                    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # start every batch with fresh per-IP budgets
+                st, j, _ = call('POST', path, raw=raw, headers={**H, 'Content-Type': 'application/json', 'X-Installation-Key': inst})
+                n += 1
+                if st == 429: skipped = locals().get('skipped', 0) + 1
+                if st >= 500 or (st == 429 and False):
+                    bad.append(f'{path.split("/apps/")[1]} {f}={json.dumps(w)[:30]} -> {st} {j.get("code")}')
+    for q in ['version[]=1', 'version=%00', 'installation[]=x', 'after[]=1', 'limit=abc', 'field=x', 'op=delete', 'after=%ff']:
+        for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+        for path in (A + 'config', A + 'flags', A + 'notices', D):
+            st, j, _ = call('GET', path + '?' + q, headers=H)
+            n += 1
+            if st >= 500: bad.append(f'GET {path.split("/apps/")[1]}?{q} -> {st} {j.get("code")}')
+    print(f'  ({n} hostile requests, {locals().get("skipped", 0)} answered 429)')
+    check(not bad, 'no hostile input produced a 5xx', '; '.join(bad[:8]))
+
+    print('fuzz: owner actions with hostile field types')
+    bases = {
+        'settings': {'name': 'Smoke', 'description': '', 'enabled': True, 'services': ['config', 'auth', 'database', 'storage', 'licenses'], 'quota': 5, 'registration': True},
+        'application': {**base, 'app': 'droid', 'edit': True, 'name': 'Droid', 'platform': 'android', 'client': 'com.smoke.app', 'origin': ''},
+        'issue': {'app': 'droid', 'kind': 'public', 'scopes': ['config.read']},
+        'draft': {'draft': [{'key': 'dark', 'type': 'boolean', 'default': False, 'rules': [{'value': True, 'platform': 'android', 'min': '1.0', 'percent': 50}]}]},
+        'collection': {'name': 'notes2', 'schema': {'title': 'string'}, 'indexes': ['title'], 'unique': [], 'target': 'droid'},
+        'document': {'collection': 'notes', 'op': 'list', 'target': 'droid', 'limit': 5},
+        'notify': {'app': 'droid', 'title': 't', 'body': 'b', 'days': 2},
+        'email-settings': {'app': 'droid', 'provider': 'off', 'sender': '', 'per_minute': 3, 'retries': 0, 'templates': {k: {'subject': 's {{project}}', 'text': ('{{text}}' if k == 'message' else '{{code}}')} for k in ('reset', 'verify', 'message')}},
+        'ai-route': {'app': 'droid', 'alias': 'main', 'provider': 'openai', 'model': 'gpt-x', 'price_in': 10, 'price_out': 10, 'max_output': 100, 'enabled': True},
+        'connector': {'service': 'openai', 'enabled': True, 'secret': 'sk-0123456789ab'},
+        'trial-settings': {'app': 'droid', 'enabled': True, 'days': 3, 'features': ['pro']},
+        'license': {'op': 'issue', 'label': 'x', 'mode': 'device', 'features': ['pro'], 'seats': 1, 'days': 3, 'hardware': 'off'},
+        'license-policy': {'guards': []},
+        'disk-settings': {'budget_mb': 100, 'external_mb': 0, 'warn_pct': 70, 'crit_pct': 90, 'version': 0},
+        'user': {'op': 'disable', 'id': 'a' * 32, 'target': 'droid'},
+        'file': {'op': 'list', 'target': 'droid'},
+        'withdraw': {'id': 1}, 'revoke': {'key_id': 'abc'}, 'rotate': {'key_id': 'abc'}, 'publish': {'reason': 'r'}, 'rollback': {'revision': 1},
+        'view': {'section': 'config'}, 'disk': {'refresh': False}, 'sessions': {}, 'health': {},
+    }
+    ob = []
+    m = 0
+    for action, payload0 in bases.items():
+        for key in list(payload0) + ['project', 'env', 'version', 'password']:
+            for w in weird:
+                for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+                ver = call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']
+                payload = {**P, 'version': ver, 'password': password, **payload0}
+                payload[key] = w
+                st, j, _ = call('POST', '/api/v1/owner/' + action, payload, {**OH, 'Cookie': cookie})
+                m += 1
+                if st >= 500:
+                    ob.append(f'{action}.{key}={json.dumps(w)[:24]} -> {st} {j.get("code")}')
+    print(f'  ({m} hostile owner requests)')
+    check(not ob, 'no hostile owner input produced a 5xx', '; '.join(ob[:12]))
 finally:
     if proc:
         proc.terminate()

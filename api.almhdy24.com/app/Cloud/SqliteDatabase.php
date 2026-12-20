@@ -153,7 +153,7 @@ final class SqliteDatabase implements DatabaseAdapter
         $work=function () use ($name,$in,$op,$read) {
             $row=$this->current($name);
             Fault::check($row,'unknown_collection',404);
-            Fault::check(!isset($in['schema_version']) || (string)$in['schema_version']===(string)$row['version'],'stale',409);
+            Fault::check(!isset($in['schema_version']) || (is_scalar($in['schema_version']) && (string)$in['schema_version']===(string)$row['version']),'stale',409);
             $schema=json_decode($row['schema_json'],true);
             $where="collection='$name'";
             $params=[];
