@@ -138,6 +138,20 @@ test('CSRF: every POST needs the session token, a foreign origin is refused', as
   } finally { await t.close(); }
 });
 
+test('Origin: null (sent by browsers under Referrer-Policy: no-referrer) is accepted only with Sec-Fetch-Site: same-origin', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const page = await t.client.get('/licenses/new');
+    const idem = t.client.idem(page.text);
+    const good = t.client.token(page.text);
+    const form = { label: 'x', mode: 'device', seats: '1', hardware: 'off', features: 'pro', duration: 'days', days: '30', idem, _csrf: good };
+    assert.equal((await t.client.post('/licenses/new', form, { headers: { Origin: 'null' } })).status, 403, 'null without Sec-Fetch-Site');
+    assert.equal((await t.client.post('/licenses/new', form, { headers: { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' } })).status, 403, 'null from another site');
+    assert.equal((await t.client.post('/licenses/new', form, { headers: { Origin: 'null', 'Sec-Fetch-Site': 'same-origin' } })).status, 200, 'null from this site');
+  } finally { await t.close(); }
+});
+
 test('request checks: content type, body size, methods, unknown paths', async () => {
   const t = await start();
   try {

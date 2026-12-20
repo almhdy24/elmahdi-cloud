@@ -123,6 +123,9 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
     const h = ctx.req.headers;
     if (h['sec-fetch-site'] && !['same-origin', 'none'].includes(h['sec-fetch-site'])) return false;
     if (h.origin === undefined) return true;
+    // With Referrer-Policy: no-referrer browsers send "Origin: null" on same-site form posts. Accept it only when the
+    // browser also vouches for it with Sec-Fetch-Site: same-origin (the CSRF token still applies on top).
+    if (h.origin === 'null') return h['sec-fetch-site'] === 'same-origin';
     let host;
     try { host = new URL(h.origin).host; } catch { return false; }
     const want = (config.trustProxy && h['x-forwarded-host']) || h.host;
