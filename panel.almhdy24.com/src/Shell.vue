@@ -3,7 +3,7 @@ import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug,idProblem} from './api'
+ local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug,idProblem,inform} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -51,10 +51,13 @@ watch([()=>route.fullPath,loading],async()=>{
 })
 watch(session,()=>{creating.value='';sheet.value=''})
 watch(density,v=>{document.documentElement.dataset.density=v},{immediate:typeof document!=='undefined'})
+const online=ref(typeof navigator==='undefined'||navigator.onLine!==false)
+function goOffline(){online.value=false}
+function goOnline(){online.value=true;inform('Back online. Refreshing.');void refresh()}
 const scrolled=ref(false)
 const onScroll=()=>{scrolled.value=window.scrollY>2}
-onMounted(()=>{document.addEventListener('keydown',paletteKey);window.addEventListener('scroll',onScroll,{passive:true});onScroll()})
-onBeforeUnmount(()=>{document.removeEventListener('keydown',paletteKey);window.removeEventListener('scroll',onScroll)})
+onMounted(()=>{window.addEventListener('offline',goOffline);window.addEventListener('online',goOnline);document.addEventListener('keydown',paletteKey);window.addEventListener('scroll',onScroll,{passive:true});onScroll()})
+onBeforeUnmount(()=>{window.removeEventListener('offline',goOffline);window.removeEventListener('online',goOnline);document.removeEventListener('keydown',paletteKey);window.removeEventListener('scroll',onScroll)})
 function paletteKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&session.value){e.preventDefault();paletteOpen.value=true}}
 async function signOut(){await run(async()=>{await request('logout');clear()})}
 function create(){
@@ -123,6 +126,7 @@ function skip(){document.getElementById('page')?.focus()}
  <main id="page" tabindex="-1">
   <div v-if="refreshing" class="refresh-bar" role="progressbar" aria-label="Refreshing"></div>
   <section class="workspace" :data-section="ctx.section">
+   <p v-if="!online" class="warning" role="status"><b>You are offline.</b> Changes cannot be saved until the connection returns. What you see may be out of date.</p>
    <p v-if="view&&!p.enabled" class="paused" role="status">This environment is paused. Apps cannot reach any service.</p>
    <div v-if="error&&!dialogCount&&!sessionLost&&route.name!=='welcome'" class="warning" role="alert">{{error}} <ErrorChip/>
     <button @click="retryFault">Retry</button>
@@ -165,7 +169,10 @@ function skip(){document.getElementById('page')?.focus()}
    <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon name="forward" :size="18"/></RouterLink></section></nav>
  </Dialog>
  <Dialog v-if="sheet==='help'" title="Help" @close="sheet=''">
-  <dl class="facts"><dt>Search</dt><dd><code>Ctrl</code> + <code>K</code> (<code>Cmd</code> + <code>K</code> on Mac)</dd>
+  <dl class="facts"><dt>Search</dt><dd><code>Ctrl</code> + <code>K</code> (<code>Cmd</code> + <code>K</code> on Mac), or the magnifier on a phone</dd>
+  <dt>In search</dt><dd><code>Up</code> and <code>Down</code> move, <code>Enter</code> opens, <code>Esc</code> closes</dd>
+  <dt>Dialogs and menus</dt><dd><code>Esc</code> closes the top one. Nothing is saved until you press the main button.</dd>
+  <dt>Environment</dt><dd>Tap the project name in the top bar to switch project or environment. Production always shows an amber PROD band.</dd>
   <dt>API base</dt><dd><code>https://api.almhdy24.com</code></dd><dt>Time zone</dt><dd>{{tzLabel}}</dd></dl>
   <p>Every page has a "Learn how it works" section under its title. Errors show a copyable code you can share with a developer.</p>
  </Dialog>
