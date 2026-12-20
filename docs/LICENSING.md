@@ -18,3 +18,7 @@ Trial tables (`trial_settings`, `trials`, `trial_claims`) live in the control da
 - Trial settings are per app; disabling stops new trials but lets running ones finish.
 - Fingerprints and installation keys are client assertions. A determined user with a rooted device can still obtain a new installation key and fingerprint; the account claim is the strongest of the three. For a personal-use platform this is accepted.
 - An idempotent replay of `issue` or `invite` returns the same code for 24 hours (the answer is stored in the control database).
+
+## Admin panel
+
+`license-admin/` is a small dependency-free Node.js panel for the admin API (server key with `licenses.manage`, kept on your server). Setup, deployment and key steps: `license-admin/README.md`.

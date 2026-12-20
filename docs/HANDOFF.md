@@ -176,6 +176,7 @@ Branch checked: `english-ltr` contains `ui-polish` and `api-hardening` (`git mer
 | Panel static files | `static/.htaccess` (CSP without `unsafe-inline`, HSTS, cache rules, compression, MIME), `404.html` and `404.css` (CSS is a file because the CSP forbids inline styles), `robots.txt`. `tools/package.py` allow-list extended for the two new files. |
 | `docs/DEPLOY-PLESK.md` | Done: ordered Plesk checklist, permissions click path and Scheduled Task one-liner, nginx and Apache snippets (nginx tested), post-deploy curl checks, upgrade and rollback, do-not list, verification record. |
 | Not verified | Apache `.htaccess` behaviour, Plesk nginx/Apache interplay and `mod_remoteip` (no Apache on the phone); CSP in a real browser; HTTPS-only cookie behaviour. See the doc. |
+| `license-admin/` | Done: dependency-free Node.js license admin panel (admin API, server key stays server-side), 36 tests against a fake API, `README.md`. Not verified: a real console, the real API, a browser, Plesk Passenger. |
 
 Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `my-app` with a `prod` environment, create a backup and one key.
 
