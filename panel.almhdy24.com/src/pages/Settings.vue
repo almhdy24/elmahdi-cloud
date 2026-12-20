@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
-import {view,p,change,busy,typedFor,isProd,ctx,data,run,request,inform,choose,link} from '../api'
+import {view,p,change,busy,typedFor,isProd,ctx,data,run,request,inform,choose,link,friendly} from '../api'
 import Dialog from '../components/Dialog.vue'
 import TrashPanel from '../components/TrashPanel.vue'
 const route=useRoute(),router=useRouter()
@@ -53,8 +53,13 @@ const siblings=computed(()=>data.value.projects.filter(x=>x.project===ctx.projec
 async function trash(password:string){
  const scope=trashing.value!
  const body=scope==='project'?{project:ctx.project,confirm:ctx.project,password}:{project:ctx.project,env:ctx.env,confirm:ctx.project+'/'+ctx.env,version:p.value.version,password}
+ const moved=data.value.projects.filter(x=>scope==='project'?x.project===ctx.project:x.project===ctx.project&&x.env===ctx.env).map(x=>({project:x.project,env:x.env}))
  await run(()=>request('trash',body))
- inform('Moved to Trash. Restore it there within 30 days.')
+ inform('Moved to Trash. Restore it there within 30 days.','ok',{label:'Undo',run:async()=>{
+  try{for(const m of moved)await request('trash-restore',m)
+  await router.push({name:'overview',params:moved[0]});inform('Restored '+moved.map(m=>m.project+'/'+m.env).join(', ')+' from Trash.')}
+  catch(e){inform(friendly(e),'danger')}
+ }})
  const rest=data.value.projects.filter(x=>scope==='project'?x.project!==ctx.project:!(x.project===ctx.project&&x.env===ctx.env))
  trashing.value=undefined
  if(rest.length)await choose(rest[0].project,rest[0].env)

@@ -127,7 +127,13 @@ export const tzLabel='GMT+2 (Africa/Khartoum)'
 export const usd=(micro:number)=>'$'+((Number(micro)||0)/1e6).toFixed(6)
 export const service=(key:string)=>p.value.services.includes(key)
 let timer=0,epoch=0
-export function inform(message:string,tone:'ok'|'danger'='ok'){toast.value=message;toastTone.value=tone;clearTimeout(timer);timer=window.setTimeout(()=>toast.value='',3600)}
+/** An optional Undo-style action on the toast. It stays 8 s instead of 3.6 s so a phone user can reach it. */
+export const toastAction=ref<{label:string;run:()=>void|Promise<unknown>}|null>(null)
+export function inform(message:string,tone:'ok'|'danger'='ok',action?:{label:string;run:()=>void|Promise<unknown>}){
+ toast.value=message;toastTone.value=tone;toastAction.value=action??null;clearTimeout(timer)
+ timer=window.setTimeout(()=>{toast.value='';toastAction.value=null},action?8000:3600)
+}
+export function dismissToast(){clearTimeout(timer);toast.value='';toastAction.value=null}
 export function clear(){session.value=false;sessionLost.value=false;refreshing.value=false;error.value='';errorCode.value='';epoch++;forgetSecret();view.value=undefined;loading.value=false;Object.assign(ctx,{project:'',env:'',target:''});resetPage()}
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 /** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */

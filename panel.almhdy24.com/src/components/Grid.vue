@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T">
 import {ref,onMounted,onBeforeUnmount} from 'vue'
 import Illustration from './ui/Illustration.vue'
+import {inform} from '../api'
 // `inline` keeps row actions visible instead of folding them into the three-dots menu.
 defineProps<{rows:T[];headers:string[];empty?:string;cells:(row:T)=>unknown[];inline?:boolean}>()
 // Status words get a dot (shape + word, never colour alone). ID-like columns are monospace with a copy button.
@@ -22,7 +23,7 @@ const closeAll=()=>document.querySelectorAll('details.row-menu[open]').forEach(d
 onMounted(()=>{document.addEventListener('click',closeMenus);window.addEventListener('scroll',closeAll,true)})
 onBeforeUnmount(()=>{document.removeEventListener('click',closeMenus);window.removeEventListener('scroll',closeAll,true)})
 async function copy(text:unknown,key:number){
- try{await navigator.clipboard.writeText(String(text));copied.value=key;setTimeout(()=>{if(copied.value===key)copied.value=-1},1500)}catch{copied.value=-1}
+ try{await navigator.clipboard.writeText(String(text));copied.value=key;inform('Copied to clipboard.');setTimeout(()=>{if(copied.value===key)copied.value=-1},1500)}catch{copied.value=-1}
 }
 </script>
 <template><div class="scroll" v-if="rows.length"><table><thead><tr><th v-for="h in headers" :key="h" scope="col">{{h}}</th><th v-if="$slots.default" scope="col" aria-label="Actions"></th></tr></thead>
