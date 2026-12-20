@@ -7,7 +7,7 @@ final class Projects
 {
     public const SCOPES = ['config.read','auth.start','documents.read','documents.write','files.read','files.write','licenses.use','licenses.manage'];
 
-    public function __construct(public Db $db, public string $root,private string $secret = '') {}
+    public function __construct(public Db $db, public string $root,private string $secret = '',private ?ProviderHttp $http = null) {}
 
     public function platform(): Platform
     {
@@ -70,7 +70,7 @@ final class Projects
 
     public function authorize(array $p, string $key, string $service, string $scope, array $app): string
     {
-        $extra=in_array($service,['events','notices','ai','mail','crash'],true);
+        $extra=in_array($service,['events','notices','ai','mail','crash','push'],true);
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
@@ -185,6 +185,11 @@ final class Projects
             return $action==='disk'?$disk->read($in):$disk->save($p['id'],$in);
         }
         if ($action==='view') return $this->view($this->find($project,$env),$in);
+        if (in_array($action,PushAdmin::ACTIONS,true)) {
+            // Sending is slow outbound I/O, so it never runs inside the console write lock; PushAdmin takes its own short transactions.
+            Fault::check($this->secret!=='','disabled',403);
+            return (new PushAdmin($this->db,$this->find($project,$env),$this->platform(),new Connectors($this->db,$this->secret),$this->http ?? new ProviderHttp()))->handle($action,$in);
+        }
         return $this->db->atomic(function () use ($action,$in,$project,$env) {
             $result = [];
             if ($action==='create') {
@@ -292,7 +297,7 @@ final class Projects
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
                     && !array_diff($scopes,$bound['scopes'])
-                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use'],$scopes)), 'invalid_scope');
+                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register'],$scopes)), 'invalid_scope');
                 Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
                 $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
                 $kid=bin2hex(random_bytes(8));

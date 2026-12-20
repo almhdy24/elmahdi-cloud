@@ -190,3 +190,29 @@ CREATE TABLE IF NOT EXISTS trial_claims (
  pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, kind VARCHAR(16) NOT NULL, digest VARCHAR(64) NOT NULL, trial VARCHAR(64) NOT NULL,
  PRIMARY KEY (pid, app, kind, digest), KEY trial_claim_owner (trial)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Push notifications (FCM). Same column order as the SQLite tables Push.php creates on first use.
+-- token is TEXT (a token may be up to 4096 bytes); lookups use token_hash. Index key lengths stay far below the 3072 byte limit.
+CREATE TABLE IF NOT EXISTS push_devices (
+ id BIGINT NOT NULL AUTO_INCREMENT, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, installation VARCHAR(64) NOT NULL, token_hash VARCHAR(64) NOT NULL,
+ token TEXT NOT NULL, platform VARCHAR(16) NOT NULL, app_version VARCHAR(32) NOT NULL, vkey VARCHAR(32) NOT NULL, locale VARCHAR(16) NOT NULL, subject VARCHAR(64) NULL,
+ enabled BIGINT NOT NULL, created BIGINT NOT NULL, seen BIGINT NOT NULL,
+ PRIMARY KEY (id), UNIQUE KEY push_token (pid, app, token_hash), KEY push_by_installation (pid, app, installation), KEY push_by_account (pid, app, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS push_topics (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, topic VARCHAR(40) NOT NULL, installation VARCHAR(64) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, topic, installation), KEY push_topics_by_installation (pid, app, installation)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS push_messages (
+ id VARCHAR(32) NOT NULL, pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, created BIGINT NOT NULL, audience TEXT NOT NULL, title VARCHAR(255) NOT NULL, body TEXT NOT NULL,
+ data TEXT NOT NULL, link VARCHAR(512) NOT NULL, ttl BIGINT NOT NULL, priority VARCHAR(8) NOT NULL, state VARCHAR(16) NOT NULL, upto BIGINT NOT NULL, resume_id BIGINT NOT NULL,
+ total BIGINT NOT NULL, targeted BIGINT NOT NULL, accepted BIGINT NOT NULL, failed BIGINT NOT NULL, removed BIGINT NOT NULL, lease BIGINT NOT NULL, finished BIGINT NULL, error VARCHAR(64) NULL,
+ PRIMARY KEY (id), KEY push_message_list (pid, app, created)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS push_tokens_cache (
+ pid VARCHAR(64) NOT NULL, credential VARCHAR(64) NOT NULL, token TEXT NOT NULL, expires BIGINT NOT NULL,
+ PRIMARY KEY (pid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

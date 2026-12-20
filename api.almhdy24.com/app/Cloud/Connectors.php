@@ -7,6 +7,7 @@ namespace App\Cloud;
 final class Connectors
 {
     public const AI=['openai','gemini'];
+    public const SERVICES=['resend','resend-webhook','r2','fcm'];
     private string $key;
 
     public function __construct(private Db $db,string $root)
@@ -18,7 +19,7 @@ final class Connectors
     public function save(string $pid,array $in): void
     {
         $service=$in['service']??'';
-        Fault::check(in_array($service,[...self::AI,'resend','resend-webhook','r2'],true) && is_bool($in['enabled']??null));
+        Fault::check(in_array($service,[...self::AI,...self::SERVICES],true) && is_bool($in['enabled']??null));
         $old=$this->db->one('SELECT * FROM connectors WHERE pid=? AND service=?',[$pid,$service]);
         $settings=[];
         if ($service==='r2') {
@@ -34,28 +35,56 @@ final class Connectors
             Fault::check(filter_var($from,FILTER_VALIDATE_EMAIL),'invalid_email');
             $settings=compact('from');
         }
-        $secret=Fault::text($in['secret']??'',512,true);
-        if ($secret==='') {
-            Fault::check($old && json_decode($old['settings'],true)===$settings,'secret_required');
-            $sealed=$old['ciphertext'];
+        if ($service==='fcm') {
+            // The whole service-account JSON is the secret (about 2.4 KB). Only its non-secret identity is kept readable.
+            $raw=$in['secret'] ?? '';
+            Fault::check(is_string($raw) && strlen($raw)<=16384,'invalid_secret');
+            if (trim($raw)==='') {
+                Fault::check($old,'secret_required');
+                $settings=json_decode($old['settings'],true);
+                $sealed=$old['ciphertext'];
+            } else {
+                [$settings,$normalized]=Fcm::parseCredential($raw);
+                $sealed=$this->seal($normalized,$pid.'/'.$service);
+            }
         } else {
-            Fault::check(preg_match('/^[!-~]{12,512}$/D',$secret),'invalid_secret');
-            if ($service==='resend-webhook') {
-                Fault::check(str_starts_with($secret,'whsec_') && strlen((string)base64_decode(substr($secret,6),true))>=16,'invalid_secret');
+            $secret=Fault::text($in['secret']??'',512,true);
+            if ($secret==='') {
+                Fault::check($old && json_decode($old['settings'],true)===$settings,'secret_required');
+                $sealed=$old['ciphertext'];
+            } else {
+                Fault::check(preg_match('/^[!-~]{12,512}$/D',$secret),'invalid_secret');
+                if ($service==='resend-webhook') {
+                    Fault::check(str_starts_with($secret,'whsec_') && strlen((string)base64_decode(substr($secret,6),true))>=16,'invalid_secret');
+                }
+                if ($service==='r2') {
+                    $access=Fault::text($in['access']??'',128);
+                    Fault::check(preg_match('/^[a-zA-Z0-9_-]{8,128}$/D',$access));
+                    $secret=$access.':'.$secret;
+                }
+                $sealed=$this->seal($secret,$pid.'/'.$service);
             }
-            if ($service==='r2') {
-                $access=Fault::text($in['access']??'',128);
-                Fault::check(preg_match('/^[a-zA-Z0-9_-]{8,128}$/D',$access));
-                $secret=$access.':'.$secret;
-            }
-            $iv=random_bytes(12);
-            $data=openssl_encrypt($secret,'aes-256-gcm',$this->key,OPENSSL_RAW_DATA,$iv,$tag,$pid.'/'.$service);
-            Fault::check($data!==false,'vault_unavailable',503);
-            $sealed=base64_encode($iv.$tag.$data);
         }
         $this->db->query('INSERT INTO connectors VALUES(?,?,?,?,?,?) ON CONFLICT(pid,service) DO UPDATE SET
             settings=excluded.settings,ciphertext=excluded.ciphertext,enabled=excluded.enabled,updated=excluded.updated',
             [$pid,$service,json_encode($settings),$sealed,(int)$in['enabled'],time()]);
+    }
+
+    /** AES-256-GCM with the environment and adapter as associated data. Returns base64 of iv, tag, ciphertext. */
+    public function seal(string $plain,string $context): string
+    {
+        $iv=random_bytes(12);
+        $data=openssl_encrypt($plain,'aes-256-gcm',$this->key,OPENSSL_RAW_DATA,$iv,$tag,$context);
+        Fault::check($data!==false,'vault_unavailable',503);
+        return base64_encode($iv.$tag.$data);
+    }
+
+    public function open(string $sealed,string $context): string
+    {
+        $raw=base64_decode($sealed,true);
+        $plain=is_string($raw) && strlen($raw)>28 ? openssl_decrypt(substr($raw,28),'aes-256-gcm',$this->key,OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16),$context) : false;
+        Fault::check(is_string($plain),'vault_unavailable',503);
+        return $plain;
     }
 
     public function read(string $pid,string $service): array

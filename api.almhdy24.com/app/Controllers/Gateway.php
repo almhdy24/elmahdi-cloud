@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -40,7 +40,7 @@ final class Gateway extends BaseController
                 Fault::check($_SERVER['HTTP_HOST']===('127.0.0.1:'.$_SERVER['SERVER_PORT']), 'origin',403);
             }
             $this->auth = require $root.'owner.php';
-            $this->projects = new Projects(Control::open($root),$root,$this->auth['sign']);
+            $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],new ProviderHttp());
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
@@ -89,7 +89,7 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000];
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384];
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
 
@@ -128,7 +128,16 @@ final class Gateway extends BaseController
                 Budget::check($this->projects->root,'owner-credentials','all',30);
             }
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
-            return $owner->handle($action,$in) ?? $this->projects->handle($action,$in);
+            $done=$owner->handle($action,$in);
+            if ($done!==null) return $done;
+            if (in_array($action,['push-send','push-purge'],true) && ($in['dry_run'] ?? false)!==true) {
+                // Sending and purging are not repeatable by accident: a key is required, and a replay returns the stored answer.
+                $key=$this->request->getHeaderLine('Idempotency-Key');
+                Fault::check($key!=='','idempotency_required',400);
+                return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,
+                    'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
+            }
+            return $this->projects->handle($action,$in);
         },$action==='restore');
     }
 
@@ -170,7 +179,7 @@ final class Gateway extends BaseController
             }
             $scope = match($service) {
                 'objects'=>$read?'objects.read':'objects.write','notices'=>'notices.read','events'=>'events.write','crash'=>'crash.write',
-                'mail'=>'mail.send','ai'=>'ai.use','flags'=>'flags.read',
+                'mail'=>'mail.send','push'=>'push.register','ai'=>'ai.use','flags'=>'flags.read',
                 'licenses'=>str_starts_with($part,'admin-')?'licenses.manage':'licenses.use', 'auth'=>'auth.start', 'config'=>'config.read',
                 'storage'=>$read?'files.read':'files.write',
                 'database'=>$read?'documents.read':'documents.write'
@@ -209,6 +218,17 @@ final class Gateway extends BaseController
             $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
             $token = $this->request->getHeaderLine('Authorization');
             $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
+            if ($service==='push') {
+                // Public keys only: a server key has no installation and nothing to register.
+                Fault::check($kind==='public','denied',403);
+                $this->limit('push',60);
+                Fault::check(preg_match('/^[a-f0-9]{64}$/D',$key)===1,'installation_required');
+                Budget::check($this->projects->root,'push-installation',$p['id'].'/'.$slug.'/'.$key,30);
+                if ($token!=='') Fault::check(in_array('auth',$p['services'],true),'auth_required',403);
+                $subject=$token==='' ? null : Identity::subject($db,$token);
+                $push=new Push($this->projects->db,$p,$app,$this->auth['sign']);
+                return $this->once($p['id'].'/'.$slug.'/push-'.$key,'push/'.$part,$in,fn()=>$push->handle($part,$in,$key,$subject));
+            }
             if ($service==='licenses') {
                 if (str_starts_with($part,'admin-')) return $this->licenseAdmin($p,$app,$slug,$kind,substr($part,6),$in,$db);
                 Fault::check($kind==='public','denied',403);

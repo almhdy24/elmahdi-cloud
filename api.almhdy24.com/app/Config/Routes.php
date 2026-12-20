@@ -10,7 +10,7 @@ $appBase = $base.'/apps/(:segment)';
 foreach (['config','flags','notices'] as $service) {
     $routes->match(['get','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }
-foreach (['database','auth','licenses'] as $service) {
+foreach (['database','auth','licenses','push'] as $service) {
     $methods=$service==='database'?['get','post','options']:['post','options'];
     $routes->match($methods,$appBase.'/'.$service.'/(:segment)','Gateway::appClient/$1/$2/$3/'.$service.'/$4');
 }
