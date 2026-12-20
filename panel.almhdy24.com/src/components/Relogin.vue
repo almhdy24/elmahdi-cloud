@@ -5,12 +5,12 @@ import {request,run,view,refresh,clear,sessionLost,busy,error,errorCode,inform} 
 const modal=ref<HTMLDialogElement>(),password=ref(''),otp=ref('')
 onMounted(()=>{error.value='';errorCode.value='';modal.value?.showModal()})
 async function login(){
- await run(async()=>{
+ try{await run(async()=>{
   await request('login',{password:password.value,otp:otp.value,remember:false})
   sessionLost.value=false
   if(!view.value)await refresh()
   else inform('Signed in again. Repeat your last action.')
- })
+ })}catch{otp.value=''}
 }
 function cancel(){if(!busy.value)clear()}
 </script>
