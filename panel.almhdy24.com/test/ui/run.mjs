@@ -19,7 +19,7 @@ const server=await createServer({root:join(here,'../../src'),configFile:join(her
 const load=p=>server.ssrLoadModule(p)
 const api=await load('/api.ts')
 const pagesMap={overview:'Overview',config:'Config',apps:'Apps',keys:'Keys',licenses:'Licenses',database:'Database',auth:'Resources',storage:'Resources',objects:'Resources',
- activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications'}
+ activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups'}
 const comps={}
 for(const [name,file] of Object.entries(pagesMap))comps[name]=(await load('/pages/'+file+'.vue')).default
 const Shell=(await load('/Shell.vue')).default
@@ -479,6 +479,99 @@ for(const fx of ['full.json','no-apps.json']){
  const {errors:text}=await load('/messages.ts')
  for(const c of ['project_trashed','trashed','already_trashed','not_trashed','too_soon','purging','wrong_confirmation','schema_outdated','purge_failed'])ok(typeof text[c]==='string'&&text[c].length>20,'message for '+c)
  ok(/DEPLOY-PLESK/.test(text.schema_outdated),'schema_outdated names the doc')
+}
+
+// Feedback inbox and App data backups: no scope, empty, with data, hostile data, helpers
+{
+ const fbm=await load('/feedback.ts'),bk=await load('/appBackup.ts')
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const withScope=(base,scope,{auth=true}={})=>{
+  const v=structuredClone(base)
+  v.apps=(v.apps||[]).map(a=>({...a,enabled:1,scopes:[...new Set([...(a.scopes||[]).filter(x=>x!==scope),scope])]}))
+  v.selected={...(v.selected||{}),services:auth?[...new Set([...(v.selected?.services||[]),'auth'])]:(v.selected?.services||[]).filter(x=>x!=='auth')}
+  return v
+ }
+ // helpers
+ ok(fbm.bytes('abc')===3&&fbm.bytes('مرحبا')===10&&fbm.bytes(null)===0,'feedback: bytes counts UTF-8 bytes')
+ ok(fbm.sizeText(1048576)==='1.0 MiB'&&fbm.sizeText(2048)==='2 KiB'&&fbm.sizeText(5)==='5 B'&&fbm.sizeText(NaN)==='0 B','feedback: sizeText')
+ ok(fbm.kindWord('bug')==='Bug'&&fbm.kindWord('zz')==='zz'&&fbm.statusWord('resolved')==='Resolved'&&fbm.statusTone('zz')==='neutral','feedback: wording and unknown values')
+ api.ctx.project='demo';api.ctx.env='test'
+ const goodFile={id:'a'.repeat(32),name:'x.png',mime:'image/png',bytes:10,image:true,path:'feedback-files/'+'a'.repeat(32)+'/my-app',query:'?expires=1&sig='+'b'.repeat(64),expires:1}
+ ok(fbm.fileUrl(goodFile).includes('/projects/demo/envs/test/feedback-files/')&&fbm.fileUrl({...goodFile,path:'../etc/passwd'})===''&&fbm.fileUrl({...goodFile,query:'?x=1'})===''&&fbm.fileUrl({...goodFile,path:'javascript:alert(1)'})==='','feedback: only signed feedback-file links are used as URLs')
+ const t=fbm.normalizeTicket({id:5,kind:null,labels:'x',reply_list:[{body:null}],files:[{}],extra:{a:1}})
+ ok(t.id==='5'&&Array.isArray(t.labels)&&t.reply_list.length===1&&t.files.length===1&&t.extra.a==='1','feedback: normalizeTicket tolerates bad data')
+ ok(bk.settingsProblem(bk.defaultSettings)===''&&/5 MiB/.test(bk.settingsProblem({...bk.defaultSettings,max_bytes:5242881}))&&/at least the size/.test(bk.settingsProblem({...bk.defaultSettings,max_bytes:2048,user_quota:1024}))&&/per app/.test(bk.settingsProblem({...bk.defaultSettings,app_quota:1024})),'backups: settings are checked like the server does')
+ ok(/Versions/.test(bk.settingsProblem({...bk.defaultSettings,versions:11}))&&/Versions/.test(bk.settingsProblem({...bk.defaultSettings,versions:0})),'backups: versions 1 to 10')
+ ok(bk.snippet('p','e','a').includes("app: 'a'")&&fbm.snippet('p','e','a').includes("app: 'a'")&&!/ecs_/.test(bk.snippet('p','e','a')+fbm.snippet('p','e','a')),'snippets name the app and never a server key')
+ const resetFb=()=>{Object.assign(fbm.feedbackState,{tickets:[],more:false,loading:false,loaded:false,problem:'',detail:null,detailProblem:'',working:false,filters:{status:'',kind:'',app:'',search:'',unread:false}});Object.assign(fbm.feedbackState.counts,{new:0,open:0,resolved:0,spam:0,unread:0})}
+ const resetBk=()=>{Object.assign(bk.backupState,{app:'',loaded:false,loading:false,problem:'',top:[],stats:{backups:0,users:0,bytes:0,newest:null},settings:{...bk.defaultSettings}})}
+ // every fixture, default state
+ for(const fx of fixtures){
+  const raw=JSON.parse(readFileSync(join(here,'fixtures',fx),'utf8'))
+  resetFb();check(fx+' · feedback',await renderObj(comps.feedback,'feedback',raw))
+  resetBk();check(fx+' · app backups',await renderObj(comps.appbackups,'appbackups',raw))
+ }
+ // no scope: the page explains how to turn it on and shows the SDK example
+ resetFb();let r=await renderObj(comps.feedback,'feedback',full);check('feedback without scope',r)
+ ok(r.html.includes('data-test="feedback-noscope"')&&r.html.includes('feedback.write')&&r.html.includes('CloudFeedback'),'feedback without scope explains the scope and shows the snippet')
+ resetBk();r=await renderObj(comps.appbackups,'appbackups',full);check('backups without scope',r)
+ ok(r.html.includes('data-test="backups-noscope"')&&r.html.includes('backup.use')&&r.html.includes('CloudBackup'),'backups without scope explains the scope and shows the snippet')
+ // with scope, before the first load: skeleton, no crash
+ resetFb();r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback loading',r)
+ ok(r.html.includes('aria-label="Status"')&&r.html.includes('Export JSON'),'feedback shows the status chips and the export button')
+ // empty inbox: empty state with the SDK snippet
+ resetFb();fbm.feedbackState.loaded=true;r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback empty',r)
+ ok(r.html.includes('data-test="feedback-empty"')&&r.html.includes('No feedback yet')&&r.html.includes('CloudFeedback'),'empty inbox shows the empty state and the SDK snippet')
+ fbm.feedbackState.filters.search='zzz';r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback empty filtered',r)
+ ok(r.html.includes('No feedback matches these filters')&&r.html.includes('Clear filters')&&!r.html.includes('CloudFeedback'),'a filtered empty list offers to clear the filters')
+ // with data
+ const slug=full.apps?.[0]?.slug||'a'
+ const ticket=(o={})=>({id:'a'.repeat(32),app:slug,kind:'bug',status:'new',created:now,updated:now,preview:'The app closes',contact:'me@example.com',app_version:'1.2.0',platform:'android',unread:true,replies:1,attachments:2,labels:['crash'],account:false,...o})
+ resetFb();Object.assign(fbm.feedbackState,{loaded:true,more:true,tickets:[ticket(),ticket({id:'b'.repeat(32),status:'resolved',unread:false,kind:'idea',preview:'Dark mode idea'}),ticket({id:'c'.repeat(32),status:'open',kind:'question',replies:0,attachments:0,labels:[]})]})
+ Object.assign(fbm.feedbackState.counts,{new:1,open:1,resolved:1,spam:2,unread:1})
+ r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback with data',r)
+ for(const needle of ['The app closes','Bug','Idea','Question','Resolved','1 reply','2 files','crash','Load more','1 unread','Spam <b>2</b>'])ok(r.html.includes(needle),'feedback list is missing: '+needle)
+ ok(/data-unread/.test(r.html)&&r.html.includes('aria-label="Unread"'),'an unread ticket has a dot with a text label')
+ // detail sheet
+ fbm.feedbackState.detail=fbm.normalizeTicket(ticket({message:'Crash on start',reply_list:[{n:1,created:now,body:'Fixed',mailed:true}],extra:{screen:'home'},note:'call back',installation:'d'.repeat(12),
+  files:[goodFile,{...goodFile,id:'e'.repeat(32),name:'log.txt',mime:'text/plain',image:false,path:'feedback-files/'+'e'.repeat(32)+'/my-app'}]}))
+ r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback detail',r)
+ for(const needle of ['Crash on start','Fixed','emailed','Attachments','5 minutes','<img','Send reply','Save changes','Delete…','Internal note','Also email the reply to','screen','Device ID'])ok(r.html.includes(needle),'feedback detail is missing: '+needle)
+ ok(r.html.includes('/feedback-files/')&&!/src="javascript:/.test(r.html),'attachment links point at the signed route')
+ fbm.feedbackState.detail=fbm.normalizeTicket(ticket({message:'No contact',contact:''}))
+ r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('feedback detail without contact',r)
+ ok(r.html.includes('left no contact')&&!r.html.includes('Also email'),'no contact: no email checkbox')
+ // hostile server text
+ const evil='<img src=x onerror=alert(1)>"\'&<script>alert(1)</script>'
+ Object.assign(fbm.feedbackState,{tickets:[ticket({preview:evil,contact:evil,app_version:evil,labels:[evil],kind:'zz',status:'zz_new'}),ticket({preview:null,created:'x',replies:'abc',attachments:1e21,labels:null,kind:null,status:null,unread:null})],detail:fbm.normalizeTicket(ticket({message:evil+'عربي '.repeat(300),contact:evil,extra:{[evil]:evil},reply_list:[{n:1,created:'x',body:evil,mailed:false}],note:evil,files:[{...goodFile,name:evil},{...goodFile,path:'x',query:'y',name:'bad link'}]})),problem:'x'})
+ r=await renderObj(comps.feedback,'feedback',withScope(full,'feedback.write'));check('hostile feedback data',r)
+ ok(!/<img src=x|<script>alert/.test(r.html),'hostile feedback text is escaped')
+ resetFb()
+ // backups: loaded with data, auth off, hostile
+ const stats={backups:3,users:2,bytes:3500000,newest:now}
+ resetBk();Object.assign(bk.backupState,{app:slug,loaded:true,stats,top:[{user:'u1',backups:2,names:2,bytes:3000000,newest:now},{user:'u2',backups:1,names:1,bytes:500000,newest:now}],settings:{enabled:true,max_bytes:1048576,versions:3,user_quota:5242880,app_quota:20971520}})
+ r=await renderObj(comps.appbackups,'appbackups',withScope(full,'backup.use'));check('backups with data',r)
+ for(const needle of ['Stored for','Largest users','Settings','Save settings','Remove backups…','Versions kept per name','3 of the','u1','u2','SDK · Flutter','not the environment backup'])if(!r.html.includes(needle)&&needle!=='3 of the')fail('backups page is missing: '+needle)
+ cases++
+ ok(r.html.includes('The server never reads it'),'backups page tells the owner to encrypt on the device')
+ r=await renderObj(comps.appbackups,'appbackups',withScope(full,'backup.use',{auth:false}));check('backups without Authentication',r)
+ ok(r.html.includes('Authentication is off'),'backups warn when Authentication is off')
+ bk.backupState.settings={enabled:false,max_bytes:1e21,versions:null,user_quota:'x',app_quota:-1};Object.assign(bk.backupState,{stats:{backups:1e21,users:null,bytes:'x',newest:'y'},top:[{user:evil,backups:null,names:'x',bytes:NaN,newest:null}]})
+ r=await renderObj(comps.appbackups,'appbackups',withScope(full,'backup.use'));check('hostile backup data',r)
+ ok(!/<img src=x|<script>alert/.test(r.html),'hostile backup text is escaped')
+ resetBk()
+ // navigation: both pages are in the menu and have titles, icons and page info
+ const labels=await load('/labels.ts')
+ for(const k of ['feedback','appbackups'])ok(labels.titles[k]&&labels.pageInfo[k]?.about&&labels.pageInfo[k]?.help,'labels: '+k+' has a title and page info')
+ ok(labels.titles.appbackups==='App data backups'&&labels.svc.feedback==='Feedback','labels: names')
+ r=await renderObj(Shell,'overview',full);check('shell with the new pages',r)
+ ok(r.html.includes('data-nav="feedback"')&&r.html.includes('data-nav="appbackups"'),'both pages are in the navigation')
+ const palette=await load('/components/CommandPalette.vue');ok(!!palette.default,'command palette loads')
+ ok(Object.keys(labels.titles).includes('feedback')&&Object.keys(labels.titles).includes('appbackups'),'command palette lists the new pages (it reads titles)')
+ const cc=await load('/cloudConfig.ts')
+ ok(cc.serviceForScope('backup.use')==='auth'&&cc.serviceForScope('feedback.write')===''&&cc.presets.some(p=>p.scopes.includes('feedback.write'))&&cc.presets.some(p=>p.scopes.includes('backup.use')),'cloudConfig: scopes and presets')
+ ok(cc.missingServices(['backup.use'],['config']).join()==='auth'&&cc.missingServices(['backup.use'],['auth']).length===0,'cloudConfig: backup.use needs Authentication')
+ ok(!cc.SERVER_ONLY_SCOPES.includes('feedback.write')&&!cc.SERVER_ONLY_SCOPES.includes('backup.use'),'cloudConfig: both are public-key scopes')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)

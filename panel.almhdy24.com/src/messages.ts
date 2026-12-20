@@ -68,6 +68,18 @@ export const errors:Record<string,string>={
  empty_audience:'No device matches this audience, so nothing was sent.',audience_too_large:'This audience is larger than one send can cover (5000 devices). Narrow it with a topic, platform or version range.',
  push_not_found:'That message does not exist.',push_finished:'That send already finished or was cancelled.',
  fcm_auth:'Firebase refused the service account. Upload a new key in Providers and use Test.',fcm_denied:'Firebase denied the request. Enable the Firebase Cloud Messaging API for the project and check the service account role.',
- fcm_rejected:'Firebase rejected the message. Check the title, body and data.',fcm_unreachable:'Firebase could not be reached. Try again shortly.'
+ fcm_rejected:'Firebase rejected the message. Check the title, body and data.',fcm_unreachable:'Firebase could not be reached. Try again shortly.',
+ // feedback
+ invalid_feedback:'The message is empty or contains characters that are not allowed.',message_too_long:'The message is longer than 4000 bytes.',invalid_contact:'The contact must be a valid email address of at most 254 characters.',
+ invalid_extra:'The extra details are not valid: up to 10 keys, text values, 500 bytes in total.',invalid_attachment:'An attachment is empty or its file name is not valid.',
+ attachment_limit:'A ticket holds at most 3 attachments.',feedback_limit:'Too much feedback was sent from this device or app today. Try again tomorrow.',
+ feedback_not_found:'That feedback does not exist. It may have been deleted. Refresh the list.',invalid_labels:'Tags use lowercase letters, digits, hyphens and underscores (up to 24 characters, at most 10 tags).',
+ invalid_note:'The note is not valid. It can hold up to 2000 bytes and no control characters.',invalid_reply:'The reply is empty, longer than 2000 bytes or contains characters that are not allowed.',
+ upload_failed:'The upload failed. Try again.',unsupported_type:'This file type is not allowed.',
+ // app data backups
+ invalid_backup:'The backup request is not valid. Check the name, version, checksum and payload.',backup_checksum:'The checksum does not match the data.',backup_too_large:'The backup is larger than the size allowed for this app.',
+ version_conflict:'Another device saved a newer version. Read it before saving again.',backup_user_quota:'This user reached their backup quota.',backup_app_quota:'This app reached its total backup quota.',
+ backup_names:'A user can keep at most 20 named backups.',backup_not_found:'That backup does not exist.',backup_disabled:'App backups are turned off for this app.',
+ backup_corrupt:'The stored backup no longer matches its checksum.',invalid_backup_settings:'Each limit must fit the next: size per backup, then quota per user, then quota per app.'
 }
 for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,'$1')

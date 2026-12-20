@@ -17,8 +17,8 @@ import ScopePicker from './components/ScopePicker.vue'
 import {theme,setTheme,type Theme} from './theme'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
- ['', 'overview'],['Build','config','auth','database','storage','licenses'],
- ['Engage','notifications','email','analytics','ai'],
+ ['', 'overview'],['Build','config','auth','database','storage','appbackups','licenses'],
+ ['Engage','notifications','feedback','email','analytics','ai'],
  ['Manage','apps','keys','providers','activity','usage','settings']
 ]
 const menu=computed(()=>groups.map(([name,...items])=>({name,items:items.filter(k=>router.hasRoute(k))})))

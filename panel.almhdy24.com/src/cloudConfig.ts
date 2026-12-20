@@ -41,7 +41,7 @@ export const identityExample=(platform:string)=>platform==='android'||platform==
 
 // ----- scopes and services ---------------------------------------------------------------------------------------------
 export function serviceForScope(scope:string):string{
- if(scope==='auth.start')return 'auth'
+ if(scope==='auth.start'||scope==='backup.use')return 'auth'
  if(scope.startsWith('documents.'))return 'database'
  if(scope.startsWith('files.')||scope.startsWith('objects.'))return 'storage'
  if(scope.startsWith('licenses.'))return 'licenses'
@@ -56,7 +56,9 @@ export const presets=[
  {label:'Remote Config only',scopes:['config.read','flags.read']},
  {label:'App with accounts and data',scopes:['config.read','flags.read','auth.start','documents.read','documents.write','files.read','files.write']},
  {label:'Config, messages and crash reports',scopes:['config.read','flags.read','notices.read','events.write','crash.write']},
- {label:'With licenses',scopes:['config.read','auth.start','licenses.use']}
+ {label:'With licenses',scopes:['config.read','auth.start','licenses.use']},
+ {label:'With feedback',scopes:['config.read','flags.read','feedback.write']},
+ {label:'With accounts and cloud backup',scopes:['config.read','auth.start','backup.use']}
 ]
 
 // ----- the file --------------------------------------------------------------------------------------------------------

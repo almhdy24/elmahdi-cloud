@@ -14,7 +14,7 @@ const presets=computed(()=>kind.value==='public'?[
  {label:'App with Authentication',scopes:['config.read','auth.start','documents.read','documents.write','files.read','files.write']}
 ]:[{label:'Read documents',scopes:['documents.read']},{label:'Send email',scopes:['mail.send']},{label:'AI requests',scopes:['ai.use']}])
 const descriptions=scopeInfo
-const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public'?!['mail.send','licenses.manage'].includes(s):!['licenses.use','auth.start'].includes(s)))
+const available=computed(()=>scopesFor(app.value).filter(s=>kind.value==='public'?!['mail.send','licenses.manage'].includes(s):!['licenses.use','auth.start','push.register','feedback.write','backup.use'].includes(s)))
 watch([app,kind],()=>scopes.value=[])
 function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[]}
 function submit(password:string){return change(action.value,{password,key_id:id.value,kind:kind.value,app:app.value,scopes:scopes.value})}

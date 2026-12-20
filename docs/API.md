@@ -24,6 +24,8 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `mail` | POST | `mail.send` | server keys only |
 | `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
+| `feedback/{send,attach,mine}` | POST (`mine` also GET) | `feedback.write` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; bug reports and ideas with up to 3 attachments. See `docs/FEEDBACK.md` |
+| `backup/{put,list,get,delete}` | POST (`list`, `get` also GET) | `backup.use` | public key plus `Authorization: Bearer` (auth service); per-account opaque backups, versions, quotas. See `docs/APP-BACKUP.md` |
 | `push/{register,unregister,topics,preferences}` | POST | `push.register` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; FCM tokens, topics and opt-out. See `docs/PUSH.md` |
 
 JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):
@@ -34,15 +36,16 @@ JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gate
 | `licenses/*` | 4 KiB |
 | `events` | 8 KiB |
 | `ai` | 40000 bytes (prompt at most 8000 characters) |
-| `push/*` | 16 KiB |
+| `push/*`, `feedback/*` | 16 KiB |
+| `backup/*` | 7 MiB (a 5 MiB blob as base64) |
 | `database/*`, `storage`, `objects`, `app-storage`, `mail` | 96 KiB (a document is further limited to 12288 bytes) |
 | `owner/*` | 96 KiB |
 
-Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at most 1 MiB. Resend webhook: 64 KiB. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` comes from the limits stored on disk (`rate-XX` files in the data folder, so they survive restarts and are shared by all PHP workers): per IP per route group, plus 240 requests per minute per signed-in person per app, 1200 per minute per server key or app. `Retry-After` is the seconds left in the window (also `details.retry_after`). `daily_limit` and `ai_budget` carry the seconds until 00:00 UTC.
+Multipart uploads: the request at most 1.06 MiB (`Content-Length`), the file at most 1 MiB. `feedback/send` and `feedback/attach` take multipart bodies up to 3.06 MiB (3 files of at most 1 MiB), `backup/put` up to 5.1 MiB (one file, at most 5 MiB). Resend webhook: 64 KiB. Each app has a daily request cap (`daily_limit` 429). A 429 `too_many` comes from the limits stored on disk (`rate-XX` files in the data folder, so they survive restarts and are shared by all PHP workers): per IP per route group, plus 240 requests per minute per signed-in person per app, 1200 per minute per server key or app. `Retry-After` is the seconds left in the window (also `details.retry_after`). `daily_limit` and `ai_budget` carry the seconds until 00:00 UTC.
 
 ### Idempotency
 
-Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `push/*`, on `storage` and `objects` upload, update and delete, on `ai`, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Owner `push-send` (real sends) and `push-purge` **require** the key (`400 idempotency_required`); a replay returns the stored answer. Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and the other owner actions (each carries the project `version`, so a duplicate is `409 stale`).
+Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` create, edit and delete, on `push/*`, on `feedback/send` and `feedback/attach`, on `backup/put` and `backup/delete`, on `storage` and `objects` upload, update and delete, on `ai`, and on `licenses/redeem`. The same key and payload (for uploads, the same file) returns the stored result with `Idempotent-Replay: true`; the same key with another payload or route is `409 idempotency_mismatch`; a request still running with that key is `409 in_progress`. Failed requests store nothing, so a retry runs again. Keys are scoped to project, app and person, expire after 24 hours and are pruned on use. Results are kept in the control database (outside app snapshots). Owner `push-send` (real sends) and `push-purge` **require** the key (`400 idempotency_required`); a replay returns the stored answer. Not keyed on purpose: `register` (the email is unique, and storing a reply that holds tokens is not worth it; the SDK signs in on `email_taken`), `delete-account` (repeatable), `refresh` (rotation), and the other owner actions (each carries the project `version`, so a duplicate is `409 stale`).
 
 ### Accounts
 
@@ -82,7 +85,7 @@ New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 40
 
 ## Owner routes
 
-`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings push-purge trash trash-purge` and for `file` with `op=delete`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
+`POST /api/v1/owner/{action}` with header `X-Cloud-Console: 1`, the panel origin and the session cookie. Every action except `login` needs a session. Password re-entry is required for: `issue rotate restore license license-policy trial-settings trial-reset application ai-route connector email-settings push-purge trash trash-purge` and for `file` with `op=delete`, and for `feedback-delete` and `backup-purge-user`. Owner events (`owner-login`, `owner-login-failed`, `owner-logout`, `owner-logout-all`, `owner-disconnect-session`) are audited with no project and shown in Activity for 90 days.
 
 | Action | Password | Audit | Notes |
 |---|---|---|---|
@@ -93,6 +96,11 @@ New error codes: `unknown_license` 404, `unknown_trial` 404, `trial_disabled` 40
 | `issue`, `rotate`, `application`, `ai-route`, `connector`, `email-settings`, `license`, `license-policy`, `trial-settings`, `trial-reset`, `restore`, `push-purge` | yes | project audit | secrets, money or data replacement |
 | `push-send` | no | `push-send`, `push-continue`, `push-cancel` | sends in chunks, one call per Continue; needs `Idempotency-Key`; `dry_run` is a read. Details, limits and the audience types are in `docs/PUSH.md` |
 | `file` | only for `op=delete` | project audit | deleting is permanent |
+| `feedback-list`, `feedback-get`, `feedback-export`, `backup-stats` | no | no | read only (`feedback-get` marks the ticket read). `project` and `env` only; no `version` |
+| `feedback-update`, `feedback-reply` | no | `feedback-update`, `feedback-reply` (no text, no ids) | no `version`, no bump; `feedback-reply` takes an optional `Idempotency-Key` |
+| `feedback-delete` | yes | `feedback-delete` | hard delete of one ticket and its files |
+| `backup-settings` | no | `backup-settings` | carries and bumps the project `version` |
+| `backup-purge-user` | yes | `backup-purge-user` | removes one account's backups of one app; optional `Idempotency-Key` |
 | `trash` | yes | project audit `trash` | soft delete (see below) |
 | `trash-list`, `trash-restore` | no | `trash-restore` | restore is reversible |
 | `trash-purge` | yes | owner-level `trash-purge:project/env`, `trash-auto-purge:project/env` (no project: the project is gone) | permanent; takes the exclusive gate lock like `restore` |
@@ -113,6 +121,15 @@ Firebase Cloud Messaging, built on the vault (`connector` service `fcm`: the ser
 - Owner actions `push-send`, `push-list`, `push-devices`, `push-purge`, `push-test`. A send returns `{message, more, processed}`; while `more` is true the console calls `push-send` again with `{message, continue: true}`.
 - New error codes: `invalid_token` 422, `invalid_platform` 422, `invalid_locale` 422, `invalid_topic` 422, `topic_limit` 422, `not_registered` 404, `device_limit` 409, `invalid_audience` 422, `invalid_push` 422, `invalid_push_data` 422, `invalid_push_link` 422, `empty_audience` 422, `audience_too_large` 422, `push_not_found` 404, `push_finished` 409, `fcm_auth`, `fcm_denied`, `fcm_rejected`, `fcm_unreachable` (502). Existing codes keep their meaning (`daily_limit` 429 with `retry_after`, `in_progress` 409, `connector_disabled` 503, `idempotency_required` 400, `stale` 409).
 - Provider hosts allowed in `ProviderHttp`: `oauth2.googleapis.com`, `fcm.googleapis.com`.
+
+## Feedback inbox and App data backups
+
+Details, limits and examples: `docs/FEEDBACK.md`, `docs/APP-BACKUP.md`.
+
+- Scopes `feedback.write` and `backup.use` (public keys only; a server key holding either is `invalid_scope`). App routes `feedback/{send,attach,mine}` (need `X-Installation-Key`) and `backup/{put,list,get,delete}` (need the account token). Owner actions `feedback-list`, `feedback-get`, `feedback-update`, `feedback-reply`, `feedback-delete`, `feedback-export`, `backup-settings`, `backup-stats`, `backup-purge-user`. Signed attachment links: `GET /api/v1/projects/{project}/envs/{env}/feedback-files/{file}/{app}?expires=&sig=` (5 minutes, HMAC bound to environment, app, file and expiry; `404 not_found` otherwise).
+- Headers: `X-Installation-Key` (feedback), `Authorization: Bearer` (backup, optional on feedback), `Idempotency-Key`. No new CORS header is needed.
+- New error codes: feedback: `invalid_feedback` 422, `message_too_long` 422, `invalid_contact` 422, `invalid_extra` 422, `invalid_attachment` 422, `attachment_limit` 409, `feedback_limit` 429, `feedback_not_found` 404, `invalid_labels` 422, `invalid_note` 422, `invalid_reply` 422. Backups: `invalid_backup` 422, `backup_checksum` 422, `backup_too_large` 413, `version_conflict` 409 (`details.current_version`), `backup_user_quota` 409, `backup_app_quota` 409, `backup_names` 409, `backup_not_found` 404, `backup_disabled` 403, `backup_corrupt` 500, `invalid_backup_settings` 422 (a missing account token is `401 unauthorized`). Both: `schema_outdated` 409 when the MySQL tables were not imported. Existing codes keep their meaning (`quota` 409, `too_large` 413, `unsupported_type` 415, `invalid_limit` 422, `stale` 409, `too_many` 429).
+- Schema: five new console tables (`feedback_tickets`, `feedback_replies`, `feedback_files`, `app_backup_settings`, `app_backups`), created on first use on SQLite and added to `control-mysql.sql` for MySQL. Bytes of attachments and backups are rows of the app's data store `files` table (subjects `fb:<ticket>`, `bk:<account>`), so quotas and Usage include them.
 
 ## Trash (environments and projects)
 
