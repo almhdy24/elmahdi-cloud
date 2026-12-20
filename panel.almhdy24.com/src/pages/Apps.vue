@@ -35,7 +35,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 </script>
 <template>
 <div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="wizard=true">Add app</button></div>
-<Grid :rows="data.apps" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',a.enabled?'Active':'Disabled']" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
+<Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',a.enabled?'Active':'Disabled']" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
 <button @click="info=row">SDK setup</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default storage · {{info.default_storage==='local'?'Local':info.default_storage==='r2'?'Cloudflare R2':'None'}} · <code>/app-storage</code></p><p>Base URL</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>

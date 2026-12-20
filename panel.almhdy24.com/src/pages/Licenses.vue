@@ -26,7 +26,7 @@ const guideSteps=computed(()=>[
  {done:hasKey.value,title:'Create a public key with licenses.use',note:'The key (ecp_) ships inside the app. It is shown once.',to:link('keys',{intent:'issue'}),label:'Create key'},
  {done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:'',label:'Issue license'}
 ])
-const guideOpen=computed(()=>guideSteps.value.some(x=>!x.done))
+const guideOpen=computed(()=>!data.value.licenses.length&&guideSteps.value.some(x=>!x.done))
 // Free trials: per-app settings and a list. Both owner actions ask for the password, like the other license actions.
 const trialRows=computed(()=>data.value.apps.map(a=>({...(data.value.trial_settings.find(t=>t.app===a.slug)||{enabled:false,days:7,features:[] as string[]}),app:a.slug,name:a.name})))
 const trialForm=ref({app:'',enabled:true,days:7,features:'pro'})
@@ -125,7 +125,7 @@ async function save(password:string){
 </script>
 <template>
 <nav class="tabs" aria-label="Licenses sections"><RouterLink :to="link('licenses')" :aria-current="tab==='licenses'?'page':undefined">Licenses</RouterLink><RouterLink :to="link('licenses',{tab:'trials'})" :aria-current="tab==='trials'?'page':undefined">Free trials</RouterLink><RouterLink :to="link('licenses',{tab:'api'})" :aria-current="tab==='api'?'page':undefined">Admin API</RouterLink></nav>
-<section v-if="tab==='licenses'" class="ui-card guide" aria-labelledby="lic-guide"><details :open="guideOpen||undefined"><summary id="lic-guide">Set up licenses<small v-if="guideOpen"> · {{guideSteps.filter(x=>!x.done).length}} of {{guideSteps.length}} steps left</small><small v-else> · all steps done</small></summary>
+<section v-if="tab==='licenses'" class="ui-card guide" aria-labelledby="lic-guide"><details :open="guideOpen||undefined"><summary id="lic-guide">Set up licenses<small v-if="guideSteps.some(x=>!x.done)"> · {{guideSteps.filter(x=>!x.done).length}} of {{guideSteps.length}} steps left</small><small v-else> · all steps done</small></summary>
 <ol class="stepper"><li v-for="(x,i) in guideSteps" :key="x.title" :data-done="x.done||undefined" :data-next="x===guideSteps.find(y=>!y.done)||undefined">
 <component :is="x.to?'RouterLink':'button'" v-bind="x.to?{to:x.to}:{type:'button','data-act':'guide-issue',disabled:!active,onClick:()=>{f=fresh();custom='';op='issue'}}"><span class="step-mark" aria-hidden="true"><Icon :name="x.done?'check':'key'" :size="20"/></span><span class="step-text"><span>{{i+1}}. {{x.title}}</span><small>{{x.done?'Done':x.note}}</small></span><span class="step-go">{{x.label}}</span></component></li></ol>
 <h3 class="form-group">5. Call it from the app</h3>

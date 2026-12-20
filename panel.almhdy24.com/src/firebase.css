@@ -246,3 +246,8 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 @media(max-width:630px){.scroll td.row-actions{inline-size:auto;white-space:normal}.scroll td.row-actions button{margin-inline-start:auto}}
 nav.tabs a,nav.tabs a.router-link-active{background:transparent;border-radius:0}
 nav.tabs a[aria-current=page]{color:var(--accent-ink)}
+
+/* Phone cards: smaller copy button, hide low-value columns marked secondary. */
+.scroll .copy-mini{min-block-size:32px;padding:0 10px;font-size:12px;border-radius:16px}
+@media(max-width:630px){.scroll td.secondary{display:none}.scroll td.mono{word-break:break-all}}
+@media(max-width:630px){.scroll td.mono .copy-mini{opacity:1}}
