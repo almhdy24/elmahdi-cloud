@@ -91,7 +91,7 @@ function describe(err) {
   return {
     code: known ? err.code : (err.code || 'unavailable'),
     status: err.status,
-    http: err.http || httpFor(err.status),
+    http: err.http || (err.code === 'unknown_license' || err.code === 'unknown_trial' ? 404 : httpFor(err.status)),
     message: known ? MESSAGES[err.code] : 'The API reported an error this panel does not know. Details are in the code below.',
     retryAfter: err.retryAfter,
   };
