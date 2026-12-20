@@ -1,7 +1,8 @@
 'use strict';
 const { h, raw, ut, clip } = require('./html');
 const { int, str, arr, obj, makeFormatter } = require('./format');
-const { describe } = require('./errors');
+const { describe, AppError } = require('./errors');
+const norm = (e) => (e instanceof AppError ? describe(e) : e);
 
 const STATUS = {
   active: ['ok', 'Active'], pending: ['warn', 'Pending'], expired: ['neutral', 'Expired'],
@@ -41,7 +42,7 @@ function makeViews(cfg) {
 
   const errorBanner = (e) => {
     if (!e) return '';
-    const d = e.code && e.message ? e : describe(e);
+    const d = norm(e);
     return h`<div class="banner danger" role="alert"><p>${d.message}</p><p class="meta"><code class="chip mono code">${d.code}</code>${d.status ? h` <span class="chip mono code">HTTP ${d.status}</span>` : ''}${d.retryAfter ? h` <span>Retry in ${d.retryAfter} s.</span>` : ''}</p></div>`;
   };
   const flashBanner = (key, n) => {
@@ -255,7 +256,7 @@ ${rows === null ? '' : rows.length ? h`<div class="tablewrap"><table class="t"><
   }
 
   function errorPage(ctx, e, { title = 'Something went wrong', back = '/' } = {}) {
-    const d = e.code && e.message ? e : describe(e);
+    const d = norm(e);
     return layout({ title, session: ctx ? ctx.session : null, content: h`<section class="card narrow"><h1>${title}</h1>${errorBanner(d)}<p><a class="btn" href="${back}">Go back</a></p></section>` });
   }
 
