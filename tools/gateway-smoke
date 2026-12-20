@@ -386,6 +386,79 @@ return new class extends App\Cloud\ProviderHttp {
     st, j, hd = call('GET', A + 'config', headers=K(pub))
     check(st in (200, 429), 'other groups keep working')
 
+    print('trash: move to Trash, refusals on every app route, restore, permanent delete (real Gateway.php)')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+    ager = tmp / 'age.php'
+    ager.write_text(r"""<?php
+require $argv[1].'/vendor/autoload.php';
+App\Cloud\Control::open($argv[2].'/')->query('UPDATE projects SET trashed_at=trashed_at-? WHERE project=?',[(int)$argv[4],$argv[3]]);
+""")
+    def age(project, seconds):
+        subprocess.run(['php', str(ager), str(API), str(tree / 'writable' / 'cloud'), project, str(seconds)], check=True, env={**os.environ, **dbenv})
+    OWN = {**OH, 'Cookie': cookie}
+    def own(action, body, expect=200, pw=True, headers=None):
+        payload = dict(body)
+        for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 password checks per minute per IP is the real limit
+        if pw: payload.setdefault('password', password)
+        st, j, hd = call('POST', '/api/v1/owner/' + action, payload, {**OWN, **(headers or {})})
+        check(st == expect, f'owner {action} -> {st}', json.dumps(j)[:160])
+        return j, hd
+    G = {'project': 'gone', 'env': 'prod'}
+    own('create', {**G, 'name': 'Gone', 'description': ''}, pw=False)
+    ver = lambda: call('POST', '/api/v1/owner/view', {**G, 'section': 'config'}, OWN)[1]['selected']['version']
+    own('settings', {**G, 'version': ver(), 'name': 'Gone', 'description': '', 'enabled': True, 'services': ['config', 'auth', 'database', 'storage', 'licenses'], 'quota': 5, 'registration': True}, pw=False)
+    gkey = own('application', {**G, **base, 'version': ver(), 'app': 'droid', 'name': 'Droid', 'platform': 'android', 'client': 'com.smoke.gone', 'origin': ''})[0]['secret']
+    GA = '/api/v1/projects/gone/envs/prod/apps/droid/'
+    GH = K(gkey, **{'X-Installation-Key': 'c' * 64})
+    check(call('GET', GA + 'config', headers=GH)[0] == 200, 'app route works before trash')
+    j, _ = own('trash', {**G, 'version': ver(), 'confirm': 'gone/prod', 'password': 'wrong-password'}, 403)
+    check(j.get('code') == 'credentials', 'trash needs the owner password')
+    j, _ = own('trash', {**G, 'version': ver(), 'confirm': 'gone'}, 422)
+    check(j.get('code') == 'wrong_confirmation', 'trash needs the typed name')
+    j, _ = own('trash', {**G, 'version': 999, 'confirm': 'gone/prod'}, 409)
+    check(j.get('code') == 'stale', 'trash refuses a stale version')
+    j, _ = own('trash', {**G, 'version': ver(), 'confirm': 'gone/prod'})
+    check(j['trashed'] == ['gone/prod'] and j['purge_after'] > time.time() + 29 * 86400, 'trashed with a 30 day deadline')
+    probes = [('GET', GA + 'config', None), ('GET', GA + 'flags', None), ('GET', GA + 'notices', None), ('POST', GA + 'database/notes', {'op': 'list'}),
+              ('POST', GA + 'auth/register', user), ('POST', GA + 'push/register', {'token': 'x' * 40, 'platform': 'android'}),
+              ('POST', GA + 'licenses/check', {}), ('POST', GA + 'licenses/trial-start', {}), ('POST', GA + 'events', {'events': ['x1']}),
+              ('POST', GA + 'storage', {'op': 'list'}), ('POST', GA + 'ai', {'route': 'main', 'prompt': 'p'}), ('POST', GA + 'mail', {}),
+              ('GET', GA + 'files/' + 'a' * 32, None), ('POST', '/api/v1/projects/gone/envs/prod/webhooks/resend', {})]
+    for method, path, body in probes:
+        st, j, _ = call(method, path, body, GH)
+        check(st == 410 and j.get('code') == 'project_trashed', f'{method} {path.split("/envs/prod/")[1][:34]} -> 410 project_trashed', f'{st} {str(j)[:100]}')
+    st, j, _ = call('POST', '/api/v1/owner/view', {**G, 'section': 'config'}, OWN)
+    check(st == 410 and j.get('code') == 'project_trashed', 'owner view of a trashed environment -> 410')
+    st, j, _ = call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, OWN)
+    check(all(x['project'] != 'gone' for x in j['projects']), 'scope picker hides the trashed environment')
+    j, _ = own('create', {**G, 'name': 'Again'}, 409, pw=False)
+    check(j.get('code') == 'trashed', 'a trashed id stays reserved (trashed)')
+    j, _ = own('trash-list', {}, pw=False)
+    check([i['env'] for i in j['items'] if i['project'] == 'gone'] == ['prod'] and j['items'][0]['days_left'] == 30, 'trash-list shows it with days left')
+    own('trash-restore', G, pw=False)
+    check(call('GET', GA + 'config', headers=GH)[0] == 200, 'restored: the same key works again')
+    own('trash', {**G, 'version': ver(), 'confirm': 'gone/prod'})
+    j, _ = own('trash-purge', {**G, 'confirm': 'gone/prod'}, 409)
+    check(j.get('code') == 'too_soon', 'purge inside the first minute is refused')
+    age('gone', 3600)
+    j, _ = own('trash-purge', {**G, 'confirm': 'gone'}, 422)
+    check(j.get('code') == 'wrong_confirmation', 'purge needs the typed name')
+    j, _ = own('trash-purge', {**G, 'confirm': 'gone/prod', 'password': 'wrong-password'}, 403)
+    check(j.get('code') == 'credentials', 'purge needs the owner password')
+    j, hd = own('trash-purge', {**G, 'confirm': 'gone/prod'}, headers={'Idempotency-Key': 'purge-gone-0001'})
+    check(j['purged'] is True and not j.get('already'), 'purged')
+    j2, hd2 = own('trash-purge', {**G, 'confirm': 'gone/prod'}, headers={'Idempotency-Key': 'purge-gone-0001'})
+    check(j2['purged'] is True, 'the same Idempotency-Key answers again')
+    j, _ = own('trash-purge', {**G, 'confirm': 'gone/prod'})
+    check(j['purged'] is True and j.get('already') is True, 'purging twice is harmless')
+    st, j, _ = call('GET', GA + 'config', headers=GH)
+    check(st == 404 and j.get('code') == 'unknown_project', 'after purge the id is unknown')
+    own('create', {**G, 'name': 'Reborn', 'description': ''}, pw=False)
+    check(call('POST', '/api/v1/owner/view', {**G, 'section': 'config'}, OWN)[0] == 200, 'the name can be created again after a purge')
+    j, _ = own('trash', {'project': 'gone', 'confirm': 'gone'})
+    check(j['trashed'] == ['gone/prod'], 'the whole project can be trashed without a version')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+
     only_push = os.environ.get('SMOKE_FUZZ') == 'push'   # quick run: only the push and connector owner actions are fuzzed
     print('fuzz: hostile field types must never produce a 5xx')
     weird = [None, True, 1.5, -1, 2 ** 70, 'x' * 300, [], {}, [1], {'a': 1}, '\u0000', 'ا' * 50, '../../etc/passwd', '%', -0.0]
