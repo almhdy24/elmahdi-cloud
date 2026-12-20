@@ -192,7 +192,7 @@ Checked by reading CSS and the SSR output only. Nothing was opened in a browser,
 
 - Tokens: Firebase (Material 3) light palette and a dark palette in `style.css`; the same names as before, plus `--outline`, `--surface-3`, `--faint`, `--amber*`, `--on-*`, `--hover`, `--press`, snackbar and shadow tokens. See `docs/UI-SYSTEM.md`.
 - `src/firebase.css` (new, loaded last) restyles the shell, buttons, fields, tables, chips, banners, dialogs, toast, empty states and the phone navigation bar without touching page markup.
-- Fonts: stack `Google Sans, Roboto, Segoe UI, system-ui`; Roboto 400 and 500 (latin) bundled from the new dev dependency `@fontsource/roboto` (about 30 kB of woff2 in the build). Google Sans is proprietary and is not shipped, so a machine without it shows Roboto.
+- Fonts: stack `Google Sans, Roboto, Segoe UI, system-ui`; Roboto 400 and 500 (latin) bundled from the new dev dependency `@fontsource/roboto` (about 44 kB of woff2 in the build, plus woff fallbacks). Google Sans is proprietary and is not shipped, so a machine without it shows Roboto.
 - Icons: `Icon.vue` and `NavIcon.vue` use Material path data (filled, 24px grid). The `box` icon and the Illustration are hand drawn. A harness check keeps every path inside the 24px grid; it cannot tell whether a shape looks right.
 - Theme: System, Light, Dark in the account menu (`src/theme.ts`, key `cloud.theme`).
 - Shell markup changes: avatar in the account menu, separator arrow and Help icon in the top bar, `tab-ind` wrapper in the phone tabs, `scrolled` class on the top stack (shadow once scrolled).
