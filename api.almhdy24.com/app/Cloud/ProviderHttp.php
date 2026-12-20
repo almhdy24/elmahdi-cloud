@@ -37,7 +37,7 @@ class ProviderHttp
         $ok=curl_exec($c);
         $status=curl_getinfo($c,CURLINFO_RESPONSE_CODE);
         if ($host==='api.resend.com' && ($status===408 || $status>=500)) throw new Fault('provider_transient',502);
-        Fault::check($ok && $status>=200 && $status<300,'provider_unavailable',502);
+        if (!$ok || $status<200 || $status>=300) throw new Fault('provider_unavailable',502,$ok?['provider_status'=>$status]:[]);
         return $out;
     }
 

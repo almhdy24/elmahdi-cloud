@@ -56,8 +56,10 @@ final class Ai
                 && $input>=0 && $input<=10000000 && $output>=0 && $output<=10000000,'provider_response',502);
             $cost=self::cost($route,$input,$output);
         } catch (\Throwable $e) {
-            // Timeout or missing usage could still be billable. Keep the reservation.
-            $meter->finish('ai',true,0,0,0,$alias);
+            // Timeout or missing usage could still be billable: keep the reservation. A definite 4xx from the provider (bad key,
+            // bad model, rate limit) was never billed, so give the reservation back instead of draining the budget on a misconfiguration.
+            $status=$e instanceof Fault ? (int)($e->details['provider_status'] ?? 0) : 0;
+            $meter->finish('ai',true,0,0,$status>=400 && $status<500 && $status!==408 ? -$reserve : 0,$alias);
             throw $e;
         }
         $meter->finish('ai',false,$input,$output,$cost-$reserve,$alias);

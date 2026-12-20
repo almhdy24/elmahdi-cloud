@@ -133,4 +133,16 @@ $mailer2=new \App\Cloud\TransactionalMail($control,new \App\Cloud\Connectors($co
 verify(denied(fn()=>$mailer2->send(['mail_daily'=>9]+$mailApp,$msg('third-request-id')),'mail_failed'),'A9 smtp failure');
 verify(denied(fn()=>$mailer->send(['mail_daily'=>9]+$mailApp,$msg('third-request-id')),'request_conflict'),'A9 smtp failure may have been delivered: conflict kept');
 
+// A10. A provider 4xx was never billed: the AI reservation is returned. A timeout (no status) keeps it.
+$aiApp=$app('aiapp',['ai_daily'=>9,'ai_budget'=>100000000]);
+$vault=new \App\Cloud\Connectors($control,str_repeat('s',64));
+$vault->save($aiApp['pid'],['service'=>'openai','enabled'=>true,'secret'=>'sk-test-0123456789']);
+\App\Cloud\Ai::save($control,$aiApp['pid'],'aiapp',['alias'=>'main','provider'=>'openai','model'=>'gpt-test','price_in'=>100,'price_out'=>100,'max_output'=>500,'enabled'=>true]);
+$failWith=fn(array $details)=>new class($details) extends \App\Cloud\ProviderHttp { public function __construct(private array $d) {} public function send(string $u,string $m,string $b,array $h=[],?string $a=null): string { throw new Fault('provider_unavailable',502,$this->d); } };
+$cost=fn()=>(int)$control->one("SELECT coalesce(sum(cost),0) n FROM usage_daily WHERE app='aiapp' AND metric='ai'")['n'];
+verify(denied(fn()=>(new \App\Cloud\Ai($control,$vault,$failWith(['provider_status'=>401])))->generate($aiApp,['route'=>'main','prompt'=>'hi']),'provider_unavailable'),'A10 raises');
+verify($cost()===0,'A10 4xx refunds the reservation');
+verify(denied(fn()=>(new \App\Cloud\Ai($control,$vault,$failWith([])))->generate($aiApp,['route'=>'main','prompt'=>'hi']),'provider_unavailable'),'A10 raises');
+verify($cost()>0,'A10 a timeout keeps the reservation');
+
 echo "PASS audit regressions\n";
