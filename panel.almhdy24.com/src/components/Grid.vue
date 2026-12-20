@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
 import {ref,onMounted,onBeforeUnmount} from 'vue'
+import Illustration from './ui/Illustration.vue'
 // `inline` keeps row actions visible instead of folding them into the three-dots menu.
 defineProps<{rows:T[];headers:string[];empty?:string;cells:(row:T)=>unknown[];inline?:boolean}>()
 // Status words get a dot (shape + word, never colour alone). ID-like columns are monospace with a copy button.
@@ -29,4 +30,4 @@ async function copy(text:unknown,key:number){
 <bdi v-if="tone(cell)" class="status" :data-tone="tone(cell)"><i class="status-dot" :data-tone="tone(cell)" aria-hidden="true"></i>{{cell}}</bdi>
 <bdi v-else>{{cell??'—'}}</bdi><button v-if="idLike(headers[j])&&cell" type="button" class="copy-mini" :aria-label="'Copy '+headers[j]" @click="copy(cell,i*100+j)">{{copied===i*100+j?'Copied':'Copy'}}</button></td>
 <td v-if="$slots.default" data-label="" class="row-actions"><slot v-if="inline" :row="row" :index="i"/><details v-else class="row-menu" @toggle="place" @keydown.esc="($event.currentTarget as HTMLDetailsElement).open=false"><summary aria-label="Row actions" title="Row actions"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary><div @click="($event.currentTarget as HTMLElement).parentElement?.removeAttribute('open')"><slot :row="row" :index="i"/></div></details></td></tr></tbody></table></div>
-<div v-else class="ui-empty"><p>{{empty||'No data yet.'}}</p><div v-if="$slots.empty" class="ui-empty-action"><slot name="empty"/></div></div></template>
+<div v-else class="ui-empty"><Illustration/><p>{{empty||'No data yet.'}}</p><div v-if="$slots.empty" class="ui-empty-action"><slot name="empty"/></div></div></template>
