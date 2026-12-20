@@ -117,7 +117,7 @@ return new class extends App\Cloud\ProviderHttp {
         if action != 'create':
             v = {'version': call('POST', '/api/v1/owner/view', {**P, 'section': 'config'}, {**OH, 'Cookie': cookie})[1]['selected']['version']}
         payload = {**P, **v, **(body or {})}
-        if action in ('issue', 'application', 'license', 'trial-settings', 'trial-reset', 'restore', 'connector', 'push-purge'):
+        if action in ('issue', 'application', 'license', 'trial-settings', 'trial-reset', 'restore', 'connector', 'push-purge', 'feedback-delete', 'backup-purge-user'):
             payload.setdefault('password', password)
         st, j, _ = call('POST', '/api/v1/owner/' + action, payload, {**OH, 'Cookie': cookie})
         check(st == expect, f'owner {action} -> {st}', json.dumps(j)[:160])
@@ -126,7 +126,7 @@ return new class extends App\Cloud\ProviderHttp {
     owner('create', {'name': 'Smoke', 'description': ''})
     owner('settings', {'name': 'Smoke', 'description': '', 'enabled': True, 'services': ['config', 'auth', 'database', 'storage', 'licenses'], 'quota': 5, 'registration': True})
     S = ['config.read', 'flags.read', 'notices.read', 'events.write', 'crash.write', 'auth.start', 'documents.read', 'documents.write', 'files.read', 'files.write',
-         'licenses.use', 'licenses.manage', 'mail.send', 'ai.use', 'push.register']
+         'licenses.use', 'licenses.manage', 'mail.send', 'ai.use', 'push.register', 'feedback.write', 'backup.use']
     base = dict(edit=False, daily=100000, storage_mb=1, ai_daily=5, ai_budget=1000, mail_daily=5, share_auth=False, share_data=False, scopes=S, enabled=True)
     app = owner('application', {**base, 'app': 'droid', 'name': 'Droid', 'platform': 'android', 'client': 'com.smoke.app', 'origin': '', 'local_mb': 5})
     pub = app['secret']
@@ -376,6 +376,190 @@ return new class extends App\Cloud\ProviderHttp {
     st, j, _ = call('POST', PR + 'unregister', {}, PH)
     check(st == 200 and j['removed'] == 0, 'unregister is safe to repeat')
 
+    print('feedback inbox and app data backups (multipart, signed links, scopes, replay, owner actions)')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+    fi = secrets.token_hex(32)
+    FH = K(pub, **{'X-Installation-Key': fi})
+    FB = A + 'feedback/'
+    def mp(fields, files, extra_headers=None, path=None):
+        bd = '----f' + secrets.token_hex(6)
+        raw = b''
+        for k_, v_ in fields.items():
+            raw += f'--{bd}\r\nContent-Disposition: form-data; name="{k_}"\r\n\r\n{v_}\r\n'.encode()
+        for name, fname, data, ctype in files:
+            raw += (f'--{bd}\r\nContent-Disposition: form-data; name="{name}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n').encode() + data + b'\r\n'
+        raw += f'--{bd}--\r\n'.encode()
+        return raw, {'Content-Type': 'multipart/form-data; boundary=' + bd}
+    st, j, _ = call('POST', FB + 'send', {'message': 'hello'}, K(pub))
+    check(st == 422 and j.get('code') == 'installation_required', 'feedback needs the installation key')
+    st, j, _ = call('POST', FB + 'send', {'message': 'hello'}, K(srv, **{'X-Installation-Key': fi}))
+    check(st == 403 and j.get('code') == 'denied', 'a server key cannot send feedback')
+    st, j, _ = call('POST', W + 'feedback/send', {'message': 'hello'}, K(web, Origin=WEB, **{'X-Installation-Key': fi}))
+    check(st == 403 and j.get('code') == 'denied', 'an app without feedback.write is denied')
+    st, j, _ = call('POST', FB + 'send', {'message': 'x', 'pad': 'x' * 17000}, FH)
+    check(st == 413 and j.get('code') == 'too_large', 'feedback body over 16 KiB 413')
+    st, j, _ = call('POST', FB + 'send', {'message': 'a' * 4001}, FH)
+    check(st == 422 and j.get('code') == 'message_too_long', 'message over 4000 bytes refused')
+    st, j, _ = call('POST', FB + 'send', raw='{"message":"bad \\u0007 bell"}'.encode(), headers={**FH, 'Content-Type': 'application/json'})
+    check(st == 422 and j.get('code') == 'invalid_feedback', 'control characters refused')
+    fk = 'fb-' + secrets.token_hex(6)
+    body = {'kind': 'bug', 'message': 'تعطل التطبيق عند الفتح', 'contact': 'me@example.com', 'app_version': '1.2.0', 'platform': 'android', 'locale': 'ar', 'extra': {'screen': 'home'}}
+    st, a, _ = call('POST', FB + 'send', body, {**FH, 'Idempotency-Key': fk})
+    st2, b, hb = call('POST', FB + 'send', body, {**FH, 'Idempotency-Key': fk})
+    check(st == 200 and st2 == 200 and a['id'] == b['id'] and hb.get('idempotent-replay') == 'true' and a['status'] == 'new', 'send and idempotent replay', f'{a} {b}')
+    st, c, _ = call('POST', FB + 'send', body, FH)
+    check(st == 200 and c['id'] == a['id'] and c['duplicate'] is True, 'same installation and message inside 10 minutes: same ticket')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+    raw, h = mp({'kind': 'idea', 'message': 'with files', 'extra': '{"k":"v"}'}, [('files[]', 'shot.png', png, 'image/png'), ('files[]', 'نص.txt', 'سطر'.encode(), 'text/plain')])
+    st, t2, _ = call('POST', FB + 'send', raw=raw, headers={**FH, **h})
+    check(st == 200 and t2['attachments'] == 2, 'multipart send with two attachments', f'{st} {t2}')
+    raw, h = mp({'message': 'bad type'}, [('files[]', 'x.html', b'<html><script>1</script>', 'text/html')])
+    st, j, _ = call('POST', FB + 'send', raw=raw, headers={**FH, **h})
+    check(st == 415 and j.get('code') == 'unsupported_type', 'html attachment refused by content sniffing')
+    raw, h = mp({'message': 'too big'}, [('files[]', 'big.txt', b'a' * 1048577, 'text/plain')])
+    st, j, _ = call('POST', FB + 'send', raw=raw, headers={**FH, **h})
+    check(st == 413 and j.get('code') == 'too_large', 'attachment over 1 MiB refused')
+    raw, h = mp({'message': 'four'}, [('files[]', f'{i}.png', png, 'image/png') for i in range(4)])
+    st, j, _ = call('POST', FB + 'send', raw=raw, headers={**FH, **h})
+    check(st == 409 and j.get('code') == 'attachment_limit', 'four attachments refused')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 sends a minute per IP is the real limit
+    raw, h = mp({'ticket': a['id']}, [('file', 'late.png', png, 'image/png')])
+    st, j, _ = call('POST', FB + 'attach', raw=raw, headers={**FH, **h})
+    check(st == 200 and j['attachments'] == 1, 'attach to an existing ticket', str(j))
+    st, j, _ = call('POST', FB + 'attach', raw=raw, headers=K(pub, **{'X-Installation-Key': secrets.token_hex(32)}, **h))
+    check(st == 404 and j.get('code') == 'feedback_not_found', 'another installation cannot attach')
+    st, j, _ = call('GET', FB + 'mine', headers=FH)
+    check(st == 200 and len(j['tickets']) == 2 and j['tickets'][0]['message'] and 'note' not in json.dumps(j), 'GET mine lists the installation tickets', str(j)[:160])
+    st, j, _ = call('GET', FB + 'mine', headers=K(pub, **{'X-Installation-Key': secrets.token_hex(32)}))
+    check(st == 200 and j['tickets'] == [], 'a stranger sees nothing')
+    st, j, _ = call('GET', FB + 'mine?limit=0', headers=FH)
+    check(st == 422 and j.get('code') == 'invalid_limit', 'mine limit validated')
+    st, j, _ = call('GET', FB + 'send', headers=FH)
+    check(st == 422 and j.get('code') == 'invalid_input', 'send over GET refused')
+    # owner side
+    st, j, _ = call('POST', '/api/v1/owner/feedback-list', {**P}, OH)
+    check(st == 401, 'feedback owner actions need a session', str(st))
+    j = owner('feedback-list', {})
+    check(len(j['tickets']) == 2 and j['counts']['new'] == 2 and j['counts']['unread'] == 2, 'owner list with counts', str(j['counts']))
+    j = owner('feedback-list', {'search': 'تعطل'})
+    check(len(j['tickets']) == 1 and j['tickets'][0]['id'] == a['id'], 'unicode search')
+    j = owner('feedback-get', {'id': a['id']})
+    f0 = j['ticket']['files'][0]
+    check(j['ticket']['message'].startswith('تعطل') and j['ticket']['contact'] == 'me@example.com' and f0['image'], 'owner get with a signed link')
+    FL = f"/api/v1/projects/smoke/envs/prod/{f0['path']}{f0['query']}"
+    st, _, hd = call('GET', FL)
+    check(st == 200 and hd.get('content-type', '').startswith('image/png') and 'sandbox' in hd.get('content-security-policy', '') and hd.get('x-content-type-options') == 'nosniff', 'signed attachment link serves the image', f'{st} {hd.get("content-type")}')
+    st, _, _ = call('GET', FL[:-3] + 'abc')
+    check(st == 404, 'tampered signature 404')
+    st, _, _ = call('GET', FL.replace('expires=', 'expires=1'))
+    check(st == 404, 'altered expiry 404')
+    st, _, _ = call('GET', f"/api/v1/projects/smoke/envs/prod/feedback-files/{f0['id']}/webapp" + f0['query'])
+    check(st == 404, 'a link is bound to its app')
+    st, _, _ = call('GET', f"/api/v1/projects/smoke/envs/prod/{f0['path']}")
+    check(st == 404, 'no signature, no file')
+    old = f"/api/v1/projects/smoke/envs/prod/{f0['path']}?expires={int(time.time()) - 5}&sig={'0' * 64}"
+    st, _, _ = call('GET', old)
+    check(st == 404, 'expired link 404')
+    j = owner('feedback-update', {'id': a['id'], 'status': 'open', 'labels': ['crash'], 'note': 'internal'})
+    check(j['ticket']['status'] == 'open' and j['ticket']['labels'] == ['crash'], 'owner update')
+    rk = 'rep-' + secrets.token_hex(6)
+    def reply(key):
+        st, j, hd = call('POST', '/api/v1/owner/feedback-reply', {**P, 'id': a['id'], 'body': 'Fixed in 1.2.1'}, {**OC, 'Idempotency-Key': key})
+        return st, j, hd
+    st, r1, _ = reply(rk); st2, r2, h2 = reply(rk)
+    check(st == 200 and st2 == 200 and h2.get('idempotent-replay') == 'true' and len(r2['ticket']['reply_list']) == 1 and r1 == r2, 'owner reply replay stores one reply', str(r2)[:120])
+    st, j, _ = call('GET', FB + 'mine', headers=FH)
+    mine = {t['id']: t for t in j['tickets']}
+    check(mine[a['id']]['replies'][0]['body'] == 'Fixed in 1.2.1' and 'internal' not in json.dumps(j), 'the sender sees the public reply, never the note')
+    st, j, _ = call('POST', '/api/v1/owner/feedback-delete', {**P, 'id': t2['id']}, OC)
+    check(st == 403 and j.get('code') == 'credentials', 'feedback-delete needs the owner password')
+    j = owner('feedback-delete', {'id': t2['id']})
+    check(j == {'ok': True, 'deleted': True, 'files': 2}, 'delete with files', str(j))
+    j = owner('feedback-export', {'limit': 5})
+    check(j['export']['format'] == 'elmahdi-feedback' and len(j['export']['tickets']) == 1, 'export')
+    st, j, _ = call('POST', '/api/v1/owner/feedback-get', {**P, 'id': 'x' * 32}, OC)
+    check(st == 404 and j.get('code') == 'feedback_not_found', 'unknown ticket 404')
+
+    print('app data backups')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+    BK = A + 'backup/'
+    BH = K(pub, **bearer)
+    blob = bytes(range(256)) * 8
+    import base64
+    put_body = lambda **x: {'name': 'save', 'label': 'v1', 'payload': base64.b64encode(blob).decode(), 'checksum': hashlib.sha256(blob).hexdigest(), **x}
+    st, j, _ = call('POST', BK + 'put', put_body(), K(pub))
+    check(st == 401, 'backup needs the account token', f'{st} {j.get("code")}')
+    st, j, _ = call('POST', BK + 'put', put_body(), K(srv, **bearer))
+    check(st == 403 and j.get('code') == 'denied', 'a server key cannot use backups')
+    st, j, _ = call('POST', W + 'backup/put', put_body(), K(web, Origin=WEB, **bearer))
+    check(st == 403 and j.get('code') == 'denied', 'an app without backup.use is denied')
+    st, j, _ = call('POST', BK + 'put', put_body(checksum='0' * 64), BH)
+    check(st == 422 and j.get('code') == 'backup_checksum', 'checksum mismatch')
+    bk = 'bk-' + secrets.token_hex(6)
+    st, a1, _ = call('POST', BK + 'put', put_body(), {**BH, 'Idempotency-Key': bk})
+    st2, a2, h2 = call('POST', BK + 'put', put_body(), {**BH, 'Idempotency-Key': bk})
+    check(st == 200 and st2 == 200 and a1 == a2 and h2.get('idempotent-replay') == 'true' and a1['backup']['version'] == 1, 'put and idempotent replay (one version)', str(a1)[:140])
+    st, j, _ = call('POST', BK + 'put', put_body(payload='x'), {**BH, 'Idempotency-Key': bk})
+    check(st == 409 and j.get('code') == 'idempotency_mismatch', 'same key, other body 409')
+    st, j, _ = call('POST', BK + 'put', put_body(expected_version=5), BH)
+    check(st == 409 and j.get('code') == 'version_conflict' and j['details']['current_version'] == 1, 'version conflict with the current version', str(j))
+    st, j, _ = call('POST', BK + 'put', put_body(expected_version=1, label='v2'), BH)
+    check(st == 200 and j['backup']['version'] == 2, 'expected_version accepted')
+    st, j, _ = call('POST', BK + 'get', {'name': 'save'}, BH)
+    check(st == 200 and base64.b64decode(j['backup']['payload']) == blob and j['backup']['version'] == 2, 'get round trip')
+    st, j, _ = call('GET', BK + 'get?name=save&version=1', headers=BH)
+    check(st == 200 and j['backup']['label'] == 'v1', 'GET get with a version')
+    st, j, _ = call('GET', BK + 'list', headers=BH)
+    check(st == 200 and [b_['version'] for b_ in j['backups']] == [2, 1] and 'payload' not in json.dumps(j), 'GET list')
+    big = os.urandom(1048577)
+    st, j, _ = call('POST', BK + 'put', put_body(payload=base64.b64encode(big).decode(), checksum=hashlib.sha256(big).hexdigest()), BH)
+    check(st == 413 and j.get('code') == 'backup_too_large', '1 MiB + 1 byte refused (default limit)')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 writes a minute per account is the real limit
+    exact = os.urandom(1048576)
+    st, j, _ = call('POST', BK + 'put', put_body(name='exact', payload=base64.b64encode(exact).decode(), checksum=hashlib.sha256(exact).hexdigest()), BH)
+    check(st == 200 and j['backup']['bytes'] == 1048576, 'exactly 1 MiB accepted')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 writes a minute per account is the real limit
+    raw, h = mp({'name': 'blobby', 'checksum': hashlib.sha256(blob).hexdigest()}, [('file', 'b.bin', blob, 'application/octet-stream')])
+    st, j, _ = call('POST', BK + 'put', raw=raw, headers={**BH, **h})
+    check(st == 200 and j['backup']['name'] == 'blobby' and j['backup']['bytes'] == len(blob), 'multipart put', str(j)[:120])
+    st, j, _ = call('POST', BK + 'put', put_body(name='../x'), BH)
+    check(st == 422 and j.get('code') == 'invalid_backup', 'hostile name')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 writes a minute per account is the real limit
+    owner('backup-settings', {'app': 'droid', 'enabled': True, 'max_bytes': 4096, 'versions': 2, 'user_quota': 8192, 'app_quota': 65536})
+    st, j, _ = call('POST', BK + 'put', put_body(name='exact', payload=base64.b64encode(exact).decode(), checksum=hashlib.sha256(exact).hexdigest()), BH)
+    check(st == 413 and j.get('code') == 'backup_too_large', 'owner setting lowers the size limit')
+    j = owner('backup-stats', {'app': 'droid'})
+    check(j['stats']['backups'] >= 3 and j['top'] and 'payload' not in json.dumps(j) and j['settings']['versions'] == 2, 'owner stats', str(j['stats']))
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 writes a minute per account is the real limit
+    owner('backup-settings', {'app': 'droid', 'enabled': False, 'max_bytes': 4096, 'versions': 2, 'user_quota': 8192, 'app_quota': 65536})
+    st, j, _ = call('POST', BK + 'put', put_body(name='off'), BH)
+    check(st == 403 and j.get('code') == 'backup_disabled', 'disabled: put refused')
+    st, j, _ = call('POST', BK + 'get', {'name': 'save'}, BH)
+    check(st == 200, 'disabled: reading still works')
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()   # 10 writes a minute per account is the real limit
+    st, j, _ = call('POST', BK + 'delete', {'name': 'blobby'}, BH)
+    check(st == 200 and j['removed'] == 1, 'delete')
+    st, j, _ = call('POST', BK + 'delete', {'name': 'blobby'}, BH)
+    check(st == 404 and j.get('code') == 'backup_not_found', 'delete again 404')
+    st, j, _ = call('POST', '/api/v1/owner/backup-purge-user', {**P, 'app': 'droid', 'user': uid}, OC)
+    check(st == 403 and j.get('code') == 'credentials', 'purge-user needs the owner password')
+    j = owner('backup-purge-user', {'app': 'droid', 'user': uid})
+    check(j['removed'] >= 2, 'purge-user removes the account backups', str(j))
+    st, j, _ = call('GET', BK + 'list', headers=BH)
+    check(st == 200 and j['backups'] == [], 'nothing left after purge')
+    # account deletion removes backups
+    owner('backup-settings', {'app': 'droid', 'enabled': True, 'max_bytes': 4096, 'versions': 2, 'user_quota': 8192, 'app_quota': 65536})
+    du = {'email': 'bye@example.com', 'password': 'a-long-enough-pass', 'device': 'phone'}
+    st, dj, _ = call('POST', A + 'auth/register', du, K(pub))
+    DH = K(pub, Authorization='Bearer ' + dj['access'])
+    st, j, _ = call('POST', BK + 'put', put_body(), DH)
+    check(st == 200, 'second account stores a backup')
+    st, j, _ = call('POST', A + 'auth/delete-account', {'password': du['password']}, DH)
+    check(st == 200, 'delete-account', str(j)[:100])
+    j = owner('backup-stats', {'app': 'droid'})
+    check(j['stats']['backups'] == 0, 'delete-account removed the backup (and its bytes)', str(j['stats']))
+    for rf in (tree / 'writable' / 'cloud').glob('rate-*'): rf.unlink()
+
     print('rate limits')
     n429 = 0
     for i in range(14):
@@ -422,7 +606,7 @@ App\Cloud\Control::open($argv[2].'/')->query('UPDATE projects SET trashed_at=tra
     probes = [('GET', GA + 'config', None), ('GET', GA + 'flags', None), ('GET', GA + 'notices', None), ('POST', GA + 'database/notes', {'op': 'list'}),
               ('POST', GA + 'auth/register', user), ('POST', GA + 'push/register', {'token': 'x' * 40, 'platform': 'android'}),
               ('POST', GA + 'licenses/check', {}), ('POST', GA + 'licenses/trial-start', {}), ('POST', GA + 'events', {'events': ['x1']}),
-              ('POST', GA + 'storage', {'op': 'list'}), ('POST', GA + 'ai', {'route': 'main', 'prompt': 'p'}), ('POST', GA + 'mail', {}),
+              ('POST', GA + 'storage', {'op': 'list'}), ('POST', GA + 'feedback/send', {'message': 'x'}), ('POST', GA + 'backup/list', {}), ('GET', '/api/v1/projects/gone/envs/prod/feedback-files/' + 'a' * 32 + '/droid', None), ('POST', GA + 'ai', {'route': 'main', 'prompt': 'p'}), ('POST', GA + 'mail', {}),
               ('GET', GA + 'files/' + 'a' * 32, None), ('POST', '/api/v1/projects/gone/envs/prod/webhooks/resend', {})]
     for method, path, body in probes:
         st, j, _ = call(method, path, body, GH)
@@ -469,6 +653,8 @@ App\Cloud\Control::open($argv[2].'/')->query('UPDATE projects SET trashed_at=tra
         (D, ['op', 'id', 'data', 'revision', 'limit', 'after', 'field', 'equals', 'schema_version']),
         (A + 'storage', ['op', 'id', 'after', 'public', 'folder']), (A + 'events', ['events']), (A + 'crash', ['message', 'stack', 'version']),
         (A + 'licenses/redeem', ['code', 'name']), (A + 'ai', ['route', 'prompt']),
+        (A + 'feedback/send', ['kind', 'message', 'contact', 'app_version', 'platform', 'locale', 'extra']), (A + 'feedback/attach', ['ticket']), (A + 'feedback/mine', ['limit', 'before']),
+        (A + 'backup/put', ['name', 'label', 'checksum', 'payload', 'expected_version']), (A + 'backup/get', ['name', 'version']), (A + 'backup/list', ['name']), (A + 'backup/delete', ['name', 'version']),
     ]
     bad = []
     base_ok = {'op': 'list', 'email': 'f@example.com', 'password': 'a-long-enough-pass', 'events': ['x1'], 'message': 'm', 'version': '1.0.0', 'route': 'main', 'prompt': 'p', 'code': 'abc', 'data': {'title': 't'}, 'id': 'a' * 32}
@@ -519,6 +705,9 @@ App\Cloud\Control::open($argv[2].'/')->query('UPDATE projects SET trashed_at=tra
         'file': {'op': 'list', 'target': 'droid'},
         'withdraw': {'id': 1}, 'revoke': {'key_id': 'abc'}, 'rotate': {'key_id': 'abc'}, 'publish': {'reason': 'r'}, 'rollback': {'revision': 1},
         'push-send': {'app': 'droid', 'audience': {'type': 'all'}, 'title': 't', 'body': 'b', 'dry_run': True}, 'push-devices': {'app': 'droid', 'limit': 5},
+        'feedback-list': {'limit': 5, 'status': 'new', 'kind': 'bug', 'search': 'x', 'app': 'droid'}, 'feedback-get': {'id': 'a' * 32}, 'feedback-update': {'id': 'a' * 32, 'status': 'open', 'labels': ['x'], 'note': 'n'},
+        'feedback-reply': {'id': 'a' * 32, 'body': 'b', 'notify': False}, 'feedback-delete': {'id': 'a' * 32}, 'feedback-export': {'limit': 5},
+        'backup-settings': {'app': 'droid', 'enabled': True, 'max_bytes': 4096, 'versions': 2, 'user_quota': 8192, 'app_quota': 65536}, 'backup-stats': {'app': 'droid'}, 'backup-purge-user': {'app': 'droid', 'user': 'nobody'},
         'push-list': {'limit': 5}, 'push-purge': {'app': 'droid', 'what': 'history', 'days': 90}, 'push-test': {},
         'trash': {'env': 'prod', 'confirm': 'nope'}, 'trash-list': {}, 'trash-restore': {}, 'trash-purge': {'env': 'prod', 'confirm': 'nope'},
         'view': {'section': 'config'}, 'disk': {'refresh': False}, 'sessions': {}, 'health': {},
