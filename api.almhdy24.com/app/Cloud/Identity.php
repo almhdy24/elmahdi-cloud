@@ -101,12 +101,13 @@ final class Identity
                 $row=$db->one('SELECT subject,device,until_at FROM tokens WHERE refresh=? AND until_at>?',[$digest,$now]);
                 if (!$row) {
                     $old=$db->one('SELECT subject,used FROM used_refresh WHERE digest=?',[$digest]);
-                    // A spent token presented again means it was copied. A retry within 30 s is most likely a lost reply.
+                    // A spent token presented again after the grace window means it was copied. Within 30 s it is a lost reply
+                    // or two requests refreshing at once: answer with a fresh pair so the app is not signed out.
                     if ($old && $old['used']<$now-30) {
                         $db->query('DELETE FROM tokens WHERE subject=?',[$old['subject']]);
                         return 'refresh_reuse';
                     }
-                    return null;
+                    return $old ? self::issue($db,$old['subject'],'') : null;
                 }
                 $db->query('DELETE FROM tokens WHERE refresh=?',[$digest]);
                 $db->query('INSERT OR REPLACE INTO used_refresh VALUES(?,?,?,?)',[$digest,$row['subject'],$now,$row['until_at']]);

@@ -32,7 +32,9 @@ rejects('credentials',fn()=>Identity::handle($db,'login',['password'=>'wrong-pas
 $first=Identity::handle($db,'login',$in,'');
 $second=Identity::handle($db,'refresh',['refresh'=>$first['refresh']],'');
 verify($second['refresh']!==$first['refresh']);
-rejects('unauthorized',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));   // lost-reply retry
+// A retry within 30 s (a lost reply, or two requests refreshing at once) gets a fresh pair instead of a logout.
+$retry=Identity::handle($db,'refresh',['refresh'=>$first['refresh']],'');
+verify($retry['refresh']!==$second['refresh'] && Identity::subject($db,$retry['access'])===$first['id']);
 verify(Identity::subject($db,$second['access'])===$first['id']);
 // The table is created by the first refresh; created here too so a missing reuse check fails on the assertion below, not on SQL.
 $db->query('CREATE TABLE IF NOT EXISTS used_refresh(digest TEXT PRIMARY KEY,subject TEXT NOT NULL,used INTEGER NOT NULL,until_at INTEGER NOT NULL)');
