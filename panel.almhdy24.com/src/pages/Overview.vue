@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,qtyBytes,pctOf,titles,request,clock,lastRefresh,tzLabel,formatEnv} from '../api'
+import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,qtyBytes,pctOf,titles,request,clock,lastRefresh,tzLabel,formatEnv,normalizeView,type License} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
@@ -8,7 +8,23 @@ import Icon from '../components/ui/Icon.vue'
 import Meter from '../components/Meter.vue'
 import AuditList from '../components/AuditList.vue'
 const disk=ref<Partial<Snapshot>>(),health=ref<string[]>([]),host=ref<{php?:{version:string;memory_limit:string;max_execution_time:number};integrity?:string;argon2id?:boolean}>()
+// Optional extras for the attention list. Each is a separate cheap read and a failure only hides its own row.
+const inbox=ref({unread:0,fresh:0,failedPush:0,expiring:0,licenses:null as number|null})
+const week=7*86400,soon=14*86400
+async function loadInbox(){
+ const scope={project:ctx.project,env:ctx.env},on=(s:string)=>data.value.apps.some(a=>a.enabled&&a.scopes.includes(s))
+ await Promise.all([
+  on('feedback.write')?request<{counts?:{unread?:number;new?:number}}>('feedback-list',{...scope,limit:1}).then(r=>{inbox.value.unread=Number(r.counts?.unread)||0;inbox.value.fresh=Number(r.counts?.new)||0}).catch(()=>{}):0,
+  on('push.register')?request<{messages?:{state:string;created:number}[]}>('push-list',{...scope,limit:10}).then(r=>{
+   inbox.value.failedPush=(r.messages||[]).filter(m=>m.state==='failed'&&Date.now()/1000-m.created<week).length}).catch(()=>{}):0,
+  service('licenses')?request('view',{...scope,section:'licenses'}).then(raw=>{
+   const list=normalizeView(raw as never).licenses as License[],now=Date.now()/1000
+   inbox.value.licenses=list.length
+   inbox.value.expiring=list.filter(l=>l.status==='active'&&l.expires&&l.expires-now<soon).length}).catch(()=>{}):0
+ ])
+}
 onMounted(async()=>{
+ void loadInbox()
  try{disk.value=await cachedDisk()}catch{/* Optional cached warning. */}
  try{const r=await request<{problems:string[]}&NonNullable<typeof host.value>>('health');health.value=r.problems;host.value=r}catch{/* Optional host check. */}
 })
@@ -41,6 +57,9 @@ const attention=computed(()=>{
  if(local.value>=80)add(local.value>=95?'Critical':'Warning','Local storage is at '+Math.round(local.value)+'%','Review files before you hit the limit.','storage','Open Storage')
  if(p.value.registration&&service('auth'))add('Info','Registration is open','Anyone can create a user account.','settings','Project settings')
  if(pending.value)add('Info','Unpublished draft','Apps do not see these changes yet.','config','Review')
+ if(inbox.value.unread)add('Info',inbox.value.unread+' unread feedback ticket'+(inbox.value.unread===1?'':'s'),'People are waiting for an answer or a status.','feedback','Open Feedback')
+ if(inbox.value.failedPush)add('Warning',inbox.value.failedPush+' push message'+(inbox.value.failedPush===1?'':'s')+' failed in the last 7 days','Open Notifications, Push to see why and continue or resend.','notifications','Open Notifications')
+ if(inbox.value.expiring)add('Warning',inbox.value.expiring+' license'+(inbox.value.expiring===1?'':'s')+' expire within 14 days','Extend them before users lose access.','licenses','Open Licenses')
  const settings=disk.value?.settings
  if(settings?.budget_mb&&disk.value?.total_bytes!==undefined){
   const value=percent(disk.value.total_bytes,settings.budget_mb*mib)
@@ -67,7 +86,7 @@ const steps=computed(()=>[
  {done:data.value.apps.length>0,title:'Register an app',note:'It defines scopes and limits.',to:link('apps',{intent:'register'}),icon:'box'},
  ...(service('config')?[{done:data.value.published!=='[]'&&data.value.published!=='',title:'Publish Remote Config',note:'Apps read the last published revision only.',to:link('config'),icon:'code'}]:[]),
  {done:data.value.keys_active>0,title:'Create a public key',note:'Your app uses it to call the API.',to:link('keys',{intent:'issue'}),icon:'key'},
- ...(service('licenses')?[{done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:link('licenses',{intent:'issue'}),icon:'key'}]:[]),
+ ...(service('licenses')&&inbox.value.licenses!==null?[{done:(inbox.value.licenses??0)>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:link('licenses',{intent:'issue'}),icon:'key'}]:[]),
  {done:!!data.value.backup,title:'Create a backup',note:'Do it before real users arrive.',to:link('activity',{tab:'backups'}),icon:'archive'}
 ])
 const remaining=computed(()=>steps.value.filter(s=>!s.done).length)
@@ -86,7 +105,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
  <ul class="att-list"><li v-for="r in attention" :key="r.title" class="att" :data-tone="sevTone(r.level)">
   <span class="att-tile" aria-hidden="true"><Icon :name="sevIcon[r.level]" :size="22"/></span>
   <div class="att-body"><b class="att-sev">{{r.level}}</b><span class="att-title">{{r.title}}</span><small>{{r.note}}</small></div>
-  <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:{})">{{r.label}}</RouterLink>
+  <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:r.section==='notifications'?{tab:'push'}:{})">{{r.label}}</RouterLink>
  </li></ul>
 </section>
 <details v-if="remaining&&remaining<=steps.length/2" class="ui-card steps-collapsed"><summary>Get started: {{steps.length-remaining}} of {{steps.length}} done</summary><ol class="stepper"><li v-for="s in steps.filter(x=>!x.done)" :key="s.title" :data-next="s===nextStep||undefined"><RouterLink :to="s.to"><span class="step-text"><span>{{s.title}}</span><small>{{s.note}}</small></span><Icon class="flip" name="forward" :size="20"/></RouterLink></li></ol></details>
