@@ -66,6 +66,13 @@
     toggle('[data-when-pinned]', pinned);
     if (pinned) el.seats.value = '1';
     toggle('[data-when-days]', value('duration') === 'days');
+    function amount(input, unit) {
+      if (!input.value || !input.validity.valid) return 'choose ' + unit + 's';
+      return input.value + ' ' + unit + (Number(input.value) === 1 ? '' : 's');
+    }
+    var seats = mode === 'account' ? '' : ', ' + amount(el.seats, 'seat');
+    var duration = value('duration') === 'days' ? amount(el.days, 'day') : 'permanent';
+    $('[data-preview]', issue).textContent = mode + ' license' + seats + ', ' + duration;
     var fp = el.fingerprint, hint = $('[data-fp-hint]', issue);
     if (fp && pinned) {
       var ok = /^[a-f0-9]{64}$/.test(fp.value.trim());
@@ -89,7 +96,7 @@
     featureInput.setCustomValidity(bad || names.length > 16 ? 'Use up to 16 lowercase names: letters, digits, underscores, starting with a letter.' : '');
   }
   issue.addEventListener('change', sync);
-  issue.addEventListener('input', function (e) { if (e.target === featureInput) drawChips(); if (e.target === el.fingerprint) sync(); });
+  issue.addEventListener('input', function (e) { if (e.target === featureInput) drawChips(); if (e.target === el.fingerprint || e.target === el.days || e.target === el.seats) sync(); });
   sync(); drawChips();
 
   var search = $('[data-user-search]', issue), results = $('[data-user-results]', issue), timer = 0;

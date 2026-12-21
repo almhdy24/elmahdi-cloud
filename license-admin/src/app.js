@@ -285,8 +285,15 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
 
   const blank = { label: '', mode: 'device', seats: '1', hardware: 'off', fingerprint: '', subject: '', features: 'pro', duration: 'days', days: '30' };
   H.newForm = async (ctx) => {
-    const user = idLike(ctx.url.searchParams.get('user'));
-    html(ctx, 200, views.issueForm(ctx, { v: user ? { ...blank, mode: 'account', seats: '0', subject: user } : blank, idem: idem() }));
+    const q = ctx.url.searchParams;
+    const user = idLike(q.get('user'));
+    const v = { ...blank };
+    if (MODES.includes(q.get('mode'))) v.mode = q.get('mode');
+    if (user) Object.assign(v, { mode: 'account', subject: user });
+    if (/^[1-9]\d?$/.test(q.get('seats')) && Number(q.get('seats')) <= 25) v.seats = q.get('seats');
+    if (q.get('days') === '0') v.duration = 'permanent';
+    else if (/^[1-9]\d{0,3}$/.test(q.get('days')) && Number(q.get('days')) <= 3650) v.days = q.get('days');
+    html(ctx, 200, views.issueForm(ctx, { v, idem: idem() }));
   };
 
   H.issue = async (ctx) => {
@@ -296,7 +303,7 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
     const b = parsed.body;
     try {
       const r = await change(ctx, 'issue', b, key, { mode: b.mode, seats: b.seats, days: b.days, hardware: b.hardware }, (d) => ({ license: idLike(obj(d.license).id) }));
-      html(ctx, 200, views.issued(ctx, { license: r.data.license, code: typeof r.data.code === 'string' ? r.data.code : '', until: r.data.code_until, replay: r.replay }));
+      html(ctx, 200, views.issued(ctx, { defaults: { mode: b.mode, seats: b.seats, days: b.days }, license: r.data.license, code: typeof r.data.code === 'string' ? r.data.code : '', until: r.data.code_until, replay: r.replay }));
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
       html(ctx, describe(e).http, views.issueForm(ctx, { v: parsed.values, error: e, idem: key }));

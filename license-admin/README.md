@@ -6,6 +6,8 @@ Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue lice
 
 On Licenses, search by partial label or exact license or user ID. Copy label / ID copies both values. Export CSV downloads all pages of the applied filters with UTC dates and no code, user or device fields. A blank expiry means permanent.
 
+After issuing, use **Issue another** or bookmark its link. Only mode, seats and days travel in the query string (0 days means permanent). Opening Issue license directly starts fresh. The preview updates as you edit.
+
 ## 1. Get the server key (console)
 
 1. **Project settings > Services:** tick **Licenses** (and **Authentication** if you want account licenses and user search), **Save changes**, confirm.

@@ -182,6 +182,8 @@ ${l.expires === null || l.expires === undefined ? '' : h`<form method="post" act
 
   function issueForm(ctx, { v, errors = {}, error, idem }) {
     const mode = own(MODES, v.mode) ? v.mode : 'device';
+    const seats = mode === 'account' ? '' : `, ${v.seats} seat${v.seats === '1' ? '' : 's'}`;
+    const duration = v.duration === 'permanent' ? 'permanent' : `${v.days} day${v.days === '1' ? '' : 's'}`;
     const radio = (name, value, label, cur, hint) => h`<label class="radio"><input type="radio" name="${name}" value="${value}"${value === cur ? raw(' checked') : ''}><span>${label}${hint ? h`<small>${hint}</small>` : ''}</span></label>`;
     const err = (k) => (errors[k] ? h`<small class="err" role="alert">${errors[k]}</small>` : '');
     return page(ctx, { title: 'Issue license', active: 'licenses', content: h`<p class="crumb"><a href="/licenses">Licenses</a></p>${head('Issue license', 'You get a one-time code to give to the user. It is shown once and valid for 24 hours.')}${errorBanner(error)}
@@ -198,10 +200,11 @@ ${l.expires === null || l.expires === undefined ? '' : h`<form method="post" act
 <fieldset><legend>Duration</legend><div class="radios">${radio('duration', 'days', 'Limited', v.duration, 'Ends after the days below.')}${radio('duration', 'permanent', 'Permanent', v.duration, 'Never expires.')}</div>
 <div data-when-days><label>Days<input name="days" type="number" inputmode="numeric" min="1" max="3650" value="${v.days}">${err('days')}</label>
 <div class="shortcuts">${[30, 90, 365].map((n) => h`<button type="button" class="btn small" data-fill="${n}" data-target="days">${n} days</button>`)}</div></div></fieldset>
+<output data-preview aria-live="polite">${mode} license${seats}, ${duration}</output>
 <div class="actions"><button class="btn primary" type="submit">Issue license</button><a class="btn quiet" href="/licenses">Cancel</a></div></form>` });
   }
 
-  function issued(ctx, { license, code, until, replay }) {
+  function issued(ctx, { defaults, license, code, until, replay }) {
     const l = obj(license), id = str(l.id);
     return page(ctx, { title: 'License issued', active: 'licenses', content: h`${head('License issued', h`${ut(l.label, 80)} · ${statusChip(l.status)}`)}
 ${code ? h`<section class="card secret"><h2>One-time code</h2><p class="banner warn inline-banner" role="note">Copy it now. This panel does not store it and will not show it again. You can issue a replacement code from the license page.</p>
@@ -209,7 +212,7 @@ ${code ? h`<section class="card secret"><h2>One-time code</h2><p class="banner w
 <p><button class="btn primary" type="button" data-copy="#code">Copy code</button></p>
 <p class="hint">Valid until ${time(until, ctx.now)} (24 hours). The app redeems it once with <code class="mono">redeem(code)</code>.${replay ? ' This request was a repeat of an earlier one, so the same code is shown.' : ''}</p></section>`
         : h`<section class="card"><p>This license is bound to a user, so it needs no code. The user gets it automatically.</p></section>`}
-<p><a class="btn" href="/licenses/${encodeURIComponent(id)}">Open license</a> <a class="btn quiet" href="/licenses">All licenses</a></p>` });
+<p><a class="btn" href="/licenses/${encodeURIComponent(id)}">Open license</a> <a class="btn" href="/licenses/new${qs(defaults)}">Issue another</a> <a class="btn quiet" href="/licenses">All licenses</a></p>` });
   }
 
   function invited(ctx, { license, code, until, replay }) {

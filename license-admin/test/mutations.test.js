@@ -292,3 +292,21 @@ test('the server key never appears in any response, header or log line', async (
     assert.ok(t.app.scrub(`oops ${KEY} oops`).includes('[redacted]'));
   } finally { await t.close(); }
 });
+
+test('Issue another carries only validated defaults and previews the next license', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const result = await issue(t, { mode: 'combined' });
+    const link = /href="([^"]+)">Issue another/.exec(result.text)[1].replaceAll('&amp;', '&');
+    assert.equal(link, '/licenses/new?mode=combined&seats=2&days=90');
+    const form = await t.client.get(link);
+    assert.match(form.text, /combined license, 2 seats, 90 days/);
+    assert.doesNotMatch(form.text, /Ahmed laptop|lic_/);
+    for (const [query, preview] of [
+      ['mode=bad&seats=26&days=3651', 'device license, 1 seat, 30 days'],
+      ['days=365', 'device license, 1 seat, 365 days'],
+      ['mode=device&user=abc&days=0', 'account license, permanent'],
+    ]) assert.ok((await t.client.get('/licenses/new?' + query)).text.includes(preview));
+  } finally { await t.close(); }
+});
