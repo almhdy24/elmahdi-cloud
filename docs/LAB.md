@@ -1,10 +1,29 @@
 # Elmahdi Cloud Lab
 
-A private, loopback-only API explorer. Follow [setup](LAB_SETUP.md) for offline PHP and console creation. [Route inventory](LAB_PLAN.md) lists the accepted paths and fields. [Findings](LAB_FINDINGS.md) explains unavailable actions.
+## Test your existing remote app
 
-## First 10 minutes
+1. From the repository root run `node lab/server.js`. Open http://127.0.0.1:8787/ on your phone. Only the Lab runs on this phone. It calls https://api.almhdy24.com through its loopback proxy. No PHP setup or owner login is required.
+2. Choose your existing console app JSON or paste it. You can also enter the project, app ID and app key manually. Check the app and environment in the header. Test is the default. A Production config stays locked. Import sends no requests to your API.
+3. Add the existing **server app key** for that same app and environment and tap **Use this app**. The public config contains only a public key. Leave provider settings on the remote API. Never paste a provider secret. The quick screen uses sessionStorage until you forget the app or close the tab.
+4. Tap the checks you want. Each uses the real remote route when you run it. Credentials and responses are private. A successful import alone does not establish that a provider works.
 
-1. Start the local API and run `node lab/server.js` from the repository root. Open http://127.0.0.1:8787/.
+| Check | What to enter | What it proves |
+|---|---|---|
+| Email | Your address, then the code received by email | Server key with mail.send. The API accepted a message and you received it. No inbound mailbox or reply API is available. |
+| File storage | App default, API server disk or R2 | Uploads a small unique text file, compares downloaded bytes and deletes the returned file ID. Requires files.read/write or objects.read/write. |
+| Documents | Existing collection and a sample with exactly its field names and types | Creates, reads, compares and deletes one document with its returned revision. Requires documents.read/write. Use synthetic, unique data. |
+| AI | Existing route alias | Sends one potentially billable prompt to the configured route with ai.use and displays the actual reply. |
+| Other app services | Choose the route and key under the last expandable section | Sends a client request for config, flags, events, feedback, push registration, licenses and other app routes. Manual writes remain until you remove them. |
+
+With only a public key, sign in to an app account for storage, documents and entitled AI access. The account token lasts for this page. A server app key takes priority for the main checks. No message is sent until you confirm the typed recipient. File and document checks attempt cleanup even after a failed read. Check the reported ID if deletion fails. Closing the tab mid-test or losing a response can leave a test item behind.
+
+## Advanced Lab
+
+The optional [advanced screen](http://127.0.0.1:8787/advanced) retains the local sandbox and owner tools. The following sections apply only to that screen. See [setup](LAB_SETUP.md), [route inventory](LAB_PLAN.md) and [findings](LAB_FINDINGS.md).
+
+## First 10 minutes in the local sandbox
+
+1. Start the local API and run `node lab/server.js` from the repository root. Open http://127.0.0.1:8787/advanced.
 2. Check **Local · waraqatak-lab** and project **waraqatak**. Enter the local owner password and TOTP, then **Owner login**.
 3. Select **Seed Local**. Registration supplies the public key. Choose **Create server key**. If reusing an app, load its existing keys or issue the missing kinds. Keep the password field populated for rechecks. Save the profile.
 4. Leave R2, email and AI off. Select **Run full smoke test** once. Keep the page open until it finishes.

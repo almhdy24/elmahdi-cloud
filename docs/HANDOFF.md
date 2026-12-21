@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Lab remote | Existing app checks at /, original explorer at /advanced | 14 Node tests passed | feat/lab | App credentials only on the home screen. No live provider requests made. |
 | Lab | Local API explorer and scenarios | partial coverage, local checks passed | feat/lab | 108 catalog entries, 9 Node tests, 148 disposable PHP requests including expected errors, no pending cleanup. See LAB.md and LAB_FINDINGS.md for retained data and provider gaps. |
 | UX | Panel mobile polish | local checks passed | 0c97371 | 2,914 UI checks, type check, one production build and extracted ZIP review. Merged to main. Refreshed the panel ZIP and SHA256SUMS in release/plesk/. See PANEL_UX_CHECKLIST.md and dist-zip/DEPLOY.md. |
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
@@ -67,7 +68,8 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 
 ### Manual checks for the owner (browser or real host needed)
 
-- Lab only on Local or a dedicated Test installation. At 360 px check controls, dark mode, target changes, session profile reload, forget, clipboard redaction and downloaded history. Check the production banner and locks without sending any request. Verify optional provider paths only with test credentials and an explicitly chosen recipient or installation. See LAB_SETUP.md.
+- Lab remote home on a dedicated Test installation. Import an app config, check the app and environment, test inbox receipt, storage, existing collection and AI with authorized test credentials.
+- Advanced Lab only on Local or a dedicated Test installation. At 360 px check controls, dark mode, target changes, session profile reload, forget, clipboard redaction and downloaded history. Check the production banner and locks without sending any request. Verify optional provider paths only with test credentials and an explicitly chosen recipient or installation. See LAB_SETUP.md.
 
 - [ ] Run [the phone review](PANEL_UX_CHECKLIST.md) with the system keyboard, gesture navigation and safe areas. Fixture screenshots cover Chromium only.
 

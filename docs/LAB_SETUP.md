@@ -1,5 +1,7 @@
 # Lab setup
 
+**Already configured on api.almhdy24.com?** Run `node lab/server.js` and open http://127.0.0.1:8787/. Follow [Test your existing remote app](LAB.md#test-your-existing-remote-app). Skip the sandbox instructions below.
+
 Run from ~/projects/elmahdi-fresh. Use Node 22.12+ or 24 and the repo's PHP dependencies with SQLite, mbstring and fileinfo installed. No npm install, build, dotenv or config edit. All commands here are for local development.
 
 ## Offline API
@@ -20,7 +22,7 @@ cd ~/projects/elmahdi-fresh
 node lab/server.js
 ```
 
-4. Open http://127.0.0.1:8787/ on this phone. An alternative port is `node lab/server.js 8791` or `LAB_PORT=8791 node lab/server.js`. Use 127.0.0.1 exactly. If the console is running on 8787 use the alternative. Do not share the origin with another app when saving credentials.
+4. Open http://127.0.0.1:8787/advanced on this phone. An alternative port is `node lab/server.js 8791` or `LAB_PORT=8791 node lab/server.js`. Use 127.0.0.1 exactly. If the console is running on 8787 use the alternative. Do not share the origin with another app when saving credentials.
 5. In a private terminal at the repo root, run `php tools/local.php` for the existing local password and rotating code. Stop it with Ctrl+C. In Lab keep **Local**, **waraqatak**, **waraqatak-lab**. Enter the password and fresh code, then **Owner login**. Wait for a new code if the console already consumed this one. Owner authentication uses a session, with password rechecks for sensitive operations. A known raw session value can also be entered in **Owner session value**. No independent admin API key exists.
 6. Press **Seed Local**. The browser seed script lab/public/seed.mjs uses only HTTP 127.0.0.1 and test. It creates the missing test environment with core services, then one isolated Android app and a one-day trial policy for a newly created app with licenses enabled. Registration issues its public key. It leaves existing apps and existing environment settings alone. A missing initial view is expected only for 404 unknown_project. For existing apps supply the public key yourself or issue a fresh one. See the keys section below.
 7. Press **Create server key** and confirm. Creation and login update the current profile. Save a copy under another profile name before replacing credentials. Keep R2 unchecked and AI blank for offline runs. SQLite stores both app data and local files. No external provider is needed for the offline paths.
