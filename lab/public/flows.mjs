@@ -61,6 +61,8 @@ export async function smoke(c,call,journal,skip){
     const auth={...common,bearer:account.access}
     undo('auth/delete-account',{password},auth)
     await step('auth/me',{},auth)
+    await step('auth/profile',{name:id+' tester'},auth)
+    await step('auth/sessions',{},auth)
     const limits=await step('backup/list',{},auth)
     if(!limits.limits?.enabled) return skip('Backup disabled')
     const data=new TextEncoder().encode(id)
@@ -110,6 +112,8 @@ export async function smoke(c,call,journal,skip){
     const token=id+hex()
     await step('push/register',{token,platform:'android'})
     undo('push/unregister',{token},common)
+    await step('push/topics',{subscribe:['lab_test']})
+    await step('push/preferences',{enabled:true})
     const devices=await step('owner/push-devices',{app:c.app})
     const matches=devices.devices?.filter(d=>d.token_tail===token.slice(-6))
     if(matches?.length!==1) throw Error('Cannot identify device')
@@ -127,7 +131,14 @@ export async function smoke(c,call,journal,skip){
     const ref={id:issued.license.id}
     const done=undo(path+'revoke',ref,server)
     await step('licenses/redeem',{code:issued.code,name:id})
-    await step('licenses/check')
+    const access=await step('licenses/check')
+    if(!access.active) throw Error('Activation missing')
+    const details=await step(path+'get',ref,server)
+    const seat=details.license.devices[0].id
+    await step(path+'release',{...ref,seat},server)
+    const next=await step(path+'invite',ref,server)
+    await step('licenses/redeem',{code:next.code,name:id+'-second'},{headers:{
+      'X-Installation-Key':hex(),'X-Hardware-Fingerprint':hex()}})
     await step(path+'revoke',ref,server)
     done()
     await step(path+'events',ref,server)

@@ -44,7 +44,7 @@ function guard(q,allowed) {
   const {base,mode,project,env,app,path,method,body:b}=q
   check(allowed.has(base),'Add this origin first')
   const local=origin(base).hostname==='127.0.0.1'
-  check(local===(mode==='Local') && ({Local:'test',Test:'test',Production:'prod'})[mode]===env &&
+  check(typeof mode==='string' && typeof env==='string' && typeof project==='string' && typeof app==='string' && ['Local','Test','Production'].includes(mode) && local===(mode==='Local') && ({Local:'test',Test:'test',Production:'prod'})[mode]===env &&
     slug.test(project) && slug.test(app),'Target mismatch')
   const prefix='/api/v1/projects/'+project+'/envs/'+env+'/'
   const roots={O:'/api/v1/owner/',A:prefix+'apps/'+app+'/',E:prefix,Root:''}
@@ -73,7 +73,7 @@ function guard(q,allowed) {
   }
   if(q.file) check(method==='POST' && ['objects','storage','app-storage','feedback/attach','feedback/send','backup/put'].includes(action))
   const read=row.base==='Root'||row.auth==='signed'||method==='OPTIONS'||(owner?
-    reads.includes(action)||action==='login'||action==='logout':
+    reads.includes(action)||action==='login':
     /^(config|flags|notices|auth\/(me|sessions)|feedback\/mine|backup\/(list|get)|licenses\/(check|trial\/status|admin\/(get|events|trials|list|users-search)))$/.test(action) ||
     ['database/{collection}','storage','objects','app-storage'].includes(action) &&
     !q.file && (method==='GET'||['list','changes','get','link','download'].includes(b.op)))

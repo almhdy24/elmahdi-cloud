@@ -45,6 +45,7 @@ function bases(){
 }
 $('mode').onchange=bases
 for(const id of ['base','project','app']) $(id).onchange=clear
+for(const id of ['project','app']) $(id).oninput=clear
 $('profiles').onchange=()=>{
   const p=profiles().find(p=>identity(p.target)===identity(target())&&p.name===v('profiles'))
   if(!p)return
@@ -92,7 +93,7 @@ function report(row,q,key,res,ok,opts){
     $('access').value=res.body.access
     save()
   }
-  if(row.path==='view'&&ok){
+  if(row.path==='view'&&res.status===200){
     const {apps,projects,email_settings}=res.body
     options('apps',[...new Set(['waraqatak-lab','waraqatak','waraqatak-admin',...apps.map(a=>a.slug)])])
     options('projects',[...new Set(projects.map(a=>a.project))])
@@ -100,7 +101,8 @@ function report(row,q,key,res,ok,opts){
   }
   const title=(ok?'PASS ':'FAIL ')+row.base+'/'+row.path+' · '+res.status+' · '+res.ms+' ms'+(opts.expect?' · expected '+opts.expect.join('/'):'')
   put('status',title)
-  show(visible)
+  if(opts.temporary && visible.body.secret) show({...visible,body:{secret:'Temporary key hidden'}})
+  else show(visible)
   // Keep free-form payloads out of the persistent/exportable log. Details are transient.
   const redact=(name,value)=>/password|secret|otp|token|access|refresh|cookie|signature|installation|fingerprint|binary|payload|^code$/i.test(name)?
     '[hidden]':typeof value==='string'?value.replace(/ec[ps]_[0-9a-f]{64}/g,mask):value
@@ -139,7 +141,16 @@ function on(id,fn,bulk=false){
       $('controls').disabled=true
       batch=bulk
       if(bulk) safeTarget(c)
-      const call=client(c,catalog,credentials(),(q,h)=>post('/proxy',q,h),authorize,report)
+      if(!/^[a-z][a-z0-9-]{1,39}$/.test(c.project)||!/^[a-z][a-z0-9-]{1,39}$/.test(c.app))
+        throw Error('Use lowercase project and app IDs')
+      const active=credentials()
+      for(const profile of profiles()){
+        if(identity(profile.target)!==identity(c) && ['public','server','access'].some(k=>active[k]&&active[k]===profile.data[k]))
+          throw Error('Credential belongs to another saved target')
+        if(active.owner && active.owner===profile.data.owner && profile.target.base!==c.base)
+          throw Error('Session belongs to another origin')
+      }
+      const call=client(c,catalog,active,(q,h)=>post('/proxy',q,h),authorize,report)
       await fn(call,c)
     }catch(e){put('status',e instanceof SyntaxError?'Check JSON fields':e.message)}
     finally{$('controls').disabled=false;batch=false}
@@ -177,7 +188,7 @@ on('run',async(call,c)=>{
   if(!v('public')||!v('server')||!v('owner')||!v('password')) throw Error('Enter both keys, owner session and password')
   const start=history.length
   await smoke({...c,remote:$('remote').checked,ai:v('ai')},call,journal,skip)
-  await scopeRun(c,call,journal,catalog,skip)
+  try{await scopeRun(c,call,journal,catalog,skip)}catch(e){entry(e.message,null,true)}
   runs.push(history.slice(start))
   put('status','Run finished · '+journal.length+' cleanup tasks. Check report.')
 },true)

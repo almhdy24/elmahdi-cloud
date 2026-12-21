@@ -10,7 +10,7 @@ export async function seed(ctx,call){
   if(ctx.mode!=='Local'||ctx.env!=='test'||ctx.app!=='waraqatak-lab'||
     new URL(ctx.base).hostname!=='127.0.0.1') throw Error('Select Local and waraqatak-lab')
   const view=()=>call('owner/view',{section:'apps'})
-  let state=await view()
+  let state=await call('owner/view',{section:'apps'},{expect:[200,404]})
   if(state.status===404 && state.body.code==='unknown_project'){
     const details={name:'Lab test',description:'Local Lab only'}
     await call('owner/create',details)
@@ -21,5 +21,7 @@ export async function seed(ctx,call){
   }
   if(!state.body.apps) throw Error('Cannot inspect test environment')
   if(state.body.apps.some(a=>a.slug===ctx.app)) return
-  await call('owner/application',application(ctx.app))
+  const created=await call('owner/application',application(ctx.app))
+  if(created.status===200 && state.body.selected.services.includes('licenses'))
+    await call('owner/trial-settings',{app:ctx.app,enabled:true,days:1,features:['pro']})
 }
