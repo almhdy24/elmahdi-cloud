@@ -1,0 +1,22 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart analyze
+      # The tests are plain scripts (test/*.dart) that print PASS and exit non-zero on failure; live.dart needs a server and is skipped.
+      - name: Tests
+        run: |
+          for t in test/*.dart; do
+            [ "$(basename "$t")" = "live.dart" ] && continue
+            echo "== $t"; dart run "$t"
+          done

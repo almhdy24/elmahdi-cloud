@@ -30,3 +30,17 @@
 6. راجع حالة API ثم سجل الدخول واختبر App مخصصاً للاختبار قبل أي استخدام فعلي. عند الرجوع استعد الملفات والبيانات المتطابقة. راجع صلاحيات الوصول والتراخيص والمفاتيح بعد أي استعادة شاملة.
 
 لا تتضمن الحزم بيانات المالك أو العملاء أو أسرار Providers. الاختبارات المحلية لا تثبت إعدادات HelioHost الفعلية أو تسليم رسائل خارجية.
+
+
+## Branches
+
+The repository is private on GitHub (`almhdy24/elmahdi-cloud`). `main` is the reviewed baseline. Branches that are not merged into `main`:
+
+| Branch | Purpose |
+|---|---|
+| `audit/fixes` | Security audit fixes and findings (`docs/AUDIT/`): app lifecycle, push step-up, backup download, sign-in throttling, release guard. Not reviewed yet: do not merge blindly. |
+| `fix/gateway-cors` | Owner CORS handling in the gateway and its smoke test (`docs/CORS_TEST_PLAN.md`); run the plan on a server first. |
+| `feat/admin-remove-trials` | Removes the Trials pages from license-admin. |
+| `feat/lab` | Local Lab (`lab/`): loopback test bench for apps against the API. |
+
+Branches already merged into `main` were removed locally; their commits stay in `main` and in the archive bundle. See `docs/BRANCHES.md`.

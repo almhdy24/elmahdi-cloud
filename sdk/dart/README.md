@@ -2,13 +2,36 @@
 
 This client uses the hosted HTTPS API by default. It never needs the owner password, an `ecs_` server key or a signing key. A public `ecp_` key needs `licenses.use`. To obtain account sessions, use the project's auth API with `auth.start`. The client accepts an existing short-lived access token.
 
-Add the extracted directory to your Flutter project using a path dependency.
+## Install
+
+This package is private and not published to pub.dev (`publish_to: none`). Use one of:
 
 ```yaml
+# 1. From the private Git repository (needs a read-only deploy key or token in CI)
+dependencies:
+  elmahdi_cloud:
+    git:
+      url: git@github.com:almhdy24/elmahdi-cloud-dart.git
+      ref: v2.3.0
+
+# 2. Vendored copy next to your app (how Waraqatak uses it today)
 dependencies:
   elmahdi_cloud:
     path: packages/elmahdi_cloud
 ```
+
+Minimal use (see the sections below for every client):
+
+```dart
+import 'package:elmahdi_cloud/elmahdi_cloud.dart';
+
+final config = CloudConfig.fromJson(await rootBundle.loadString('assets/elmahdi-services.json'));
+final licenses = CloudLicenses.fromConfig(config, installationKey: installationKey);
+final access = await licenses.check();
+if (access.allows('pro')) { /* unlock */ }
+```
+
+Source of truth: the `sdk/dart` folder of the Elmahdi Cloud repository; this repository is a read-mostly mirror (see `docs/SDK_SYNC.md` there).
 
 ## Device or combined access
 
