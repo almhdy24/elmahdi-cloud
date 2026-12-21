@@ -261,7 +261,7 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
 @media(max-width:630px){.scroll td.mono .copy-mini{opacity:1}}
 /* Desktop tables: short columns keep whole words; ids stay on one line with their Copy button. */
 .scroll td,.scroll th{overflow-wrap:break-word}
-@media(min-width:631px){.scroll td.mono{white-space:nowrap}.scroll td.mono bdi{overflow-wrap:normal}}
+@media(min-width:631px){.scroll td.mono{white-space:normal}.scroll td.mono bdi{overflow-wrap:anywhere}}
 .scroll td bdi{overflow-wrap:break-word}
 /* Recent activity: opening a time shows the full date and ISO value on its own line instead of squeezing the row. */
 .rows li{flex-wrap:wrap}
@@ -341,4 +341,30 @@ dialog .actions button.primary:disabled{background:var(--surface-3);color:var(--
 @media(min-width:631px) and (max-width:1023px){
  .appbar .searchbox{margin-inline-start:auto}
  .fb-tools input[type=search]{flex-basis:100%;max-inline-size:none}
+}
+@media(min-width:631px){
+ .scroll th{white-space:normal}
+ .scroll td.row-actions{white-space:normal}
+ .scroll td.row-actions button{max-inline-size:100%;white-space:normal}
+ .scroll td.row-actions:has(>button){inline-size:auto;min-inline-size:8rem}
+ .scroll td.mono .copy-mini:focus-visible{opacity:1}
+ /* Long device identifiers need more space than one of eight columns. */
+ [aria-labelledby=push-devices] .scroll :is(table,tbody){display:block}
+ [aria-labelledby=push-devices] thead{position:absolute;clip-path:inset(100%);inline-size:1px;block-size:1px;overflow:hidden}
+ [aria-labelledby=push-devices] tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);padding:var(--space-4)}
+ [aria-labelledby=push-devices] .scroll td[data-label]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);min-inline-size:0;max-inline-size:none;inline-size:auto;block-size:auto;padding:0}
+ [aria-labelledby=push-devices] td:not(.row-actions)::before{content:attr(data-label);flex-basis:100%;color:var(--muted);font:inherit}
+ [aria-labelledby=push-devices] td:first-child{grid-column:span 2}
+ [aria-labelledby=push-devices] .scroll td.mono .copy-mini{opacity:1;margin:0}
+ [aria-labelledby=push-devices] td.mono bdi{flex:1;min-inline-size:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ [aria-labelledby=push-devices] td.row-actions{grid-column:1/-1;justify-content:flex-end}
+}
+@media(min-width:631px) and (max-width:1023px){
+ .scroll td,.scroll th{padding-inline:var(--space-2)}
+ .scroll td.mono .copy-mini{opacity:1;min-block-size:var(--target)}
+}
+.workspace>.tabs+.tools,.workspace>.tabs+.ui-card{margin-block-start:var(--space-3)}
+@media(min-width:1024px){
+ .appbar .crumb-sep{display:none}
+ .appbar .brand{display:inline-flex}
 }
