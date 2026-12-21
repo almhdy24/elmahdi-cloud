@@ -332,3 +332,4 @@ dialog .actions button.primary:disabled{background:var(--surface-3);color:var(--
  dialog .actions,.ui-sheet-head{position:static}
  dialog[open]:not(.palette){scroll-padding-block:var(--space-4)}
 }
+.fb-reply,.scroll td[data-label="Title"] bdi,.scroll td[data-label="Body"] bdi{display:block;inline-size:100%;text-align:start}

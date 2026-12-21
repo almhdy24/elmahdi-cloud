@@ -71,7 +71,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);closeTicket()})
  <div class="tools fb-tools">
   <input v-model="fb.filters.search" type="search" dir="auto" maxlength="80" placeholder="Search message, contact, tag or ID" aria-label="Search feedback" @input="search" @keydown.enter="loadTickets()">
   <select v-model="fb.filters.kind" aria-label="Type" @change="loadTickets()"><option value="">All types</option><option v-for="(label,k) in kinds" :key="k" :value="k">{{label}}</option></select>
-  <select v-if="apps.length>1" v-model="fb.filters.app" aria-label="App" @change="loadTickets()"><option value="">All apps</option><option v-for="a in apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
+  <select v-if="apps.length>1" v-model="fb.filters.app" aria-label="App" @change="loadTickets()"><option value="">All apps</option><option dir="auto" v-for="a in apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select>
   <label class="check"><input v-model="fb.filters.unread" type="checkbox" @change="loadTickets()"><span>Unread only <small v-if="fb.counts.unread">{{fb.counts.unread}} unread</small></span></label>
   <button type="button" @click="download">Export JSON</button>
  </div>

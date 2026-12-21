@@ -102,10 +102,10 @@ function skip(){document.getElementById('page')?.focus()}
    <RouterLink class="brand" :to="link('overview')" aria-label="Elmahdi Cloud home"><b>EC</b><span>Elmahdi Cloud</span></RouterLink>
    <Icon v-if="view" class="crumb-sep" name="forward" :size="20"/>
    <button v-if="view" class="scope-pill" :aria-label="'Switch project and environment, '+p.name+', '+formatEnv(ctx.env)" @click="sheet='scope'">
-    <bdi class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
+    <bdi dir="auto" class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
    <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-    <option value="">Project (shared)</option><option v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
+    <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
    </select>
    <button class="searchbox" aria-label="Search (Ctrl+K)" @click="paletteOpen=true"><Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
    <div class="session-tools">
