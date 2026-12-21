@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elmahdi Cloud Lab</title><link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script></head>
+<body>
+<header><strong>Elmahdi Cloud · Lab</strong><b id="badge">Local</b><div id="status" role="status">Choose a target and sign in</div></header>
+<main>
+<fieldset id="controls">
+<details open><summary>Target &amp; credentials</summary>
+<div class="pair"><label>Environment<select id="mode"><option>Local</option><option>Test</option><option>Production</option></select></label>
+<label>API origin<select id="base"></select></label></div>
+<div id="danger" hidden>PRODUCTION · Real data and charges
+<label><input type="checkbox" id="unlock"> Unlock production</label>
+<label><input type="checkbox" id="write"> Allow writes this session</label></div>
+<details><summary>Add an API origin</summary>
+<label>Trusted HTTPS origin or HTTP 127.0.0.1 with port<input id="custom" type="url"></label><button id="add">Allow origin</button></details>
+<div class="pair"><label>Project<input id="project" list="projects" value="waraqatak"></label><label>App<input id="app" list="apps" value="waraqatak-lab"></label></div>
+<datalist id="projects"></datalist><datalist id="apps"><option>waraqatak-lab</option><option>waraqatak</option><option>waraqatak-admin</option></datalist>
+<label>Saved profiles<select id="profiles"></select></label>
+<label>Profile name<input id="profile" dir="auto" value="default"></label>
+<div class="pair"><label>Owner password<input type="password" autocomplete="off" id="password"></label><label>One-time code<input autocomplete="off" inputmode="numeric" id="otp"></label></div>
+<button id="login">Owner login</button><button id="inspect">List apps &amp; environments</button>
+<label>Owner session value<input type="password" autocomplete="off" id="owner"></label>
+<label>Public key<input type="password" autocomplete="off" id="public"></label>
+<label>Server key<input type="password" autocomplete="off" id="server"></label>
+<label>Public web app Origin (leave empty for native)<input type="url" id="web"></label>
+<details><summary>Account &amp; installation</summary>
+<label>Bearer access token<input id="access" type="password" autocomplete="off"></label>
+<label>Installation key<input id="install" type="password" autocomplete="off"></label>
+<label>Hardware fingerprint<input id="fp" type="password" autocomplete="off"></label>
+<button id="newDevice">New fake device</button></details>
+<label><input id="remember" type="checkbox"> Remember on this device (unencrypted)</label>
+<button id="save">Save profile</button><button class="danger" id="forget">Forget all</button>
+</details>
+<details open><summary>Scenarios</summary>
+<p>Use an isolated test app. Cleanup needs this tab, the original keys and the owner password. Audit, telemetry and revoked records remain.</p>
+<button id="seed">Seed Local</button><button id="makeServer">Create server key</button>
+<label><input id="remote" type="checkbox"> Include configured R2 storage</label>
+<label>Optional paid AI route<input id="ai" placeholder="Leave empty to skip"></label>
+<button class="primary" id="run">Run full smoke test</button><button id="scopes">Run scope tests</button>
+<button id="clean">Clean up lab data</button>
+</details>
+<details><summary>Apps &amp; keys</summary>
+<button id="keys">List keys</button><button id="newApp">Prepare new app</button><button id="limits">Edit app limits</button>
+<label>Key kind<select id="kind"><option>public</option><option>server</option></select></label>
+<label>Scopes, separated by spaces<textarea id="scope"></textarea></label>
+<button id="issue">Issue key</button>
+<label>Key ID for rotation or revocation<input id="kid"></label>
+<button id="rotate">Rotate</button><button id="revoke">Revoke</button>
+<label>Expected config status<select id="expect"><option>200</option><option>403</option></select></label>
+<button id="verify">Verify selected kind</button>
+<p>Save the old profile before rotating. The API supports revocation only. Changing scopes requires a new issue.</p>
+</details>
+<details><summary>Events, analytics &amp; crashes</summary>
+<label>Allowed event names<textarea id="events">lab_open lab_test</textarea></label>
+<button id="one">Send first</button><button id="bulk">Send batch</button><button id="cap">Probe 40-name cap</button>
+<button id="report">Analytics</button><button id="crash">Fake crash</button><button id="usage">Crashes &amp; counters</button>
+</details>
+<details><summary>Email, feedback &amp; push</summary>
+<p id="rate">Mail defaults to 6/min plus the app daily quota. Check settings before sending.</p>
+<label>Type the only allowed recipient<input id="recipient" type="email" autocomplete="off"></label>
+<label>Subject<input id="subject" value="lab-test" dir="auto"></label><label>Message<textarea id="message" dir="auto">lab-test</textarea></label>
+<button id="preview">Preview email</button><button id="sendMail">Confirm email</button><button id="delivery">Delivery &amp; rates</button>
+<button id="feedback">Submit feedback</button><button id="tickets">Owner tickets</button>
+<label>Ticket ID<input id="ticket"></label>
+<button id="reply">Reply without email</button><button id="mine">My replies</button>
+<button id="register">Register fake token</button><button id="devices">List devices</button>
+<label>Single installation digest from device list<input id="installation"></label>
+<button id="dryPush">Preview audience</button><button id="push">Confirm push</button><button id="inbox">In-app notices</button>
+</details>
+<details open id="builder"><summary>Request builder</summary>
+<label>Service<select id="service"></select></label><label>Route<select id="route"></select></label>
+<p id="hint"></p>
+<div class="pair"><label>Method<select id="method"><option>POST</option><option>GET</option><option>OPTIONS</option></select></label>
+<label>App key<select id="which"><option>public</option><option>server</option></select></label></div>
+<label>API path with query<textarea id="path"></textarea></label>
+<label>Extra headers (JSON)<textarea id="headers">{}</textarea></label>
+<label>JSON body or multipart fields<textarea rows="6" id="body" dir="auto">{}</textarea></label>
+<label>Multipart upload<input type="file" id="file"></label>
+<button id="clearFile">Clear file</button><button id="send" class="primary">Send request</button><button id="curl">Copy as curl</button>
+<button id="burst">Burst × 3</button>
+<label>Saved requests in this tab<select id="saved"></select></label><button id="saveReq">Save request</button><button id="loadReq">Load request</button>
+</details>
+</fieldset>
+<section><h2>Latest response</h2><pre dir="auto" id="response">No requests yet</pre><a id="download" hidden download="lab-download.bin">Download bytes</a></section>
+<section><h2>Report &amp; history</h2><button id="export">Export safe JSON</button><button id="diff">Compare last two runs</button><pre id="comparison"></pre><div id="log"></div></section>
+</main></body></html>

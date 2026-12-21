@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--bg:#f1f5fa;--paper:white;--ink:#172637;--line:#bbc9d7;--accent:#145993;--danger:#b01828}
+@media(prefers-color-scheme:dark){:root{--bg:#10161f;--paper:#192330;--ink:#edf4ff;--line:#526379;--accent:#93cdfa;--danger:#ff9ba4}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+header{position:sticky;inset-block-start:0;z-index:1;background:var(--paper);border-block-end:1px solid var(--line);padding:.7rem 4vw;overflow-wrap:anywhere}
+#badge{margin-inline-start:1rem;color:var(--accent)}
+#status,p{font-size:.9rem}
+main{max-inline-size:52rem;margin:auto;padding:1rem .65rem 6rem}
+fieldset{min-inline-size:0;border:none;padding:0;margin:0}
+details,section{border:1px solid var(--line);border-radius:.85rem;padding:.75rem;margin-block-end:.7rem;background:var(--paper);overflow-wrap:anywhere}
+summary,h2{font-weight:650;cursor:pointer;font-size:1.05rem;line-height:1.45;padding-block:.7rem;margin:0}
+label{display:block;margin-block:.7rem}
+button,select,input,textarea,a{font:inherit;max-inline-size:100%;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.55rem;min-block-size:46px}
+input,textarea,select{display:block;inline-size:100%;margin-block-start:.25rem;background:var(--bg)}
+input[type=checkbox]{display:inline;inline-size:1.35rem;min-block-size:1.35rem;vertical-align:middle;accent-color:var(--accent)}
+textarea,pre{font: .88rem/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{background:var(--bg);max-block-size:28rem;overflow:auto;padding:.65rem}
+pre:empty{display:none}
+button,a{cursor:pointer;color:var(--accent);font-weight:600;margin-block:.22rem;margin-inline-end:.25rem}
+button:disabled{opacity:.6}
+.primary{background:var(--accent);color:var(--paper)}
+.danger,.fail{color:var(--danger)}
+#danger,header.production,header.production #badge{background:#ad1021;color:white;padding:.7rem}
+@media(min-width:34rem){.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}}
