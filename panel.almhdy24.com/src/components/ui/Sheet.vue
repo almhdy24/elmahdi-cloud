@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import {useSheetFocus} from '../useSheetFocus'
 // Non-modal-form container for pickers and lists: a bottom sheet on phones, a centred panel on desktop.
 // Use Dialog for anything that submits. Escape and the close button both close; focus returns to the opener.
 import {onMounted,onBeforeUnmount,ref} from 'vue'
 defineProps<{title:string}>()
 const emit=defineEmits<{close:[]}>()
 const el=ref<HTMLDialogElement>();let opener:HTMLElement|null=null
+useSheetFocus(el)
 onMounted(()=>{opener=document.activeElement as HTMLElement|null;el.value?.showModal()})
 onBeforeUnmount(()=>{opener?.focus?.()})
 </script>

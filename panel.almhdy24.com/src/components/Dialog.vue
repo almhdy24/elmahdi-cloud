@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import {useSheetFocus} from './useSheetFocus'
 import ErrorChip from './ErrorChip.vue'
 import {computed,onMounted,ref,onBeforeUnmount,nextTick} from 'vue'
 import {busy,error,errorCode,dialogCount,sessionLost} from '../api'
 const props=defineProps<{title:string;submit?:(password:string)=>Promise<unknown>;confirm?:string;password?:boolean;wide?:boolean;tone?:"default"|"danger";typed?:string;description?:string}>()
 const emit=defineEmits<{close:[]}>()
 const dialog=ref<HTMLDialogElement>(),passwordText=ref('')
+useSheetFocus(dialog)
 let opener:HTMLElement|null=null
 const match=ref('')
 const ready=computed(()=>!props.typed||match.value.trim()===props.typed)
