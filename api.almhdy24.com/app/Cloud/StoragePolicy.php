@@ -37,10 +37,22 @@ final class StoragePolicy
         Fault::check(count(array_unique($allowed))===count($allowed),'invalid_backends');
         $default=array_key_exists('default_storage',$in)?$in['default_storage']:($old['default_storage']??$allowed[0]??null);
         Fault::check($allowed?in_array($default,$allowed,true):$default===null,'invalid_storage_default');
-        $quota=Platform::number($in+['local_mb'=>$old['local_mb']??20],'local_mb',0,20);
+        $budget=new StorageBudget($db);
+        $current=$budget->currentLimit($pid,$slug);
+        $max=$budget->appMax($pid,$slug);
+        if ($max===StorageBudget::LEGACY_MAX && !$budget->settings()['enabled']) {
+            // Budget off: exactly the old rule (0 to 20 MiB, answer invalid_limit outside it).
+            $quota=Platform::number($in+['local_mb'=>$current??20],'local_mb',0,StorageBudget::LEGACY_MAX);
+        } else {
+            // Budget on: never above the computed maximum, but the value an app already has can always be kept or lowered.
+            $quota=$in['local_mb'] ?? $current ?? min(20,$max);
+            Fault::check(is_int($quota) && $quota>=0,'invalid_limit');
+            Fault::check($quota<=$max || ($current!==null && $quota<=$current),'budget_max',409);
+        }
+        $stored=StorageBudget::storeLimit($db,$pid,$slug,$quota);
         $db->query('INSERT INTO app_storage VALUES(?,?,?,?,?) ON CONFLICT(pid,app) DO UPDATE SET
             allowed_backends=excluded.allowed_backends,default_storage=excluded.default_storage,local_mb=excluded.local_mb',
-            [$pid,$slug,json_encode($allowed),$default,$quota]);
+            [$pid,$slug,json_encode($allowed),$default,$stored]);
     }
 
     public static function resolve(array $app,array $input): string

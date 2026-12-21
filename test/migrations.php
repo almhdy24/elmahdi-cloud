@@ -19,4 +19,14 @@ verify($norm($down)==='DROP TABLE IF EXISTS app_lifecycle','rollback drops only 
 // The SQLite definition used by the code has the same columns.
 preg_match('/CREATE TABLE IF NOT EXISTS app_lifecycle\((.*?),PRIMARY KEY/s',file_get_contents($dir.'../Cloud/AppLifecycle.php'),$s);
 foreach (['pid','slug','state','changed','purge_after','revoked_keys','was_enabled'] as $col) verify(str_contains($up,$col) && str_contains($s[1] ?? '',$col),'column '.$col);
+// Storage budget migration (2026-12-22): two additive tables, equal to the schema file, rollback limited to them.
+$up2=$strip(file_get_contents($dir.'migrations/2026-12-22-storage-budget.mysql.sql'));
+$down2=$strip(file_get_contents($dir.'migrations/2026-12-22-storage-budget.rollback.mysql.sql'));
+$st=array_values(array_filter(array_map('trim',explode(';',$up2))));
+verify(count($st)===2 && !preg_match('/\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|REPLACE|ALTER|RENAME|GRANT)\b/i',$up2),'budget migration: two statements, additive');
+foreach ($st as $i=>$one) {
+    preg_match('/CREATE TABLE IF NOT EXISTS (\w+)/',$one,$mm);
+    verify(preg_match('/CREATE TABLE IF NOT EXISTS '.$mm[1].' \(.*?\) ENGINE=InnoDB[^;]*;/s',$full,$m2)===1 && $norm($m2[0])===$norm($one),'budget table '.$mm[1].' equals the schema file');
+}
+verify(preg_match_all('/DROP TABLE IF EXISTS (\w+)/',$down2,$dm) && $dm[1]===['app_local_limit','storage_budget'] && !preg_match('/\b(DELETE|TRUNCATE|ALTER)\b/i',$down2),'budget rollback drops only its two tables');
 echo "PASS migrations are additive, match control-mysql.sql, rollback is limited\n";

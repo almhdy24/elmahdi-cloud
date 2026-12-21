@@ -143,6 +143,7 @@ final class Projects
         Fault::check(is_string($section));
         $report=$section==='analytics' && isset($in['report']);
         $out+=$this->platform()->view($id,$report?'analytics-report':$section);
+        if (in_array($section,['apps','settings','storage','overview'],true)) $out['storage_budget']=(new StorageBudget($this->db,$this->root))->summary($id);
         if ($report) {
             Fault::check(is_array($in['report']));
             $out['report']=Analytics::report($this->db,$p+['id'=>$id],$in['report']);
@@ -221,6 +222,11 @@ final class Projects
         $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects WHERE '.$this->trash()->live().' ORDER BY rowid LIMIT 1');
         $project = Fault::slug($in['project'] ?? $first['project'] ?? '');
         $env = Fault::slug($in['env'] ?? $first['env'] ?? 'prod');
+        if (in_array($action,['storage-budget','storage-budget-settings'],true)) {
+            $p=$this->find($project,$env);
+            $budget=new StorageBudget($this->db,$this->root);
+            return $action==='storage-budget' ? $budget->summary($p['id']) : $budget->save($p['id'],$in);
+        }
         if (in_array($action,['disk','disk-settings'],true)) {
             $p=$this->find($project,$env);
             $logs=defined('WRITEPATH')?WRITEPATH.'logs':null;
@@ -319,7 +325,7 @@ final class Projects
                     foreach ($services as $name) Fault::check(is_string($name));
                 }
                 Fault::check(is_bool($in['enabled'] ?? null) && is_array($services) && array_is_list($services)
-                    && !array_diff($services,['config','auth','database','storage','licenses']) && count($services)<=5 && $quota>=1 && $quota<=20);
+                    && !array_diff($services,['config','auth','database','storage','licenses']) && count($services)<=5 && $quota>=1 && ($quota<=(new StorageBudget($this->db,$this->root))->envQuotaMax() || $quota===(int)$p['quota']));
                 $registration=$in['registration'] ?? !in_array('closed_registration',$p['services'],true);
                 Fault::check(is_bool($registration));
                 if (!$registration) $services[]='closed_registration';

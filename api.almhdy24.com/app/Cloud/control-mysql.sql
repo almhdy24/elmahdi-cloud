@@ -256,3 +256,14 @@ CREATE TABLE IF NOT EXISTS app_lifecycle (
  purge_after BIGINT NULL, revoked_keys TEXT NOT NULL, was_enabled BIGINT NOT NULL,
  PRIMARY KEY (pid, slug), CHECK (state IN ('archived','pending_delete'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS storage_budget (
+ id BIGINT NOT NULL, enabled BIGINT NOT NULL, quota_mb BIGINT NULL, reserve_mb BIGINT NULL, share_pct BIGINT NOT NULL,
+ margin_mb BIGINT NOT NULL, version BIGINT NOT NULL, updated BIGINT NOT NULL,
+ PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_local_limit (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, mb BIGINT NOT NULL,
+ PRIMARY KEY (pid, app), CHECK (mb >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

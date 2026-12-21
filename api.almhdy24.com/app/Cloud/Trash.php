@@ -224,7 +224,7 @@ class Trash
             ['push_devices','pid=?'],['push_topics','pid=?'],['push_messages','pid=?'],['push_tokens_cache','pid=?'],
             ['crashes','pid=?'],['crash_days','pid=?'],
             ['email_log','pid=?'],['email_suppression','pid=?'],['email_events','pid=?'],['email_settings','pid=?'],
-            ['usage_daily','pid=?'],['notices','pid=?'],['ai_routes','pid=?'],['app_storage','pid=?'],
+            ['usage_daily','pid=?'],['notices','pid=?'],['ai_routes','pid=?'],['app_storage','pid=?'],['app_local_limit','pid=?'],
             ['remote_cleanup','id IN (SELECT id FROM remote_files WHERE pid=?)'],['remote_files','pid=?'],['connectors','pid=?'],
             ['app_lifecycle','pid=?'],['app_keys','pid=?'],['keys','pid=?'],['apps','pid=?'],['releases','pid=?'],['audit','pid=?'],
         ];

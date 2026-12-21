@@ -51,8 +51,9 @@ final class DiskMeasurement
                 'by_category'=>self::EMPTY,'apps'=>[],'unattributed_bytes'=>0];
             $this->paths[$id]=[$id,null];
         }
-        foreach ($this->db->rows('SELECT a.pid,a.slug,a.share_data,a.storage_mb,s.local_mb FROM apps a
-            LEFT JOIN app_storage s ON a.pid=s.pid AND a.slug=s.app') as $a) {
+        [$lm,$lj]=StorageBudget::limitSql($this->db);
+        foreach ($this->db->rows("SELECT a.pid,a.slug,a.share_data,a.storage_mb,$lm FROM apps a
+            LEFT JOIN app_storage s ON a.pid=s.pid AND a.slug=s.app$lj") as $a) {
             $id=$a['pid'];
             $slug=$a['slug'];
             $this->projects[$id]['apps'][$slug]=['slug'=>$slug,'local_mb'=>$a['local_mb']??20,'storage_mb'=>$a['storage_mb'],

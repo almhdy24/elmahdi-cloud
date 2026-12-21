@@ -36,8 +36,9 @@ final class Platform
     public function app(string $pid,string $slug,bool $active=true): array
     {
         Fault::check($this->installed(),'unknown_app',404);
-        $row=$this->db->one('SELECT a.*,s.allowed_backends,s.default_storage,s.local_mb FROM apps a
-            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? AND a.slug=?',[$pid,Fault::slug($slug)]);
+        [$lm,$lj]=StorageBudget::limitSql($this->db);
+        $row=$this->db->one("SELECT a.*,s.allowed_backends,s.default_storage,$lm FROM apps a
+            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug$lj WHERE a.pid=? AND a.slug=?",[$pid,Fault::slug($slug)]);
         Fault::check((bool)$row,'unknown_app',404);
         if ($active && !$row['enabled']) {
             // An archived app answers with its own code, so a client can tell it from a mistyped App ID or a paused app.
@@ -49,8 +50,9 @@ final class Platform
 
     public function view(string $pid,string $section): array
     {
-        $out=['apps'=>$this->db->rows('SELECT a.*,s.allowed_backends,s.default_storage,s.local_mb FROM apps a
-            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? ORDER BY a.slug',[$pid]),
+        [$lm,$lj]=StorageBudget::limitSql($this->db);
+        $out=['apps'=>$this->db->rows("SELECT a.*,s.allowed_backends,s.default_storage,$lm FROM apps a
+            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug$lj WHERE a.pid=? ORDER BY a.slug",[$pid]),
             'allowed_scopes'=>[...Projects::SCOPES,...self::EXTRA]];
         $out['apps']=array_map([StoragePolicy::class,'decode'],$out['apps']);
         if ($this->db->has('table','app_lifecycle')) {
