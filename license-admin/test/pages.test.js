@@ -130,3 +130,27 @@ test('users lookup returns JSON for the issue form and is escaped by the client 
     assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|eval\(/.test(js.text));
   } finally { await t.close(); }
 });
+
+test('filtered CSV requires login, exports all pages and quotes spreadsheet cells', async () => {
+  const t = await start();
+  try {
+    const query = '?search=match&status=pending&mode=device';
+    assert.notEqual((await t.client.get('/licenses.csv')).status, 200);
+    await t.client.login();
+    for (let i = 0; i < 100; i++) t.fake.seed.license({ label: 'match' });
+    const last = t.fake.seed.license({ label: '=match,"X"', created: 1, subject: 'private' });
+    t.fake.seed.license({ label: 'other' });
+    t.fake.seed.license({ label: 'match account', mode: 'account' });
+    t.fake.seed.license({ label: 'match revoked', revoked: 1 });
+    const list = await t.client.get('/licenses' + query);
+    assert.match(list.text, /part of a label/);
+    assert.match(list.text, /data-copy-text="match \/ [a-f0-9]+"/);
+    assert.ok(list.text.includes('/licenses.csv' + query.replaceAll('&', '&amp;')));
+    const csv = await t.client.get('/licenses.csv' + query + '&offset=25');
+    assert.match(csv.headers.get('content-type'), /^text\/csv/);
+    assert.equal(csv.text.trim().split('\r\n').length, 102);
+    assert.ok(csv.text.includes(last.id));
+    assert.ok(csv.text.includes(`"'=match,""X"""`));
+    assert.doesNotMatch(csv.text, /other|private|account|revoked|lic_|ecs_/);
+  } finally { await t.close(); }
+});

@@ -117,7 +117,8 @@ ${notice ? h`<div class="banner ok" role="status"><p>${notice}</p></div>` : ''}$
     const now = ctx.now;
     return h`<div class="tablewrap"><table class="t"><thead><tr><th>Label</th><th>Status</th><th>Mode</th><th>Seats</th><th>Expires</th><th>Created</th></tr></thead><tbody>
 ${rows.map((r) => { const id = str(r.id); const devices = arr(r.devices).length; const seats = int(r.seats);
-      return h`<tr><td data-label="Label"><a href="/licenses/${encodeURIComponent(id)}">${ut(r.label, 80) }</a><br><span class="faint mono small">${clip(id, 32)}</span></td>
+      return h`<tr><td data-label="Label"><a href="/licenses/${encodeURIComponent(id)}">${ut(r.label, 80) }</a><br><span class="faint mono small">${clip(id, 32)}</span>
+<button type="button" class="mini" data-copy-text="${clip(r.label, 80)} / ${clip(id, 32)}">Copy label / ID</button></td>
 <td data-label="Status">${statusChip(r.status)}</td><td data-label="Mode">${own(MODES, r.mode) || clip(str(r.mode), 20) || '—'}</td>
 <td data-label="Seats">${r.mode === 'account' ? raw('<span class="faint">—</span>') : `${devices} of ${seats}`}</td>
 <td data-label="Expires">${r.expires === null || r.expires === undefined ? 'Permanent' : time(r.expires, now)}</td><td data-label="Created">${time(r.created, now, { withRelative: false })}</td></tr>`; })}</tbody></table></div>`;
@@ -126,7 +127,7 @@ ${rows.map((r) => { const id = str(r.id); const devices = arr(r.devices).length;
   function licenses(ctx, { rows, filters, offset, limit, more, flash }) {
     const f = filters;
     const opt = (map, cur) => Object.entries(map).map(([k, v]) => h`<option value="${k}"${k === cur ? raw(' selected') : ''}>${Array.isArray(v) ? v[1] : v}</option>`);
-    return page(ctx, { title: 'Licenses', active: 'licenses', flash: flashBanner(flash), content: h`${head('Licenses', 'Search, filter and open a license.', h`<a class="btn primary" href="/licenses/new">Issue license</a>`)}
+    return page(ctx, { title: 'Licenses', active: 'licenses', flash: flashBanner(flash), content: h`${head('Licenses', 'Search by part of a label or an exact license ID or user ID.', h`<a class="btn" href="/licenses.csv${qs(f)}">Export CSV</a><a class="btn primary" href="/licenses/new">Issue license</a>`)}
 <form class="filters" method="get" action="/licenses" role="search"><label class="grow">Search<input name="search" value="${f.search}" maxlength="80" placeholder="Label, license ID or user ID" dir="auto"></label>
 <label>Status<select name="status"><option value="">Any</option>${opt(STATUS, f.status)}</select></label>
 <label>Mode<select name="mode"><option value="">Any</option>${opt(MODES, f.mode)}</select></label>

@@ -4,6 +4,8 @@ A small admin panel for the licenses of your own apps, using the license admin A
 
 Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue license (the one-time `lic_` code is shown once with a Copy button), replacement code, Extend, Release device, Cancel code, Revoke (type the label or ID), Trials (reset by trial or account), Users search.
 
+On Licenses, search by partial label or exact license or user ID. Copy label / ID copies both values. Export CSV downloads all pages of the applied filters with UTC dates and no code, user or device fields. A blank expiry means permanent.
+
 ## 1. Get the server key (console)
 
 1. **Project settings > Services:** tick **Licenses** (and **Authentication** if you want account licenses and user search), **Save changes**, confirm.

@@ -232,11 +232,38 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
 
   const offsetOf = (url) => { const n = Number(url.searchParams.get('offset') || 0); return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : 0; };
 
+  function csvCell(value) {
+    const text = str(value).replace(/(?:lic_|ecs_)[a-zA-Z0-9_-]{16,}/g, '[redacted]');
+    const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  }
+
+  async function exportLicenses(ctx, filters) {
+    const lines = ['ID,Label,Status,Mode,Seats,Created (UTC),Expires (UTC)'];
+    const date = (seconds) => Number.isInteger(seconds) && seconds > 0 && seconds <= 8640000000000
+      ? new Date(seconds * 1000).toISOString() : '';
+    let offset = 0;
+    for (;;) {
+      const page = await read('list', { ...filters, limit: 100, offset });
+      const rows = arr(page.licenses).map(obj);
+      for (const r of rows) {
+        lines.push([r.id, r.label, r.status, r.mode, r.seats, date(r.created), date(r.expires)].map(csvCell).join(','));
+      }
+      if (!page.more) break;
+      offset += rows.length;
+      if (!rows.length || offset > 100000) throw new AppError('invalid_response');
+    }
+    send(ctx, 200, lines.join('\r\n') + '\r\n', 'text/csv; charset=utf-8',
+      { 'Content-Disposition': 'attachment; filename="licenses.csv"' });
+  }
+
   H.licenses = async (ctx) => {
     const q = ctx.url.searchParams;
     const filters = { search: str(q.get('search')).trim().slice(0, 80), status: STATUSES.includes(q.get('status')) ? q.get('status') : '', mode: MODES.includes(q.get('mode')) ? q.get('mode') : '' };
+    const applied = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+    if (ctx.url.pathname === '/licenses.csv') return exportLicenses(ctx, applied);
     const offset = offsetOf(ctx.url);
-    const r = await read('list', { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), limit: PAGE, offset });
+    const r = await read('list', { ...applied, limit: PAGE, offset });
     html(ctx, 200, views.licenses(ctx, { rows: arr(r.licenses).map(obj), filters, offset, limit: PAGE, more: !!r.more, flash: q.get('ok') }));
   };
 
@@ -393,6 +420,7 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
     ['POST', /^\/logout$/, H.logout, 'auth'],
     ['POST', /^\/logout-all$/, H.logoutAll, 'auth'],
     ['GET', /^\/$/, H.dashboard, 'auth'],
+    ['GET', /^\/licenses\.csv$/, H.licenses, 'auth'],
     ['GET', /^\/licenses$/, H.licenses, 'auth'],
     ['GET', /^\/licenses\/new$/, H.newForm, 'auth'],
     ['POST', /^\/licenses\/new$/, H.issue, 'auth'],
