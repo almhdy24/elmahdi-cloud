@@ -205,8 +205,8 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 @media(max-width:1023px){
  :root{--target:48px}
  #shell,#shell.prod{padding-block-end:calc(80px + env(safe-area-inset-bottom))}
- .workspace{padding:16px}
- .ui-card{padding:16px}
+ .workspace{padding:var(--space-4)}
+ .ui-card{padding:var(--space-4)}
  .phone-tabs{background:var(--surface-2);border-block-start:1px solid var(--line);padding-block:0 env(safe-area-inset-bottom);align-items:stretch;min-block-size:80px;box-shadow:none}
  .phone-tabs a,.phone-tabs button{flex-direction:column;justify-content:center;gap:4px;min-block-size:80px;padding:12px 4px 16px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.5px;color:var(--muted);background:transparent;box-shadow:none;border-radius:0}
  .phone-tabs a:hover,.phone-tabs button:hover{background:transparent}
@@ -267,3 +267,12 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
 .rows li>:first-child{flex:1 1 8rem;min-inline-size:0;overflow-wrap:anywhere}
 .rows li .time-btn{flex:0 1 auto;white-space:normal;text-align:end;max-inline-size:100%}
 .rows li code.iso{flex:1 0 100%;order:3;overflow-wrap:anywhere;padding-block-end:4px}
+
+/* Keep long names and minimum-content widths inside their card. */
+.workspace :is(.ui-card,.tools,.row,.panes,.page-head)>*,
+.crumbs li,.ui-sheet-head h2{min-inline-size:0;overflow-wrap:anywhere}
+@media(max-width:630px){
+ .workspace h1{font-size:22px;line-height:28px}
+ .workspace :is(.row,.tools){gap:var(--space-2)}
+ .workspace .ui-card-title{margin-block-end:var(--space-3)}
+}
