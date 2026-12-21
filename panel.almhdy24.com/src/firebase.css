@@ -203,17 +203,18 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 /* Phone: Material 3 navigation bar, bottom sheets, 48px targets */
 .tab-ind{display:grid;place-items:center;inline-size:64px;block-size:32px;border-radius:16px;transition:background-color .15s}
 @media(max-width:1023px){
- :root{--target:48px}
- #shell,#shell.prod{padding-block-end:calc(80px + env(safe-area-inset-bottom))}
+ :root{--target:48px;--tab-height:80px;--nav-clearance:calc(var(--tab-height) + 1px + env(safe-area-inset-bottom,0px) + var(--space-4))}
+ html:has(.phone-tabs){scroll-padding-block-end:var(--nav-clearance)}
+ #shell,#shell.prod{padding-block-end:var(--nav-clearance)}
  .workspace{padding:var(--space-4)}
  .ui-card{padding:var(--space-4)}
- .phone-tabs{background:var(--surface-2);border-block-start:1px solid var(--line);padding-block:0 env(safe-area-inset-bottom);align-items:stretch;min-block-size:80px;box-shadow:none}
- .phone-tabs a,.phone-tabs button{flex-direction:column;justify-content:center;gap:4px;min-block-size:80px;padding:12px 4px 16px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.5px;color:var(--muted);background:transparent;box-shadow:none;border-radius:0}
+ .phone-tabs{background:var(--surface-2);border-block-start:1px solid var(--line);padding-block:0 env(safe-area-inset-bottom);align-items:stretch;min-block-size:var(--tab-height);box-shadow:none}
+ .phone-tabs a,.phone-tabs button{flex-direction:column;justify-content:center;gap:4px;min-block-size:var(--tab-height);padding:12px 4px 16px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.5px;color:var(--muted);background:transparent;box-shadow:none;border-radius:0}
  .phone-tabs a:hover,.phone-tabs button:hover{background:transparent}
  .phone-tabs a[aria-current=page],.phone-tabs button[aria-expanded=true]{background:transparent;box-shadow:none;color:var(--text)}
  .phone-tabs a[aria-current=page] .tab-ind,.phone-tabs button[aria-expanded=true] .tab-ind{background:var(--accent-soft);color:var(--accent-ink)}
  button:not(.icon-btn):not(.copy-mini),.ui-btn{min-block-size:48px}
- #shell .phone-tabs a,#shell .phone-tabs button{min-block-size:80px}
+ #shell .phone-tabs a,#shell .phone-tabs button{min-block-size:var(--tab-height)}
  .ui-seg button{min-block-size:48px}
  .icon-btn,.owner-menu summary{inline-size:44px;block-size:44px;min-block-size:44px}
  .searchbox{inline-size:44px;min-block-size:44px;padding:0;margin:0}
