@@ -112,12 +112,6 @@ td:last-child{white-space:normal}td bdi{min-width:0}aside>*,nav{flex-shrink:0}#c
 @media(max-width:700px){
  .analytics .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
  .analytics .filters label{min-width:0}.filters .presets{grid-column:1/-1}.presets button{flex:1}
- .analytics .scroll table{display:table;width:100%;font-size:14px}
- .analytics .scroll thead{position:static;clip-path:none;width:auto;height:auto}
- .analytics .scroll tbody{display:table-row-group}.analytics .scroll tr{display:table-row}
- .analytics .scroll td,.analytics .scroll th{display:table-cell;text-align:start;white-space:nowrap;padding:9px 8px}
- .analytics .scroll td::before{display:none}
- .analytics .scroll :is(td,th):first-child{position:sticky;inset-inline-start:0;background:var(--bg);z-index:1;border-inline-end:1px solid var(--line)}
 }
 dialog.destructive{border-block-start:5px solid var(--danger)}
 .danger-action,.danger-action:hover{background:var(--danger);color:var(--surface);border-color:var(--danger)}
