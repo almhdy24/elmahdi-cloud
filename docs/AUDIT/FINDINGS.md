@@ -11,9 +11,9 @@ all keys were rotated).
 |---|---|---|---|---|
 | Critical | 0 | 0 | 0 | 0 |
 | High | 1 | 1 | 0 | 0 |
-| Medium | 3 | 1 | 1 | 1 |
+| Medium | 4 | 1 | 2 | 1 |
 | Low | 6 | 0 | 5 | 1 |
-| Info | 5 | 0 | 5 | 0 |
+| Info | 6 | 0 | 6 | 0 |
 
 ## High
 
@@ -40,6 +40,11 @@ all keys were rotated).
 - **Where:** `Connectors.php:10` (`SERVICES`, row key `(pid, service)`), `PushAdmin.php:293` and `:458` (`credential($this->project['id'])`).
 - **Scenario:** two apps of one environment that belong to different Firebase projects cannot both send: a push for app B signs with app A's service account and FCM answers `fcm_denied` or, worse, targets the wrong project. Waraqatak is the only app today, so nothing is broken now.
 - **Status:** open (feature). Needs `connectors` rows keyed by app (`fcm:<slug>`) and a console field; not done because it changes the vault key and every push path.
+
+### F-11 Environment backups live on the same disk as the data (data-loss risk)
+- **Where:** `Projects.php::apply` case `backup` writes `<pid>.backup`, `.2.backup`, `.3.backup` next to `<pid>.sqlite`; `view` returns only `created`, `bytes` and `digest`; the console (`pages/Activity.vue`) can create and restore but not download.
+- **Scenario:** a full disk, a deleted `writable/cloud` folder or a lost host takes the data and every backup together. Backup and restore themselves are covered by `test/app-backup.php`, `test/feedback.php`, `test/database.php` and `test/audit.php`.
+- **Status:** open (feature). Needs a download route (owner session + password) or a copy job to R2. Until then copy `writable/cloud/` off the host (documented in `DEPLOY_NOTES.md`).
 
 ## Low
 
