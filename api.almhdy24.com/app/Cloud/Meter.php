@@ -53,12 +53,30 @@ final class Meter
         $events=$in['events']??null;
         Fault::check(is_array($events) && array_is_list($events) && count($events)>=1 && count($events)<=25,'invalid_events');
         foreach ($events as $e) Fault::check(is_string($e) && preg_match('/^[a-z][a-z0-9_]{1,39}$/D',$e),'invalid_event');
-        $this->db->atomic(function () use ($events) {
-            foreach (array_count_values($events) as $name=>$count) $this->add('event.'.$name,$count);
-            $row=$this->db->one("SELECT count(*) n FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric LIKE 'event.%'",
-                [$this->app['pid'],$this->app['slug'],$this->day]);
-            Fault::check($row['n']<=40,'event_limit',429);
+        $accepted=0;
+        $dropped=0;
+        $this->db->atomic(function () use ($events,&$accepted,&$dropped) {
+            // At most 40 distinct names a day. A name already counted today always passes; a new name passes while there is room.
+            // Names beyond the cap are dropped one by one, so the valid names of the same batch are never lost with them.
+            $known=array_column($this->db->rows("SELECT metric FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric LIKE 'event.%'",
+                [$this->app['pid'],$this->app['slug'],$this->day]),'metric');
+            $room=40-count($known);
+            $seen=array_flip($known);
+            $take=[];
+            foreach ($events as $name) {
+                $metric='event.'.$name;
+                if (!isset($seen[$metric])) {
+                    if ($room<=0) { $dropped++; continue; }
+                    $room--;
+                    $seen[$metric]=true;
+                }
+                $take[$name]=($take[$name] ?? 0)+1;
+                $accepted++;
+            }
+            // Nothing could be counted: the same answer as before, so the client knows the whole batch was refused.
+            if ($accepted===0) throw new Fault('event_limit',429);
+            foreach ($take as $name=>$count) $this->add('event.'.$name,$count);
         });
-        return ['accepted'=>count($events)];
+        return ['accepted'=>$accepted]+($dropped>0?['dropped'=>$dropped]:[]);
     }
 }
