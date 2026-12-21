@@ -276,3 +276,13 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
  .workspace :is(.row,.tools){gap:var(--space-2)}
  .workspace .ui-card-title{margin-block-end:var(--space-3)}
 }
+@media(max-width:630px){
+ #shell.prod{--top:82px}
+ .topstack .prod-band{block-size:26px;font-size:12px;gap:var(--space-1);padding-inline:var(--space-2)}
+ .topstack .prod-band span:first-of-type,.appbar .brand{display:none}
+ .appbar .scope-pill{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;gap:0 var(--space-1);padding-block:var(--space-1);line-height:20px}
+ .scope-pill .proj{max-inline-size:100%}
+ .appbar .scope-pill .env{font-size:12px;padding:1px var(--space-2);max-inline-size:100%;overflow:hidden;text-overflow:ellipsis}
+ .scope-pill svg{grid-column:2;grid-row:1/3}
+ .appbar :is(.icon-btn,.searchbox,.session-tools){flex-shrink:0}
+}

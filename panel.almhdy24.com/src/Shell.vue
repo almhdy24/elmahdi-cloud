@@ -96,12 +96,12 @@ function skip(){document.getElementById('page')?.focus()}
 <div v-else-if="session" id="shell" :class="{prod:isProd}">
  <a class="skip" href="#page" @click.prevent="skip">Skip to content</a>
  <div class="topstack" :class="{scrolled}">
- <div v-if="isProd" class="prod-band" role="status"><Icon name="alert" :size="16"/><b>PROD</b> <span>You are in Production. Any change here reaches real app users.</span></div>
+ <div v-if="isProd" class="prod-band" role="status" title="You are in Production. Any change here reaches real app users." aria-label="You are in Production. Any change here reaches real app users."><Icon name="alert" :size="16"/><b>PROD</b> <span>You are in Production. </span><span>Any change here reaches real app users.</span></div>
   <header class="appbar">
    <button class="icon-btn menu-btn" aria-label="Open menu" @click="sheet='more'"><NavIcon name="menu"/></button>
    <RouterLink class="brand" :to="link('overview')" aria-label="Elmahdi Cloud home"><b>EC</b><span>Elmahdi Cloud</span></RouterLink>
    <Icon v-if="view" class="crumb-sep" name="forward" :size="20"/>
-   <button v-if="view" class="scope-pill" aria-label="Switch project and environment" @click="sheet='scope'">
+   <button v-if="view" class="scope-pill" :aria-label="'Switch project and environment, '+p.name+', '+formatEnv(ctx.env)" @click="sheet='scope'">
     <bdi class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
    <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
