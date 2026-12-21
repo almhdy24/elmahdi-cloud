@@ -16,6 +16,19 @@ Nothing here was deployed, and nothing in this audit touched a live server. Foll
 
 If you later add polish commits on a separate branch: `git switch ux/panel-mobile-polish && git rebase audit/fixes`, run the type check and UI test, rebuild one panel zip from that branch, deploy only that one.
 
+## Storage budget (branch `feat/storage-budget`, built on `audit/fixes`)
+
+What it adds: a computed maximum for each app's Local file limit (and for the environment quota) instead of the fixed 20 MiB, shown in the console with its reason, a safety margin on real free disk space, and a larger SQLite data-store ceiling while it is on. It is **off by default**: until you turn it on in the console every limit is exactly what it is today. Read `docs/STORAGE_LIMITS.md` for every limit, the formula and the inconsistencies found.
+
+Ordered steps (add them to section 4; the same zips contain the whole audit work plus this):
+1. Back up as in section 1 (`owner.php` offline, `writable/cloud/`, MySQL export).
+2. Extract the API patch over the API root, then import **only** `app/Cloud/migrations/2026-12-22-storage-budget.mysql.sql` in phpMyAdmin (two `CREATE TABLE IF NOT EXISTS`, safe twice, nothing is dropped or changed). SQLite control database: nothing to run. Until the import, saving the budget answers `budget_schema_outdated` and everything else works as before.
+3. Extract the panel zip, hard-refresh.
+4. **Your numbers to enter after deploying** (Usage and disk page): press **Measure now** once, then in "Storage budget for app files" choose **Edit storage budget**: tick "Use the storage budget", **Hosting quota = 2048** (your 2 GiB), reserved space empty (automatic) or a number you choose, share 67, safety margin 100. Save. Then raise an app's Local limit in Apps, Edit, and the maximum shown under the field explains itself.
+5. With a 2 GiB quota and about 200 MiB reserved, the pool is 1238 MiB. Remember that backups are full copies of the data store (up to four are kept): if app files grow towards the pool, move large or growing files to Cloudflare R2.
+
+Rollback: `app/Cloud/migrations/2026-12-22-storage-budget.rollback.mysql.sql` drops the two tables (apps with limits above 20 MiB fall back to 20 MiB; files stay). Turning the budget off in the console is enough in most cases.
+
 ## 1. Back up first
 
 1. Copy the whole `writable/cloud/` folder off the host (`owner.php`, every `*.sqlite`, every `*.backup`). Console backups live in that folder, so they are not off-host until you copy them or use Activity > Backups > Download (section 7).
