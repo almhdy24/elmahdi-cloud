@@ -39,4 +39,16 @@ final class Budget
             fclose($file);
         }
     }
+
+    /** Read-only view of one bucket for the owner diagnostic: requests counted in the current minute and seconds until it resets. */
+    public static function peek(string $root,string $group,string $client): ?array
+    {
+        $id=hash('sha256',$group."\0".$client);
+        $path=$root.'rate-'.substr($id,0,2);
+        if (!is_file($path)) return null;
+        $rows=json_decode((string)file_get_contents($path),true,4);
+        $row=is_array($rows) ? ($rows[$id] ?? null) : null;
+        if (!is_array($row) || $row[0]<=time()) return null;
+        return ['used'=>(int)$row[1],'resets_in'=>$row[0]-time()];
+    }
 }

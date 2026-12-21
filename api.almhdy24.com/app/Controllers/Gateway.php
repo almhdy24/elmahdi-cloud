@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -137,6 +137,10 @@ final class Gateway extends BaseController
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
             if ($done!==null) return $done;
+            if ($action==='client-info') {   // owner session only (Owner::handle ran above); never writes
+                $ip=$this->request->getIPAddress();
+                return ClientInfo::describe($_SERVER,$ip,config('App')->proxyIPs,'owner',120,Budget::peek($this->projects->root,'owner',$ip));
+            }
             if (in_array($action,['push-send','push-purge'],true) && ($in['dry_run'] ?? false)!==true) {
                 // Sending and purging are not repeatable by accident: a key is required, and a replay returns the stored answer.
                 $key=$this->request->getHeaderLine('Idempotency-Key');
