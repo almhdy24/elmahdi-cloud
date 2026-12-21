@@ -104,8 +104,10 @@ function report(row,q,key,res,ok,opts){
   if(opts.temporary && visible.body.secret) show({...visible,body:{secret:'Temporary key hidden'}})
   else show(visible)
   // Keep free-form payloads out of the persistent/exportable log. Details are transient.
+  const privateValues=[...fields.map(v),$('password').value,q.body.password,q.body.secret,q.body.code,session,key].filter(x=>typeof x==='string'&&x.length>5)
+  const scrub=text=>privateValues.reduce((s,secret)=>s.replaceAll(secret,'[hidden]'),text.replace(/ec[ps]_[0-9a-f]{64}/g,mask))
   const redact=(name,value)=>/password|secret|otp|token|access|refresh|cookie|signature|installation|fingerprint|binary|payload|^code$/i.test(name)?
-    '[hidden]':typeof value==='string'?value.replace(/ec[ps]_[0-9a-f]{64}/g,mask):value
+    '[hidden]':typeof value==='string'?scrub(value):value
   entry(title,JSON.stringify({method:q.method,fields:q.body,upload:q.file?.name,response:visible},redact,2).slice(0,16000),!ok)
 }
 async function post(url,q,headers={}){
@@ -205,7 +207,7 @@ on('cap',async call=>{
   const names=Array.from({length:41},(_,i)=>'lab_limit_'+i)
   for(let i=0;i<41;i+=20){
     const r=await call('events',{events:names.slice(i,i+20)},{expect:[200,429]})
-    if(r.status===429) break
+    if(r.status===429){put('status','Distinct-name probe · '+r.body.code);break}
   }
 },true)
 on('report',(call,c)=>call('owner/view',{section:'analytics',report:{app:c.app}}))
@@ -236,14 +238,32 @@ function template(){
   const prefix={A:root,E:root.split('/apps/')[0]+'/',O:'/api/v1/owner/',Root:''}[r.base]
   const samples={
     'database/{collection}':{op:'list',limit:10},storage:{op:'list'},objects:{op:'list'},'app-storage':{op:'list',backend:'local'},
-    view:{section:'overview'},application:application(c.app),events:{events:words('events')},mail:mail(),
+    login:{otp:''},view:{section:'overview'},application:application(c.app),
+    create:{name:'Lab test',description:''},issue:{app:c.app,kind:v('kind'),scopes:words('scope')},
+    revoke:{key_id:v('kid')},rotate:{key_id:v('kid')},
+    collection:{name:'lab-notes',target:c.app,schema:{title:'string'}},
+    document:{collection:'lab-notes',target:c.app,op:'list'},
+    file:{target:c.app,op:'list'},user:{target:c.app,op:'disconnect',id:''},
+    draft:{draft:[{key:'lab_flag',type:'boolean',default:false,rules:[]}]},
+    publish:{reason:'lab-test'},rollback:{reason:'lab-test',revision:1},
+    'trial-settings':{app:c.app,enabled:true,days:1,features:['pro']},
+    'license-policy':{guards:[]},'backup-stats':{app:c.app},
+    'backup-settings':{app:c.app,enabled:true,max_bytes:4096,versions:2,user_quota:8192,app_quota:65536},
+    'feedback/send':{message:v('message')},'feedback-get':{id:v('ticket')},'feedback-delete':{id:v('ticket')},
+    'feedback-update':{id:v('ticket'),status:'open',labels:[],note:''},
+    'push-devices':{app:c.app},'push/register':{platform:'android',token:tag()+hex()},
+    'push/topics':{subscribe:['lab_test']},'push/preferences':{enabled:true},
+    'auth/register':{email:tag()+'@example.invalid',password:'',device:tag()},
+    'auth/login':{email:'',password:'',device:tag()},'auth/profile':{name:tag()},
+    'auth/request-reset':{email:v('recipient')},'auth/request-verification':{email:v('recipient')},
+    'licenses/admin/users-search':{search:'lab-'},events:{events:words('events')},mail:mail(),
     crash:{version:'1.0',message:'lab-example'},'feedback-reply':{id:v('ticket'),body:v('message'),notify:false},
     'licenses/admin/issue':{label:tag(),mode:'device',features:['pro'],seats:1,days:1},
     'licenses/redeem':{code:'',name:tag()},ai:{route:v('ai'),prompt:'lab-test. Reply OK'},
     'push-send':{app:c.app,title:v('subject'),body:v('message'),dry_run:true,audience:{type:'installation',installation:v('installation')}}
   }
   fill({path:prefix+r.path.replace('{app}',c.app).replace('{collection}','lab-notes'),headers:'{}',
-    method:r.methods.split('/').at(-1),which:['T','S'].includes(r.auth)?'server':'public',body:pretty(samples[r.path]||{}),file:''})
+    method:r.methods.split('/').at(-1),which:['T','S'].includes(r.auth)?'server':'public',body:pretty(samples[r.path]||(/^licenses\/admin\/(get|invite|events|revoke|cancel)$/.test(r.path)?{id:''}:{})),file:''})
   put('hint',[r.auth,r.scope,r.input,'→ '+r.output,r.source].join(' · '))
 }
 $('service').onchange=routes

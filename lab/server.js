@@ -3,6 +3,7 @@ const http = require('node:http')
 const https = require('node:https')
 const dns = require('node:dns/promises')
 const fs = require('node:fs')
+const {createHash} = require('node:crypto')
 const net = require('node:net')
 
 const presets = ['http://127.0.0.1:8788','https://api.almhdy24.com']
@@ -149,8 +150,22 @@ async function send(u,ip,q,headers,data){
     req.end(data)
   })
 }
+function bindings(){
+  const known=new Map()
+  const digest=key=>createHash('sha256').update(key).digest('hex')
+  return (q,row,headers)=>{
+    const target=JSON.stringify([q.base,q.project,q.env,q.app])
+    const key=row.base==='A' && row.auth!=='signed' && headers['x-project-key']
+    if(key) check((known.get(digest(key))??target)===target,'Known app key belongs to another target')
+    return result=>{
+      if(result.status!==200&&result.status!==201)return
+      const issued=row.base==='O'&&['application','issue','rotate'].includes(row.path)&&result.body.secret
+      if(issued||key) known.set(digest(issued||key),target)
+    }
+  }
+}
 function start(port=8787){
-  const allowed=new Set(presets)
+  const allowed=new Set(presets),bind=bindings()
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -181,7 +196,10 @@ function start(port=8787){
       check(req.url==='/proxy')
       const row=guard(q,allowed),u=origin(q.base)
       check(u.host!==host)
-      json(await forward(u,await address(u),q,row,req.headers))
+      const remember=bind(q,row,req.headers)
+      const result=await forward(u,await address(u),q,row,req.headers)
+      if(q.method!=='OPTIONS') remember(result)
+      json(result)
     }catch(e){
       res.statusCode=400
       json({error:e.safe?e.message:'Request failed. Check target, data and API availability.'})
@@ -189,7 +207,7 @@ function start(port=8787){
   })
   return server.listen(port,'127.0.0.1')
 }
-module.exports={start,guard,origin,address,publicIP,presets,catalog}
+module.exports={bindings,start,guard,origin,address,publicIP,presets,catalog}
 if(require.main===module){
   const port=Number(process.argv[2]||process.env.LAB_PORT||8787)
   start(port).on('listening',()=>console.log('Lab http://127.0.0.1:'+port+'/'))

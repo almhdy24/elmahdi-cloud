@@ -19,7 +19,12 @@ export function client(c,catalog,credentials,post,authorize,report){
     const transport={}
     let key=''
     if(owner){
-      if(row.input.startsWith('V')&&body.version===undefined){
+      if(['revoke','rotate'].includes(action)){
+        const keys=await call('owner/view',{section:'keys'})
+        if(!keys.body.keys?.some(k=>k.id===body.key_id&&k.app===c.app&&!k.revoked))
+          throw Error('Select an active key of this app')
+      }
+      if(row.input.startsWith('V')&&body.version===undefined&&action!=='trash-purge'){
         if(version===undefined) await call('owner/view',{section:'apps'})
         if(version===undefined) throw Error('Read project version first')
         body.version=version
