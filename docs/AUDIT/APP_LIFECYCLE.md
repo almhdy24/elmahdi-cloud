@@ -47,7 +47,7 @@ Each bumps the project version.
 | `feedback_tickets`, `feedback_replies`, `feedback_files` | deleted; their attachment blobs (store `files` rows, by id) deleted |
 | `app_backup_settings`, `app_backups` | deleted; the backup blobs (store `files` rows, by id) deleted |
 | Private store files of the app (`<pid>_<slug>.sqlite`, `.backup`, `.2.backup`, `.3.backup`, `.prerestore.backup`) | **moved** to `deleted-apps/` next to the control database, named with the erase time. One last copy; delete the folder by hand when it is no longer needed. |
-| Shared stores (`share_auth` or `share_data` on) | **never touched**: they belong to the project, not the app. Accounts and documents of a shared store stay. |
+| Shared stores (`share_auth` or `share_data` on) | the store is **never moved or emptied**: it belongs to the project. Only the blobs of this app's feedback attachments and backups, and local files attributed to this app (`file_sources`), are deleted from it. Accounts and documents of a shared store stay. |
 | Licenses and their installations | project-wide, not per app: **kept** (a license is not owned by an app). |
 | `idempotency` rows | not touched; they expire by themselves. |
 | Objects at a provider (R2) | **not removed here**: the erase is refused with 409 `remote_files_remain` until they are deleted in Objects. |

@@ -83,5 +83,21 @@ verify($control->one("SELECT count(*) n FROM audit WHERE action IN ('app-archive
 verify($n('notices','beta')===1 && $n('push_topics','beta')===1,'beta rows are untouched');
 verify($projects->authorize($p,$keyB,'config','config.read',$projects->platform()->app($p['id'],'beta'))==='public','beta still works');
 verify(refused(fn()=>$projects->platform()->app($p['id'],'alpha'),'unknown_app'),'an erased app is unknown');
+// A shared-data app: only the files attributed to it go; the shared store and the other app's files stay.
+$shared=['share_auth'=>true,'share_data'=>true]+$input;
+$projects->handle('application',$base+['version'=>$v(),'app'=>'gamma','client'=>'com.example.gamma']+$shared);
+$projects->handle('application',$base+['version'=>$v(),'app'=>'delta','client'=>'com.example.delta']+$shared);
+$envStore=new Store($root.$p['id'].'.sqlite');
+foreach (['g1'=>'gamma','d1'=>'delta'] as $id=>$slug) {
+    $envStore->query('INSERT INTO files VALUES(?,?,?,?,?,?,?,CAST(? AS BLOB),?)',[$id,'u1','a.txt','','text/plain',1,0,'x',time()]);
+    \App\Cloud\StoragePolicy::attribute($envStore,$id,$slug);
+}
+foreach (['app-archive','app-delete'] as $step) $projects->handle($step,$base+['version'=>$v(),'app'=>'gamma','confirm'=>'gamma']);
+$control->query('UPDATE app_lifecycle SET purge_after=? WHERE slug=?',[time()-1,'gamma']);
+$projects->handle('app-purge',$base+['version'=>$v(),'app'=>'gamma','confirm'=>'gamma']);
+verify($envStore->one("SELECT count(*) n FROM files WHERE id='g1'")['n']===0,'a file attributed to the erased shared-data app is gone');
+verify($envStore->one("SELECT count(*) n FROM files WHERE id='d1'")['n']===1,'the other shared-data app keeps its file');
+verify(is_file($root.$p['id'].'.sqlite'),'the shared store itself is never moved');
+unset($envStore);
 system('rm -rf '.escapeshellarg($root));
 echo "PASS app lifecycle: archive revokes keys and rejects the SDK with app_archived, restore brings back only those keys, delete waits the retention, erase removes every row of the app only, keeps one last copy of private data, audited\n";

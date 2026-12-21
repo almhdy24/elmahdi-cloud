@@ -130,7 +130,14 @@ final class AppLifecycle
         if ($this->db->has('table','app_backups')) {
             foreach ($this->db->rows('SELECT id FROM app_backups WHERE pid=? AND app=?',[$pid,$slug]) as $r) $blobs[]=$r['id'];
         }
-        if ($store) foreach ($blobs as $id) $store->query('DELETE FROM files WHERE id=?',[$id]);
+        // A private store is moved whole below (its copy keeps these blobs). Only a shared store is cleaned by id.
+        if ($store && $app['share_data']) {
+            foreach ($blobs as $id) $store->query('DELETE FROM files WHERE id=?',[$id]);
+            // Local files this app uploaded into the shared store are attributed to it (file_sources); other apps' files stay.
+            if ($store->one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_sources'")) {
+                $store->query('DELETE FROM files WHERE id IN (SELECT file FROM file_sources WHERE app=?)',[$slug]);
+            }
+        }
         $counts=[];
         if ($this->db->has('table','feedback_tickets')) {
             if ($this->db->has('table','feedback_replies')) {
