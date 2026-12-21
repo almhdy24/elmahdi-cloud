@@ -12,6 +12,8 @@ After issuing, use **Issue another** or bookmark its link. Only mode, seats and 
 
 License details and older events group activity by day in the configured time zone. Copy fingerprint appears only for a pinned license when the API returns a valid fingerprint. The current API normally omits it.
 
+On phones, tables stack into labeled cards. The theme follows your device. At 400px, check both themes with long labels, IDs and feature names. Confirm the page fits without sideways scrolling and the copy buttons remain reachable.
+
 ## 1. Get the server key (console)
 
 1. **Project settings > Services:** tick **Licenses** (and **Authentication** if you want account licenses and user search), **Save changes**, confirm.
@@ -35,7 +37,8 @@ Environment variables only (a local `.env` file is read if present; it is git-ig
 | `ADMIN_PASSWORD_HASH` | From `node scripts/hash-password.js` (asks for the password, not on the command line). |
 | `SESSION_SECRET` | From `node scripts/gen-secret.js`. |
 | `COOKIE_SECURE` | Default `1` when `NODE_ENV=production`, else `0`. Use `1` on HTTPS. |
-| `SESSION_HOURS` | Default `8`. |
+| `SESSION_HOURS` | Default `8` without Stay signed in. |
+| `REMEMBER_DAYS` | Default `30` with Stay signed in. |
 | `HOST`, `PORT` | Default `127.0.0.1:3000`. |
 | `TRUST_PROXY` | `1` behind your own reverse proxy (uses `X-Forwarded-For/Host`). Default `0`. |
 | `TZ_NAME`, `TZ_LABEL` | Default `Africa/Khartoum`, `GMT+2 Khartoum`. |
@@ -49,7 +52,7 @@ cp .env.example .env     # fill it in
 node server.js           # or: npm start
 ```
 
-Open `http://127.0.0.1:3000` (use `COOKIE_SECURE=0` for plain local HTTP). `GET /healthz` answers `{"ok":true}`; `/healthz?deep=1` (signed in) also calls the API. SIGTERM shuts down cleanly; a restart signs everyone out.
+Open `http://127.0.0.1:3000` (use `COOKIE_SECURE=0` for plain local HTTP). `GET /healthz` answers `{"ok":true}`; `/healthz?deep=1` (signed in) also calls the API. SIGTERM shuts down cleanly. Remembered sessions survive restarts.
 
 ## 4. Deploy on Plesk (Node.js)
 

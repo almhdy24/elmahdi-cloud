@@ -2,7 +2,7 @@
 :root {
   color-scheme: light dark;
   --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F8F9FA; --surface-3: #F1F3F4;
-  --text: #1F1F1F; --muted: #444746; --faint: #747775; --line: #DADCE0; --border: #747775;
+  --text: #1F1F1F; --muted: #444746; --faint: #606460; --line: #DADCE0; --border: #747775;
   --accent: #0B57D0; --accent-strong: #0842A0; --accent-soft: #D3E3FD; --accent-ink: #041E49; --on-accent: #FFFFFF;
   --amber: #FFA000; --amber-soft: #FFECB3; --amber-ink: #4E3500;
   --danger: #B3261E; --danger-soft: #F9DEDC; --danger-ink: #410E0B;
@@ -16,7 +16,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #131314; --surface: #1E1F20; --surface-2: #282A2C; --surface-3: #333537;
-    --text: #E3E3E3; --muted: #C4C7C5; --faint: #8E918F; --line: #444746; --border: #8E918F;
+    --text: #E3E3E3; --muted: #C4C7C5; --faint: #ADB1AE; --line: #444746; --border: #8E918F;
     --accent: #A8C7FA; --accent-strong: #D3E3FD; --accent-soft: #0842A0; --accent-ink: #D3E3FD; --on-accent: #062E6F;
     --amber: #FFB300; --amber-soft: #5C4300; --amber-ink: #FFE08A;
     --danger: #F2B8B5; --danger-soft: #8C1D18; --danger-ink: #F9DEDC;
@@ -109,7 +109,8 @@ label small, .stack small { color: var(--faint); font-size: 12px; } small.err { 
 input, select { font: 400 14px/20px var(--font); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); min-block-size: 48px; padding: 0 12px; inline-size: 100%; }
 input:focus, select:focus { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
 input:user-invalid { border-color: var(--danger); }
-input[type=radio] { inline-size: 20px; min-block-size: 20px; accent-color: var(--accent); }
+label.check { flex-direction: row; align-items: center; min-block-size: 44px; }
+input[type=checkbox], input[type=radio] { inline-size: 20px; min-block-size: 20px; accent-color: var(--accent); }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 12px 16px 16px; margin: 0; min-inline-size: 0; }
 legend { padding: 0 6px; color: var(--muted); font-size: 12px; }
 .radios { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
@@ -133,16 +134,28 @@ table.t { border-collapse: collapse; inline-size: 100%; font-size: 13px; }
 .empty { text-align: center; padding: 32px 16px; border: 1px dashed var(--line); border-radius: var(--radius-card); margin-block-end: 16px; }
 
 @media (max-width: 640px) {
+  body { overflow-wrap: anywhere; }
   .page { padding-block-start: 16px; }
+  .who, .pager-links { flex-wrap: wrap; }
+  .who, .chip, .chips, .idcopy, .btn, .filters label, input, select { min-inline-size: 0; max-inline-size: 100%; }
+  .chip { white-space: normal; }
+  .chip .dot { flex-shrink: 0; }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .filters .grow { grid-column: 1 / -1; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { padding-inline: 10px; }
+  .radios { grid-template-columns: minmax(0, 1fr); }
   .tablewrap { border: 0; background: transparent; overflow: visible; }
   table.t, .t tbody, .t tr, .t td { display: block; }
   .t thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .t tr { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 8px 12px; margin-block-end: 12px; }
-  .t td { border: 0; padding: 6px 0; display: flex; justify-content: space-between; gap: 12px; min-block-size: 36px; align-items: center; }
-  .t td::before { content: attr(data-label); color: var(--faint); font-size: 12px; flex: 0 0 84px; }
+  .t td { border: 0; padding-block: 6px; padding-inline: 0; }
+  .t td::before { display: block; content: attr(data-label); color: var(--faint); font-size: 12px; }
+  .t td[data-label="Label"] button { display: block; margin-block-start: 6px; }
   .t td[data-label=""]::before { display: none; }
-  .kv { grid-template-columns: 1fr; gap: 2px 0; } .kv dd { margin-block-end: 10px; }
-  .btn { min-block-size: 44px; }
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .kv dd { margin-block-end: 10px; }
+  .btn, .btn.small, button.mini, button.quiet, button.linkish { min-block-size: 44px; }
+  button.mini { padding-inline: 12px; }
   .who { margin-inline-start: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

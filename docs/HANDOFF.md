@@ -65,6 +65,8 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 
 ### Manual checks for the owner (browser or real host needed)
 
+- License admin on a local phone browser at 400px in light and dark mode — check long labels, feature chips, IDs, forms and result pages for horizontal scrolling. Try copy actions, preview updates and Issue another with test data.
+
 - [ ] Reload on `#/p/<project>/prod/config` keeps project and environment.
 - [ ] Prod band visible; test environment has no band; switching test/prod keeps the section.
 - [ ] Delete-file, revoke-license, restore and log-out-everywhere dialogs show red confirm with a specific verb.
@@ -176,7 +178,7 @@ Branch checked: `english-ltr` contains `ui-polish` and `api-hardening` (`git mer
 | Panel static files | `static/.htaccess` (CSP without `unsafe-inline`, HSTS, cache rules, compression, MIME), `404.html` and `404.css` (CSS is a file because the CSP forbids inline styles), `robots.txt`. `tools/package.py` allow-list extended for the two new files. |
 | `docs/DEPLOY-PLESK.md` | Done: ordered Plesk checklist, permissions click path and Scheduled Task one-liner, nginx and Apache snippets (nginx tested), post-deploy curl checks, upgrade and rollback, do-not list, verification record. |
 | Not verified | Apache `.htaccess` behaviour, Plesk nginx/Apache interplay and `mod_remoteip` (no Apache on the phone); CSP in a real browser; HTTPS-only cookie behaviour. See the doc. |
-| `license-admin/` | Owner updates 4/5 complete. show recently issued licenses alongside expiries and remove Trials. 41 tests passed against the fake API. Browser checks pending. |
+| `license-admin/` | Filtered CSV, copy actions, issue defaults and preview, daily timeline, expiry and recent issue lists, and phone layout complete. Trials removed. All 42 tests passed locally. Browser checks pending. |
 
 Owner manual checks: after deploying, run the curl block in step 8 of the guide, open the panel with DevTools and confirm no CSP violation, log in, create `my-app` with a `prod` environment, create a backup and one key.
 

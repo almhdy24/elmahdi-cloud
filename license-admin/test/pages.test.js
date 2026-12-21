@@ -198,3 +198,39 @@ test('overview orders upcoming expiries and newest issues, with no trial UI or e
     assert.ok(t.fake.requests().every(r => !r.op.includes('trial')));
   } finally { await t.close(); }
 });
+
+test('phone styles stack cells and both themes keep text legible on their surfaces', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const l = t.fake.seed.license({ label: 'L'.repeat(80), features: ['x'.repeat(40)] });
+    for (const path of ['/licenses', '/licenses/' + l.id]) {
+      const page = await t.client.get(path);
+      assert.match(page.text, /width=device-width/);
+      assert.ok(page.text.includes(l.label));
+      assert.match(page.text, /href="\/static\/app.css"/);
+    }
+    const css = (await t.client.get('/static/app.css')).text;
+    const mobile = css.split('@media (max-width: 640px)')[1];
+    assert.match(mobile, /\.t td \{ display: block/);
+    assert.match(mobile, /\.chip \{ white-space: normal/);
+    const themes = css.match(/:root\s*\{[^}]+\}/g);
+    assert.equal(themes.length, 2);
+    for (const theme of themes) {
+      function luminance(token) {
+        const hex = theme.split('--' + token + ': #')[1].slice(0, 6);
+        const [r, g, b] = hex.match(/../g).map(pair => {
+          const c = parseInt(pair, 16) / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      for (const text of ['text', 'muted', 'faint', 'accent']) {
+        for (const background of ['bg', 'surface', 'surface-2']) {
+          const a = luminance(text), b = luminance(background);
+          assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, text + ' on ' + background);
+        }
+      }
+    }
+  } finally { await t.close(); }
+});
