@@ -6,7 +6,7 @@ Nothing here was deployed, and nothing in this audit touched a live server. Foll
 
 | File | What |
 |---|---|
-| `api-audit-patch-<stamp>.zip` | **only the changed API files** (14), extract over the API root (`/home/almhdy24.com/api.almhdy24.com/`). It holds no secrets, no `vendor/`, no `.env`, no `owner.php`, so it can never regenerate credentials. New: `app/Cloud/AppLifecycle.php`, `ClientInfo.php`, `BackupDownload.php`, `migrations/*.sql`. Changed: `Budget.php`, `Meter.php`, `Owner.php`, `Platform.php`, `Projects.php`, `Trash.php`, `control-mysql.sql`, `platform.sql`, `Controllers/Gateway.php`. |
+| `api-audit-patch-<stamp>.zip` | **only the changed API files** (15), extract over the API root (`/home/almhdy24.com/api.almhdy24.com/`). It holds no secrets, no `vendor/`, no `.env`, no `owner.php`, so it can never regenerate credentials. New: `app/Cloud/AppLifecycle.php`, `ClientInfo.php`, `BackupDownload.php`, `migrations/*.sql`. Changed: `Budget.php`, `Idempotency.php`, `Meter.php`, `Owner.php`, `Platform.php`, `Projects.php`, `Trash.php`, `control-mysql.sql`, `platform.sql`, `Controllers/Gateway.php`. |
 | `panel-audit-<stamp>.zip` | the built console, extract into the panel root. |
 | `*.sha256` | checksums; verify with `sha256sum -c`. |
 
@@ -19,7 +19,8 @@ If you later add polish commits on a separate branch: `git switch ux/panel-mobil
 ## 1. Back up first
 
 1. Copy the whole `writable/cloud/` folder off the host (`owner.php`, every `*.sqlite`, every `*.backup`). Console backups live in that folder, so they are not off-host until you copy them or use Activity > Backups > Download (section 7).
-2. **Keep an offline copy of `writable/cloud/owner.php` and never overwrite it** (finding F-18). It holds the signing secret: replacing it silently breaks every license seat, trial claim, feedback and push link and every stored provider credential. It is a secret: not in git, not in the source archive.
+2. **Keep an offline copy of `writable/cloud/owner.php` and never overwrite it** (F-18). Copy it with the File Manager's download, store it where your other secrets live (not in git, not in the source archive, not in a chat). What breaks if it is replaced by a different one: it holds the signing secret `sign`, so (a) every license seat and trial claim stops matching its phone (they are HMACs made with it), (b) feedback tickets and push devices lose their link to the installation that sent them, (c) every provider credential stored in the console (FCM, Resend, R2, AI) becomes unreadable and must be typed in again. The owner password and authenticator are in the same file; if you lose only those, use `tools/recover-owner.php` (docs/RECOVERY.md), which keeps `sign`.
+   The release builder no longer puts `owner.php` or `.env` in any zip: upgrades use `api.almhdy24.com-upgrade.zip` (app, system, vendor, public only), and `python3 tools/zip-guard.py <zip>` must say `GUARD OK` before you upload any zip.
 3. Export the MySQL console database from Plesk. It holds keys, apps, licenses, sessions and audit and is **not** in the console backups.
 4. Keep the previous panel files and `.htaccess`.
 5. Once, on the phone: `sh tools/backup-source.sh` (section 7) and copy both outputs off the phone. The repository has no remote.
@@ -30,6 +31,9 @@ If you later add polish commits on a separate branch: `git switch ux/panel-mobil
 - **MySQL/MariaDB:** import **only** `app/Cloud/migrations/2026-12-21-app-lifecycle.mysql.sql` (phpMyAdmin > console database > Import). One `CREATE TABLE IF NOT EXISTS`; no DROP, TRUNCATE or data change; safe twice. You do **not** need to re-import `control-mysql.sql`. Until imported, archive actions answer 409 `schema_outdated`; everything else works.
 - **Rollback:** restore every archived app first, check `SELECT COUNT(*) FROM app_lifecycle;` is 0, then run `migrations/2026-12-21-app-lifecycle.rollback.mysql.sql` by hand (never part of an import).
 - Trash columns (older databases): unchanged, see `docs/DEPLOY-PLESK.md` step 3b.
+
+## 2b. Purge records that contained the password hash (F-15)
+Before this fix, owner requests that carried the password (`push-purge`) were stored with a SHA-256 over their body for 24 hours. They expire by themselves; to remove them now: SQLite control database: `php tools/purge-idempotency.php <path>/writable/cloud/`; MySQL: run `DELETE FROM idempotency WHERE scope LIKE 'owner/%';` in phpMyAdmin. Tested in `test/idempotency.php`. Afterwards change the owner password: run `php tools/recover-owner.php <path>/writable/cloud/ --yes --password-only` on the server (it keeps the signing secret, ends all sessions and prints the new password once), or use the console if you prefer. Cost of the purge: a retry of an owner action made in the last 24 hours is no longer recognised as a replay.
 
 ## 3. Config values
 
@@ -42,7 +46,8 @@ None added.
 3. Extract the API patch over the API root; keep `.env` and `writable/`; permissions as in `docs/DEPLOY-PLESK.md`.
 4. MySQL only: import the migration (section 2).
 5. Extract the panel zip into the panel root; hard-refresh the console.
-6. Smoke tests (5), then runtime checks (6).
+6. Purge old owner idempotency records (section 2b), then **change the owner password** (the old records hashed it, finding F-15).
+7. Smoke tests (5), then runtime checks (6).
 
 ## 5. Smoke tests (test environment first)
 
@@ -69,6 +74,9 @@ None added.
 ## 8. Rebuild the zips
 
 API patch: `git diff --name-only main..audit/fixes -- api.almhdy24.com`, copy those files (paths relative to `api.almhdy24.com/`) into an empty folder and zip from inside it. Panel: `cd panel.almhdy24.com && node node_modules/vue-tsc/bin/vue-tsc.js --noEmit && NODE_OPTIONS=--max-old-space-size=1024 node node_modules/vite/bin/vite.js build --outDir <empty folder>`, zip the folder's contents. `sha256sum <zip> > <zip>.sha256`.
+
+## 8b. Locked out or lost the password or authenticator
+`docs/RECOVERY.md`: wait one minute; delete `writable/cloud/rate-*` if an attack goes on; `tools/recover-owner.php <writable/cloud/> --yes` gives a new password and authenticator key without touching the signing secret. Sign-in is rate limited per address and only slowed (never blocked) by the shared counter (F-12).
 
 ## 9. Rollback
 

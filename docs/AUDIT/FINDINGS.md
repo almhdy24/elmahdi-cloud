@@ -11,8 +11,8 @@ branch; see "Scans" at the end).
 |---|---|---|---|---|
 | Critical | 0 | 0 | 0 | 0 |
 | High | 1 | 1 | 0 | 0 |
-| Medium | 6 | 2 | 3 | 1 |
-| Low | 11 | 3 | 7 | 1 |
+| Medium | 6 | 4 | 1 | 1 |
+| Low | 11 | 4 | 7 | 0 |
 | Info | 10 | 1 | 9 | 0 |
 
 ## High
@@ -46,16 +46,18 @@ branch; see "Scans" at the end).
 - **Scenario:** a full disk, a deleted `writable/cloud` folder or a lost host takes the data and every backup together. Backup and restore themselves are covered by `test/app-backup.php`, `test/feedback.php`, `test/database.php` and `test/audit.php`.
 - **Status:** fixed for the data store (commit `api,console: authenticated, streamed backup download with checksum and audit entry`): Activity, Backups, Download asks for the password, the API streams the chosen backup (chosen by its SHA-256, hashed from the open handle it streams, `backup-download` audit row), the console re-checks the SHA-256 before saving. Still manual: console state (keys, licenses, apps, sessions) lives in the control database and is **not** part of these backups; export that database from Plesk and keep `writable/cloud/owner.php` offline (see F-18).
 
-### F-12 Anyone can lock the owner out of the sign-in for as long as they keep sending requests
-- **Where:** `Gateway.php:133-136`: every request that is `login` or carries a `password` field spends the per-IP bucket (10/min) and then a **global** bucket `owner-credentials|all` (30/min) before any password is checked. `license-admin/src/security.js` `LoginLimiter` has the same shape (global delay doubles up to 15 min).
-- **Scenario:** a script that is not a browser can send `X-Cloud-Console: 1` and the panel `Origin` header itself. Three source addresses sending 10 bad logins a minute keep the global bucket full, so the owner's real login and every password dialog answer 429 until the attacker stops. No data is exposed; it is an availability problem for the one person who must be able to get in.
-- **Impact:** the owner cannot sign in during an attack. Password plus a fresh TOTP code is still required, so this is not a way in.
-- **Status:** open. Suggested: count only failed attempts in the global bucket, or raise it to 120/min (the password is 28 random characters and the one-time code changes every 30 s, so guessing speed is not the defence). Not changed here because it alters a rate-limit contract that the tests assert.
+### F-12 Anyone could lock the owner out of the sign-in for as long as they kept sending requests
+- **Where:** `Gateway.php` `owner()`: every request that is `login` or carries a `password` field spent the per-IP bucket (10/min) and then a **global** bucket `owner-credentials|all` (30/min) before any password was checked. `license-admin/src/security.js` `LoginLimiter` had the same shape (global delay doubling to 15 min).
+- **Scenario:** a script that is not a browser can send `X-Cloud-Console: 1` and the panel `Origin` itself. Three source addresses sending 10 bad logins a minute kept the global bucket full, so the owner's real login answered 429 until the attacker stopped. Password plus a fresh TOTP code was still required, so it was never a way in.
+- **Fix:** the per-address limit stays hard (an attacker address is refused on its own). The shared counter is now a **soft cap** (`Budget::soft`): above 30 attempts a minute each attempt is delayed 40 ms per attempt over (at most 2 s) and nothing is refused until 600 a minute, a flood from dozens of addresses. In license-admin the shared failure counter only adds a delay (at most 2 s) and a successful sign-in resets it. Break-glass procedure: `docs/RECOVERY.md` and `tools/recover-owner.php`.
+- **Tests:** `test/budget.php` (soft cap, hard ceiling, attacker address refused while the owner's is not; fails without the fix), `license-admin/test/security.test.js` (owner still gets in after 18 distributed failures, slowed), and an HTTP run against the local server: with 200 attempts already counted the owner logged in (200) in 3.0 s. `test/recover-owner.php` covers the recovery tool.
+- **Status:** fixed. Residual: above 600 shared attempts a minute the owner is refused for the rest of that minute (needs dozens of addresses); `docs/RECOVERY.md` explains how to clear the counters.
 
 ### F-18 Overwriting `writable/cloud/owner.php` silently breaks every device binding, trial claim and stored provider secret
-- **Where:** `owner.php` holds the `sign` secret. `Licensing`, `Trials`, `Feedback` and `Push` store HMACs of installation keys and hardware fingerprints made with it, and `Connectors` seals provider credentials with a key derived from it.
-- **Scenario:** extracting a **full** release zip over a live site replaces `owner.php` (the build generates a new password, TOTP secret and `sign` every time). Afterwards no phone matches its license seat, trials restart, feedback and push lose their installation links, and every connector reads as unreadable. Nothing reports an error.
-- **Status:** open (process). `docs/DEPLOY-PLESK.md` already says to keep `writable/` and `.env` on upgrades. This audit's API patch zip contains no `owner.php`. Keep an offline copy of `writable/cloud/owner.php` (it is a secret: do not put it in the source archive or in git).
+- **Where:** `owner.php` holds the `sign` secret. `Licensing`, `Trials`, `Feedback` and `Push` store HMACs of installation keys and hardware fingerprints made with it, and `Connectors` seals provider credentials with a key derived from it. `tools/make-plesk-release` put a freshly generated `owner.php` and `.env` into the API zip.
+- **Scenario:** extracting that zip over a live site replaced `owner.php`. Afterwards no phone matched its license seat, trials restarted, feedback and push lost their installation links and every connector read as unreadable. Nothing reported an error.
+- **Fix:** the builder now splits the verified full package: `api.almhdy24.com-upgrade.zip` holds only `app`, `system`, `vendor`, `public` (never `writable/`, `.env`, root `.htaccess`); `.env` and `owner.php` become loose mode-600 files in `release/plesk/first-install/` for a first install only. `tools/zip-guard.py` fails the build if any zip contains `owner.php`, `.env*`, `private/`, data under `writable/`, SQLite/backup/log/key/keystore/service-account files. `test/zip-guard.py` covers it; the two zips built by this audit pass the guard (`GUARD OK`).
+- **Status:** fixed in the tooling. Still a process rule: keep an offline copy of `owner.php` (DEPLOY_NOTES section 1); `tools/recover-owner.php` keeps the signing secret when you only lose the password or authenticator.
 
 ## Low
 
@@ -86,7 +88,7 @@ branch; see "Scans" at the end).
 ### F-10 Rate-limit buckets can be filled by many distinct clients
 - **Where:** `Budget.php:32` (`count($rows)>256` answers 429 for the whole bucket file).
 - **Scenario:** 256 live ids inside one file within 60 s (a distributed flood with crafted ids that hash to one of the 256 files) blocks every other id in that file, including `owner-credentials|all`. Needs many source addresses because each address is limited too.
-- **Status:** needs runtime check; open. Mitigation: raise the cap or drop the oldest entry instead of refusing.
+- **Status:** fixed together with F-12 (`Budget::bump` forgets the entries that end soonest instead of refusing; `test/budget.php` puts 400 clients into one file and checks a new client is still counted and the file stays at 256).
 
 ### F-13 Permanently deleting an environment left its `app_lifecycle` rows behind
 - **Where:** `Trash.php::wipe` listed every console table except `app_lifecycle` (added by F-01).
@@ -103,7 +105,7 @@ branch; see "Scans" at the end).
 - **Where:** `Gateway.php::owner` passed the whole request body, including `password`, to `Idempotency::run`, which stores `sha256(route + json)` for 24 h.
 - **Scenario:** a database copy plus the known structure of the body lets someone test password guesses offline against that SHA-256 (fast hash) instead of bcrypt.
 - **Fix:** the password is removed from the body before it is hashed; the work still receives it. (`push-purge` already had this exposure; the F-07 fix would have added a second action.)
-- **Status:** fixed (same commit as F-07).
+- **Status:** fixed (same commit as F-07). Records written before the fix: `Idempotency::purgeOwner` / `tools/purge-idempotency.php` (SQLite) or `DELETE FROM idempotency WHERE scope LIKE 'owner/%';` (MySQL) remove them (tested in `test/idempotency.php`); they also expire after 24 hours by themselves. **Change the owner password after deploying** (`tools/recover-owner.php --password-only` or the console).
 
 ### F-16 The public key alone can use up small daily caps
 - **Where:** `Feedback.php` (200 tickets per app per day, 3 files of 1 MiB each, written into the app's data quota), `Crashes.php` (200 reports per day), `Push.php` (5000 devices per app, any 20-character token string).
