@@ -4,6 +4,7 @@ import {useRoute,useRouter} from 'vue-router'
 import {view,p,change,busy,typedFor,isProd,ctx,data,run,request,inform,choose,link,friendly} from '../api'
 import Dialog from '../components/Dialog.vue'
 import TrashPanel from '../components/TrashPanel.vue'
+import {whyEnvMax,fieldMax} from '../storageBudget'
 const route=useRoute(),router=useRouter()
 
 const options:Record<string,string>={auth:'Authentication',config:'Remote Config',database:'Database',storage:'Storage',licenses:'Licenses'}
@@ -47,6 +48,7 @@ function review(){
  if(original.value.quota===f.value.quota && original.value.services.length===f.value.services.length&&!removed.value.length)return save()
  mode.value='save'
 }
+const quotaMax=computed(()=>fieldMax(data.value.storage_budget?.figures.env_quota_max_mb??20,original.value.quota))
 const trashing=ref<'env'|'project'>()
 const trashTyped=computed(()=>trashing.value==='project'?ctx.project:ctx.project+'/'+ctx.env)
 const siblings=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length)
@@ -78,7 +80,7 @@ async function trash(password:string){
  <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
  <h2>Services</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
- <label>Local file storage quota (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
+ <label>Local file storage quota (MiB)<input type="number" min="1" :max="quotaMax" v-model.number="f.quota" required aria-describedby="quota-why"><small id="quota-why">{{whyEnvMax(data.storage_budget)}}</small></label>
  <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>

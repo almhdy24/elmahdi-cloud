@@ -6,7 +6,9 @@ import Sheet from '../components/ui/Sheet.vue'
 import Badge from '../components/ui/Badge.vue'
 import Button from '../components/ui/Button.vue'
 import {ref,computed} from 'vue'
-import {data,p,date,ctx,change,service,refresh,formatBytes,formatState,qtyBytes,BLOCKED} from '../api'
+import {data,p,date,ctx,change,service,refresh,formatBytes,formatState,qtyBytes,BLOCKED,pctOf} from '../api'
+import Meter from '../components/Meter.vue'
+import {localHint,warningText} from '../storageBudget'
 const target=computed(()=>data.value.apps.find(a=>a.slug===ctx.target))
 function page(after:string){ctx.after=after;return refresh()}
 const detail=ref<(typeof data.value.users)[number]>()
@@ -45,7 +47,7 @@ const size=formatBytes
 <template v-else>
 <p class="hint">Set the Local quota per app in <RouterLink :to="link('apps')">Apps, then Edit</RouterLink>.</p>
 <template v-if="ctx.section==='storage'">
-<p v-if="target">App usage · {{qtyBytes(data.local_usage.bytes,target.local_mb*1048576,'blocked')}} · {{data.local_usage.files}} files</p><p>Used in this environment · {{qtyBytes(data.used,p.quota*1048576)}} · <code>/storage</code></p>
+<template v-if="target"><p>App usage · {{qtyBytes(data.local_usage.bytes,target.local_mb*1048576,'blocked')}} · {{data.local_usage.files}} files</p><Meter v-if="pctOf(data.local_usage.bytes,target.local_mb*1048576)!==null" label="Share of this app's Local limit used" :percent="pctOf(data.local_usage.bytes,target.local_mb*1048576)||0"/></template><p class="hint">{{localHint}}</p><p v-for="w in (data.storage_budget?.warnings||[]).filter(x=>x in warningText)" :key="w" class="warning" role="status">{{warningText[w]}}</p><p>Used in this environment · {{qtyBytes(data.used,p.quota*1048576)}} · <code>/storage</code></p>
 <div class="tools"><input type="search" v-model="q" placeholder="Search this page (up to 50 files)" aria-label="Search files"></div>
 <Grid :rows="data.files.filter(f=>matches(f.name+' '+f.folder))"  empty="No files yet. Files uploaded by your apps appear here." :headers="['File','Folder','Size','Access']" :cells="f=>[f.name,f.folder,size(f.bytes),f.public?'Public':'Private']" v-slot="{row}"><button class="danger" @click="ask('delete',row.id,row.name)">Delete</button></Grid>
 <div class="tools"><button v-if="ctx.after" @click="page('')">First page</button><button v-if="data.next" @click="page(data.next)">Next</button></div>

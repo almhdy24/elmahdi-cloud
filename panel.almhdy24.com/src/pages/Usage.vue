@@ -7,6 +7,7 @@ import {type Budget,type Category,type Snapshot,categories,mib,percent,readDisk}
 import Meter from '../components/Meter.vue'
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
+import StorageBudgetCard from '../components/StorageBudgetCard.vue'
 const snapshot=ref<Snapshot>(),editing=ref(false)
 const form=ref<Budget>({budget_mb:null,external_mb:0,warn_pct:80,crit_pct:95,version:0})
 const settings=computed(()=>snapshot.value!.settings)
@@ -65,6 +66,7 @@ onMounted(()=>reload(false))
    <span class="num" :title="c.estimate?'Estimate':'Measured'">{{c.estimate?'~':''}}{{formatBytes(c.bytes)}}</span><b>{{percent(c.bytes,snapshot.local_bytes).toFixed(1)}}%</b></li></ul>
   <small>~ means an estimate. The split of SQLite content never exceeds the file size.</small>
  </section>
+ <StorageBudgetCard/>
  <h2>By app</h2>
  <p class="hint">Quota applies to files only. Shared user data appears under "Unattributed".</p>
  <Grid :rows="apps" :headers="['Project / Environment / App',...fields.map(k=>categories[k]),'Total','Quota (Local / R2)']"

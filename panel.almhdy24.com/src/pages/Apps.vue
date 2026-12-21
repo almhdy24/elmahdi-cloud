@@ -8,6 +8,7 @@ import AddAppWizard from '../components/AddAppWizard.vue'
 import {ref,computed} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,api,change,ctx,formatPlatform,scopeInfo,idProblem,type App} from '../api'
+import {whyMax,localHint,warningText,fieldMax,LEGACY_MAX} from '../storageBudget'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>(),wizard=ref(false)
 // Archive, restore, delete, erase: one dialog. Deleting and erasing ask for the App ID again (typed) and the owner password.
@@ -44,6 +45,12 @@ function toggleStorage(backend:string,enable:boolean){
   m.scopes=m.scopes.filter(s=>!s.startsWith(prefix))
  }
 }
+const sb=computed(()=>data.value.storage_budget)
+const ownLimit=computed(()=>f.value.edit?(data.value.apps.find(a=>a.slug===f.value.app)?.local_mb??0):0)
+const computedMax=computed(()=>sb.value?(f.value.edit?(sb.value.apps[f.value.app]??sb.value.figures.app_max_mb):sb.value.new_app_max_mb):LEGACY_MAX)
+const localMax=computed(()=>fieldMax(computedMax.value,ownLimit.value))
+const localWhy=computed(()=>whyMax(sb.value,computedMax.value,ownLimit.value))
+const localLeft=computed(()=>Math.max(0,localMax.value-(Number(f.value.local_mb)||0)))
 const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = disabled)',0,5000],['ai_budget','AI budget (µUSD, 0 = disabled)',0,100000000],['mail_daily','Emails (0 = disabled)',0,500]] as const
 </script>
 <template>
@@ -81,13 +88,13 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <div class="split"><div v-for="backend in ['local','r2']" :key="backend">
 <label class="check"><input type="checkbox" :name="backend" :checked="f.allowed_backends.includes(backend)" @change="toggleStorage(backend,($event.target as HTMLInputElement).checked)">{{backend==='local'?'Local':'Cloudflare R2'}}</label>
 <template v-if="f.allowed_backends.includes(backend)">
-<label v-if="backend==='local'">Local file storage limit (MiB)<input type="number" min="0" max="20" required v-model.number="f.local_mb"></label>
+<label v-if="backend==='local'">Local file storage limit (MiB)<input type="number" min="0" :max="localMax" required v-model.number="f.local_mb" aria-describedby="local-why"><small id="local-why">{{localWhy}}</small><small v-if="sb&&sb.figures.reason==='budget'" role="status">{{localLeft}} MiB left of the maximum for this app after this value.</small></label>
 <label v-else>R2 quota (MiB)<input type="number" min="0" max="10240" required v-model.number="f.storage_mb"></label>
 <label v-for="s in storageScopes.filter(s=>s.startsWith(backend==='local'?'files.':'objects.'))" :key="s" class="check" dir="ltr"><input type="checkbox" :value="s" v-model="f.scopes">{{s}} <small>{{scopeInfo[s]}}</small></label>
 </template></div></div>
 <label v-if="f.allowed_backends.length">Default storage<select name="default_storage" v-model="f.default_storage" required>
 <option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'Local':'Cloudflare R2'}}</option></select></label>
-<small>There is no automatic fallback on failure. Local also counts against the project quota. R2 needs a provider.</small></fieldset>
+<small>{{localHint}} Cloudflare R2 needs a provider.</small><p v-for="w in (sb?.warnings||[]).filter(x=>x in warningText)" :key="w" class="warning" role="status">{{warningText[w]}}</p></fieldset>
 <Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" :descriptions="scopeInfo" v-model="f.scopes"/>
 <h3 class="form-group">Daily limits</h3><p>Counted per day in UTC. 1,000,000 µUSD = 1 USD.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>

@@ -593,6 +593,27 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
 }
 }
+
+// Storage budget: the sentences, the field maximum, and that the old hard-coded 20 and the cut-off hint are gone from the forms
+{
+ const sb=await load('/storageBudget.ts')
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const fig=(o={})=>({enabled:true,quota_mb:2048,reserve_mb:200,reserve_auto_mb:77,reserve_manual_mb:200,pool_mb:1238,granted_mb:100,share_pct:67,margin_mb:100,app_max_mb:1138,env_quota_max_mb:1238,reason:'budget',backups_worst_mb:60,...o})
+ const b=o=>({settings:{enabled:true,quota_mb:2048,reserve_mb:200,share_pct:67,margin_mb:100,version:1},figures:fig(o),apps:{},new_app_max_mb:1138,legacy_max_mb:20,free_mb:900,disk_total_mb:null,measured_at:null,external_mb:0,disk_quota_mb:null,warnings:[],slots:4})
+ ok(sb.whyMax(null,20).includes('20 MiB')&&sb.whyMax(b({reason:'legacy'}),20).includes('storage budget'),'legacy sentence')
+ const w=sb.whyMax(b(),1138,0)
+ ok(w.includes('1,138 MiB')&&w.includes('2,048 MiB')&&w.includes('200 MiB')&&w.includes('67%')&&w.includes('1,238 MiB')&&w.includes('100 MiB already granted'),'the sentence names quota, reserve, share, pool and what others hold: '+w)
+ ok(sb.whyMax(b(),1238,100).includes('minus 0 MiB already granted'),'an app\'s own limit is not counted against itself')
+ ok(sb.whyMax(b({reason:'no_quota'}),20).includes('no hosting quota')&&sb.whyMax(b({reason:'no_measurement'}),20).includes('Measure now'),'explains why it stays at 20')
+ ok(sb.fieldMax(1138,20)===1138&&sb.fieldMax(0,300)===300&&sb.fieldMax(NaN,NaN)===20&&sb.fieldMax(5,NaN)===5,'a field never forbids the value an app already has, and survives hostile numbers')
+ ok(/R2/.test(sb.localHint)&&/database and backups/.test(sb.localHint)&&!/\.\.\.|…$/.test(sb.localHint),'the hint says R2 and shared disk and is a complete sentence')
+ for(const k of ['over_budget','near_budget','backups_headroom','free_low','stale_measurement','no_quota','no_measurement'])ok(typeof sb.warningText[k]==='string'&&sb.warningText[k].length>20,'warning text '+k)
+ const apps=readFileSync(join(here,'../../src/pages/Apps.vue'),'utf8'),set=readFileSync(join(here,'../../src/pages/Settings.vue'),'utf8')
+ ok(!/min="0" max="20"/.test(apps)&&/:max="localMax"/.test(apps)&&!/min="1" max="20"/.test(set)&&/:max="quotaMax"/.test(set),'no field keeps a hard-coded 20')
+ ok(apps.includes('{{localHint}}')&&!apps.includes('Local also counts against the project quota. R2'),'the old cut-off hint is replaced')
+ const card=readFileSync(join(here,'../../src/components/StorageBudgetCard.vue'),'utf8')
+ ok(card.includes('form.quota')&&card.includes('form.reserve')&&card.includes('form.share')&&card.includes('form.margin')&&card.includes('storage-budget-settings'),'owner card has quota, reserve, share and margin fields')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

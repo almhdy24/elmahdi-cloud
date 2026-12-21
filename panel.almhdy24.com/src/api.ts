@@ -7,6 +7,7 @@ export const local=location.hostname==='127.0.0.1'
 // Development only: screenshots and tests may point the local console at another local API (for example the disposable one on 8789).
 const devApi=()=>{try{return import.meta.env.DEV?localStorage.getItem('cloud.api'):null}catch{return null}}
 export const api=(local?(devApi()||'http://127.0.0.1:8788'):'https://api.almhdy24.com')+'/api/v1/'
+import type {StorageBudget} from './storageBudget'
 export type Dict=Record<string,unknown>
 export interface Project {project:string;env:string;name:string;enabled:number;services:string[];version:number;revision:number;draft:string;description:string;quota:number;registration:boolean}
 export interface App {lifecycle?:{state:'archived'|'pending_delete';changed:number;purge_after:number|null}|null;slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
@@ -19,6 +20,7 @@ export interface Report {event:string;daily:{day:string;app:string;count:number}
 export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:string}>
 export interface MailConfig {app:string;provider:string;sender:string;per_minute:number;retries:number;templates:Templates}
 export interface View {
+ storage_budget:StorageBudget|null
  templates:Templates;email_settings:MailConfig[];suppressed:number
  deliveries:{app:string;purpose:string;provider:string;status:string;attempts:number;created:number;updated:number}[]
  mail_usage:{app:string;status:string;total:number}[]
@@ -53,6 +55,8 @@ export function normalizeView(raw:Partial<View>|undefined|null):View{
  for(const k of listKeys)if(!Array.isArray(v[k]))v[k]=[]
  for(const k of ['suppressed','collection_count','bytes','used','keys_active'])if(typeof v[k]!=='number')v[k]=0
  if(typeof v.published!=='string')v.published='[]'
+ const sb=v.storage_budget as {figures?:unknown;settings?:unknown}|null|undefined
+ if(!sb||typeof sb!=='object'||!sb.figures||!sb.settings)v.storage_budget=null
  v.report={...emptyReport,...((v.report&&typeof v.report==='object'?v.report:{}) as object)}
  v.templates={...emptyTemplates,...((v.templates as object)||{})}
  const lu=v.local_usage as {bytes?:number;files?:number}|undefined
