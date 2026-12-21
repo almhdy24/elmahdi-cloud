@@ -295,3 +295,11 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
  .scroll td.row-actions{justify-content:flex-end;flex-wrap:wrap}
  .scroll td.row-actions button{margin:0;max-inline-size:100%;white-space:normal}
 }
+.facts{grid-template-columns:minmax(0,36%) minmax(0,1fr);gap:var(--space-3)}
+.facts dt{overflow-wrap:anywhere}
+@media(max-width:630px){
+ .scroll td.mono:has(.copy-mini){display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;gap:0 var(--space-2)}
+ .scroll td.mono:has(.copy-mini)::before{grid-column:1;word-break:normal}
+ .scroll td.mono .copy-mini{grid-column:2;grid-row:1/3;min-block-size:var(--target);margin:0;word-break:normal}
+ .scroll td[data-label="Installation ID"] bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
