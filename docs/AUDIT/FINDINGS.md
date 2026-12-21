@@ -1,9 +1,9 @@
 # Findings
 
 Only what was verified in the code is listed. Severity: Critical, High, Medium, Low, Info. Status: **fixed** (commit on
-`audit/fixes`), **open**, **needs runtime check**. Coverage is partial (`COVERAGE.md`): a file not listed there as reviewed
-may still hold findings. No secrets were found in any file that was read; no secret scan of git history was run (you told me
-all keys were rotated).
+`audit/fixes`), **open**, **needs runtime check**. Coverage is in `COVERAGE.md`: a file not marked `reviewed` there may still hold
+findings. No secret value was found in any file that was read, and none in the scan of the whole git history (all 249 commits, every
+branch; see "Scans" at the end).
 
 ## Summary
 
@@ -11,9 +11,9 @@ all keys were rotated).
 |---|---|---|---|---|
 | Critical | 0 | 0 | 0 | 0 |
 | High | 1 | 1 | 0 | 0 |
-| Medium | 4 | 1 | 2 | 1 |
-| Low | 6 | 0 | 5 | 1 |
-| Info | 6 | 0 | 6 | 0 |
+| Medium | 6 | 2 | 3 | 1 |
+| Low | 11 | 3 | 7 | 1 |
+| Info | 10 | 1 | 9 | 0 |
 
 ## High
 
@@ -44,7 +44,18 @@ all keys were rotated).
 ### F-11 Environment backups live on the same disk as the data (data-loss risk)
 - **Where:** `Projects.php::apply` case `backup` writes `<pid>.backup`, `.2.backup`, `.3.backup` next to `<pid>.sqlite`; `view` returns only `created`, `bytes` and `digest`; the console (`pages/Activity.vue`) can create and restore but not download.
 - **Scenario:** a full disk, a deleted `writable/cloud` folder or a lost host takes the data and every backup together. Backup and restore themselves are covered by `test/app-backup.php`, `test/feedback.php`, `test/database.php` and `test/audit.php`.
-- **Status:** open (feature). Needs a download route (owner session + password) or a copy job to R2. Until then copy `writable/cloud/` off the host (documented in `DEPLOY_NOTES.md`).
+- **Status:** fixed for the data store (commit `api,console: authenticated, streamed backup download with checksum and audit entry`): Activity, Backups, Download asks for the password, the API streams the chosen backup (chosen by its SHA-256, hashed from the open handle it streams, `backup-download` audit row), the console re-checks the SHA-256 before saving. Still manual: console state (keys, licenses, apps, sessions) lives in the control database and is **not** part of these backups; export that database from Plesk and keep `writable/cloud/owner.php` offline (see F-18).
+
+### F-12 Anyone can lock the owner out of the sign-in for as long as they keep sending requests
+- **Where:** `Gateway.php:133-136`: every request that is `login` or carries a `password` field spends the per-IP bucket (10/min) and then a **global** bucket `owner-credentials|all` (30/min) before any password is checked. `license-admin/src/security.js` `LoginLimiter` has the same shape (global delay doubles up to 15 min).
+- **Scenario:** a script that is not a browser can send `X-Cloud-Console: 1` and the panel `Origin` header itself. Three source addresses sending 10 bad logins a minute keep the global bucket full, so the owner's real login and every password dialog answer 429 until the attacker stops. No data is exposed; it is an availability problem for the one person who must be able to get in.
+- **Impact:** the owner cannot sign in during an attack. Password plus a fresh TOTP code is still required, so this is not a way in.
+- **Status:** open. Suggested: count only failed attempts in the global bucket, or raise it to 120/min (the password is 28 random characters and the one-time code changes every 30 s, so guessing speed is not the defence). Not changed here because it alters a rate-limit contract that the tests assert.
+
+### F-18 Overwriting `writable/cloud/owner.php` silently breaks every device binding, trial claim and stored provider secret
+- **Where:** `owner.php` holds the `sign` secret. `Licensing`, `Trials`, `Feedback` and `Push` store HMACs of installation keys and hardware fingerprints made with it, and `Connectors` seals provider credentials with a key derived from it.
+- **Scenario:** extracting a **full** release zip over a live site replaces `owner.php` (the build generates a new password, TOTP secret and `sign` every time). Afterwards no phone matches its license seat, trials restart, feedback and push lose their installation links, and every connector reads as unreadable. Nothing reports an error.
+- **Status:** open (process). `docs/DEPLOY-PLESK.md` already says to keep `writable/` and `.env` on upgrades. This audit's API patch zip contains no `owner.php`. Keep an offline copy of `writable/cloud/owner.php` (it is a secret: do not put it in the source archive or in git).
 
 ## Low
 
@@ -60,7 +71,7 @@ all keys were rotated).
 ### F-07 A stolen owner session can broadcast a push or revoke keys without the password
 - **Where:** `Owner.php:117` lists the password-gated actions; `push-send`, `revoke`, `publish`, `rollback`, `notify`, `settings` are session-only. `push-send` needs an `Idempotency-Key` and the console asks for a confirmation and shows the audience size.
 - **Scenario:** needs the cookie (`HttpOnly`, `SameSite=Strict`, `__Host-`) plus the `X-Cloud-Console` header from the panel origin, so only an XSS in the panel or a stolen device. Impact: a broadcast notification.
-- **Status:** open. Suggested: add `push-send` for audience `all` to the password list.
+- **Status:** fixed (commit `api,console: ask for the owner password again to push beyond one installation`). A new `push-send` to any audience other than one installation now needs the password again, in the API (`Owner::pushNeedsPassword`) and in the send dialog. A dry run (the audience count), `continue`, `cancel` and a single-installation test stay frictionless. `test/owner.php` covers every audience type and fails without the fix. `revoke`, `publish`, `rollback`, `notify` and `settings` remain session-only (a stolen session can still revoke keys; accepted for one owner).
 
 ### F-08 FCM payload has no Android channel, no localization
 - **Where:** `Fcm.php:102-121` builds `notification{title,body}` plus `data`; `locale` is stored per device (`Push.php`) but never used.
@@ -77,6 +88,34 @@ all keys were rotated).
 - **Scenario:** 256 live ids inside one file within 60 s (a distributed flood with crafted ids that hash to one of the 256 files) blocks every other id in that file, including `owner-credentials|all`. Needs many source addresses because each address is limited too.
 - **Status:** needs runtime check; open. Mitigation: raise the cap or drop the oldest entry instead of refusing.
 
+### F-13 Permanently deleting an environment left its `app_lifecycle` rows behind
+- **Where:** `Trash.php::wipe` listed every console table except `app_lifecycle` (added by F-01).
+- **Scenario:** archive an app, delete its environment from Trash: an orphan row stayed keyed by a project id that no longer exists. Harmless to behaviour, but it contradicts "permanent delete removes everything" and the Trash test.
+- **Fix:** `app_lifecycle` added to the wipe list; `test/trash.php` now inserts such a row and its existing "no rows left in any table with a pid column" sweep covers it (the test fails without the fix). A script that compares every `CREATE TABLE` with a `pid` column against the wipe list finds no other gap.
+- **Status:** fixed.
+
+### F-14 One-time invitation codes are kept in clear in the idempotency table for 24 hours
+- **Where:** `Idempotency.php` stores the whole answer of a mutation; `LicenseAdmin` `issue` and `invite` answers contain the activation code (`lic_...`, valid 24 h, stored hashed in `licenses`).
+- **Scenario:** a copy of the control database taken in that window shows live codes. The code is only useful until it is redeemed or expires, and a replay needs the same idempotency key.
+- **Status:** open (accepted). Replays must return the same code, so it cannot be hashed away.
+
+### F-15 The owner password went into the idempotency hash of `push-purge` (and now `push-send`)
+- **Where:** `Gateway.php::owner` passed the whole request body, including `password`, to `Idempotency::run`, which stores `sha256(route + json)` for 24 h.
+- **Scenario:** a database copy plus the known structure of the body lets someone test password guesses offline against that SHA-256 (fast hash) instead of bcrypt.
+- **Fix:** the password is removed from the body before it is hashed; the work still receives it. (`push-purge` already had this exposure; the F-07 fix would have added a second action.)
+- **Status:** fixed (same commit as F-07).
+
+### F-16 The public key alone can use up small daily caps
+- **Where:** `Feedback.php` (200 tickets per app per day, 3 files of 1 MiB each, written into the app's data quota), `Crashes.php` (200 reports per day), `Push.php` (5000 devices per app, any 20-character token string).
+- **Scenario:** the public key ships inside the APK. Someone who extracts it can fill the day's feedback or crash allowance, fill the device table so a real phone gets `device_limit`, or fill the app's file quota with attachments. Each address is also limited per minute, and the installation key is chosen by the client, so per-installation limits do not stop this.
+- **Impact:** real users get 429 or 409 until the next day (or until you purge). No data is read or lost.
+- **Status:** open (accepted for personal use). Purge in the console (Notifications, Clean up; Feedback, delete) if it happens.
+
+### F-17 A failed R2 upload leaves a quota reservation that is never cleaned
+- **Where:** `Objects.php::put` inserts a `pending` row, then calls R2; if the call fails the row stays `pending`. Only `remote_cleanup` rows are swept.
+- **Scenario:** repeated R2 failures slowly consume the app's `storage_mb`; the app can `delete` such a row after 60 seconds, but nothing does it automatically.
+- **Status:** open (low volume: one owner, R2 optional). Suggested: sweep `pending` rows older than an hour.
+
 ## Info
 
 - **I-01 Auth is sound where read.** Keys are stored only as `sha256("app/<slug>\0<key>")`, looked up by `(pid, digest)`, so environment isolation holds (`test/environments.php` proves a prod key fails in dev). Owner: password (bcrypt/argon check) plus TOTP with step replay protection, hashed session tokens, `__Host-` cookie, idle and absolute expiry. Refresh tokens rotate with reuse detection (`Identity.php`).
@@ -85,7 +124,17 @@ all keys were rotated).
 - **I-04 Provider secrets** are sealed with AES-256-GCM, key derived by HKDF from the owner `sign` secret, bound to `pid/service` (`Connectors.php`). Operational note: rotating `sign` makes every sealed connector unreadable; re-enter them after a rotation.
 - **I-05 Day boundary:** usage counters use UTC (`Meter.php:12`) and the console says so ("Counted per day in UTC"). Khartoum is UTC+2, so "today" in the console rolls over at 02:00 local time.
 - **I-06 Branch reviews (not merged):** `fix/gateway-cors`: the only origin ever echoed is the exact panel origin, credentials only with it, no wildcard (`Gateway.php::cors`, `panelCors`); needs `docs/CORS_TEST_PLAN.md` run on a server. `feat/admin-remove-trials`: removes pages only, no server change. `feat/lab` (`lab/server.js`): loopback only, Host and Origin checks, catalog-restricted routes, DNS result pinned to a public IPv4, Production mode needs unlock and the App ID typed; residual risk is that another app on the same phone can call the loopback port with a forged `Origin` (it holds no credentials of its own).
+- **I-07 Ignore rules were thin.** `.gitignore` covered `private/`, `.env`, `writable/`, `dist` and zips but not `.env.*`, `*.sqlite`, `*.backup`, key and keystore files, service-account JSON or `*.log`. Added (commit `chore: ignore .env.* and other secret-bearing file types`); `git ls-files -ci --exclude-standard` shows nothing tracked is affected.
+- **I-08 There is no RSA, offline or signed-token licensing.** Licenses are rows checked online by `Licensing::grants`; the only signing secret is the HMAC key `sign` in `owner.php` (F-18). So "private key handling" reduces to protecting that file. A cracked app can skip the check; the server cannot prevent that.
+- **I-09 Trial and seat identity is chosen by the client.** The installation key and hardware fingerprint are 64 hex characters the app generates; a determined user can mint new ones and start another trial. The design links up to three identities (installation, hardware, account) to make casual reinstalling useless, which is the realistic goal.
+- **I-10 Framework configuration is untouched.** 28 files under `app/Config` are identical (token level) to CodeIgniter's own templates; the six that differ were read. `display_errors` is forced off in `Config/Boot/production.php` and again in `public/.user.ini`; `CI_ENVIRONMENT=production` is written by the release builder.
 
 ## Missing features (see `GAP_ANALYSIS.md`)
 
 App delete (done, F-01), per-app push credentials (F-04), key delete (only revoke exists), per-installation block, in-app message edit, admin roles, full audit log viewer and exports other than feedback.
+
+## Scans
+
+- **`composer audit`**: no security advisories. **`npm audit`** (panel, all dependencies): 0 vulnerabilities. `license-admin` and `lab` have no dependencies and no lockfile, so there is nothing to audit. The network was available for these.
+- **Git history** (249 commits, every branch, all file versions): patterns for PEM private keys, `"private_key"` service-account JSON, `ecs_`/`ecp_` keys, Google API keys, AWS, GitHub, Resend and Svix secrets, OpenAI-style keys, an `owner.php` `sign` value and a TOTP secret. **One hit, not a secret:** `test/owner.php` (commit 4549c5d) holds `JBSWY3DPEHPK3PXP`, the public RFC demo TOTP seed used as a test fixture. By path, no `.env`, `owner.php`, `*.sqlite`, key, keystore, backup or log file was ever committed; the only matches were `license-admin/.env.example` (placeholders only, values not inspected beyond that), `test/owner.php` and the two `dist-zip/*.sha256` files plus `dist-zip/DEPLOY.md`. Values were never printed.
+- **Web exposure** (`public/.htaccess`, root fallback `.htaccess` from `tools/make-plesk-release`, `app/.htaccess`, `writable/.htaccess`): with the documented layout the web root is `public/`, which contains only `index.php`, `.htaccess`, `.user.ini` and `robots.txt`; `.env`, `private/`, `writable/` (logs, SQLite, backups), `app/`, `vendor/`, `composer.*` and `docs/` sit above it. The `.htaccess` also denies `.env*`, `.user.ini` and `*.sqlite|backup|log|sql|bak`. What only the real server can answer is listed in `DEPLOY_NOTES.md` section 6.

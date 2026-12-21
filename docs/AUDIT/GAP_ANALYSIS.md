@@ -9,7 +9,7 @@ Built from the action list in `Projects.php`, `Platform.php`, `Owner.php`, `Push
 license license-policy trial-settings trial-reset connector email-settings ai-route notify withdraw disk health
 push-send push-list push-devices push-purge push-test feedback-list feedback-get feedback-update feedback-reply
 feedback-delete feedback-export backup-settings backup-stats backup-purge-user trash trash-list trash-restore trash-purge`
-and, new, `app-archive app-restore app-delete app-purge`.
+and, new on this branch, `app-archive app-restore app-delete app-purge backup-download client-info`.
 
 ## Gaps (console missing something the API can do, or neither can)
 
@@ -25,12 +25,15 @@ and, new, `app-archive app-restore app-delete app-purge`.
 | Feedback status and spam | `feedback-update` (new, open, resolved, spam, labels, note) | yes | none |
 | Feedback reply, export | yes | yes | export only for feedback |
 | License operations | issue, invite, extend, revoke, release, cancel | Licenses page and `license-admin` | trials list per app only in the console |
-| Backups | create, restore (3 kept), per-user app backups | Activity: create and restore | **no download or off-host copy** (F-11) |
+| Backups | create, restore (3 kept), download, per-user app backups | Activity: create, download, restore | **closed for the data store** (F-11). Console state (keys, licenses, apps) is not in these backups: export the MySQL database from Plesk |
 | Audit log | `audit` rows with action names only | Activity shows the latest 40 | no paging, filter or export |
 | Admin users and roles | single owner (password, TOTP) | Security page lists sessions | none by design (personal use) |
 | Data export | `feedback-export` only | Feedback | no export of users, documents, files, usage or crashes |
 | Usage in local time | UTC days | UTC labels | Khartoum users see day changes at 02:00 local (I-05) |
-| Push audience safety | dry run returns audience size and `allowed` | composer shows the size and a confirmation | `all` needs no password (F-07) |
+| Push audience safety | dry run returns audience size and `allowed` | composer shows the size, a confirmation and asks for the password for anything beyond one installation | closed (F-07) |
+| How the server sees the client | `client-info` (address, proxy header names, trusted proxies, rate-limit bucket) | Activity, Sessions | **added** for F-03 |
+| Source safety net | `tools/backup-source.sh` (archive and git bundle, no secrets) | command line | **added**; the repo has no remote |
+| Console state backup (keys, licenses, apps, sessions) | MySQL only | none | not in the console; export from Plesk, and keep `owner.php` offline (F-18) |
 | Push provider not configured | `connector_disabled` 503 | page shows a not-configured state | none |
 
 ## Reverse (console calls the API cannot satisfy)
