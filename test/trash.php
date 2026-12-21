@@ -127,6 +127,9 @@ verify($r['purged']===false && $r['remote_remaining']===3,'R2 failing: not finis
 verify(count($http->objects)===3 && $control->one('SELECT count(*) n FROM projects WHERE id=?',[$pid])['n']===1 && $files($pid)!==[],'nothing erased while R2 objects remain');
 verify($control->one('SELECT count(*) n FROM remote_cleanup')['n']===3,'objects sit in the retry queue');
 verify(refused(fn()=>$projects->handle('trash-restore',['project'=>'my-app','env'=>'prod']),'purging',409),'cannot restore after a purge started');
+// An archived app inside the environment leaves a lifecycle row; permanent delete must remove it too.
+\App\Cloud\AppLifecycle::install($control);
+$control->query('INSERT INTO app_lifecycle(pid,slug,state,changed,purge_after,revoked_keys,was_enabled) VALUES(?,?,?,?,NULL,?,?)',[$pid,'ghost','archived',time(),'[]',1]);
 // R2 back: resume
 $http->fail=false;
 $r=$projects->handle('trash-purge',['project'=>'my-app','env'=>'prod','confirm'=>'my-app/prod']);

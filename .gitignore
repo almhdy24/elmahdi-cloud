@@ -13,3 +13,24 @@ panel.almhdy24.com/dist/
 
 /dist-zip/*.zip
 /dist-zip/screenshots/
+
+# Secrets, data and bulk that must never be committed (audit)
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.backup
+*.bak
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+*.log
+**/node_modules/
+/api.almhdy24.com/private/
+/lab/data/
