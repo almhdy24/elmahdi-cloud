@@ -165,6 +165,7 @@ function bindings(){
   }
 }
 function start(port=8787){
+  check(Number.isInteger(port) && port>=0 && port<=65535,'Expected a numeric port')
   const allowed=new Set(presets),bind=bindings()
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')

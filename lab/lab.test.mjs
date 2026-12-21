@@ -56,6 +56,8 @@ test('export projects only numeric results, catalog label and partial key',()=>{
   assert(!JSON.stringify(value).includes(key))
 })
 test('real loopback HTTP proxy refuses cross-origin callers and redirects',async t=>{
+  assert.throws(()=>start({host:'0.0.0.0',port:0}))
+  assert.throws(()=>start('0.0.0.0'))
   let hits=0
   const key='ecs_'+hex()
   const fake=createServer((req,res)=>{
