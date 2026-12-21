@@ -224,6 +224,12 @@ final class Projects
             $mail=new TransactionalMail($this->db,$vault,$this->http ?? new ProviderHttp(),$this->secret);
             return (new FeedbackAdmin($this->db,$this->find($project,$env),$this->platform(),$this->secret,fn(array $app)=>$this->storeFor($this->find($project,$env),$app,'data'),$mail))->handle($action,$in);
         }
+        if (in_array($action,AppLifecycle::ACTIONS,true)) {
+            $p=$this->find($project,$env);
+            return (new AppLifecycle($this->db,$this->root))->handle($action,$p,$in,$this->platform(),
+                fn(array $app,string $area)=>$this->location($p,$app,$area),
+                fn(array $app,array $project)=>$this->storeFor($project,$app,'data'));
+        }
         if (in_array($action,AppBackup::ACTIONS,true)) {
             $p=$this->find($project,$env);
             return (new AppBackup($this->db,$p,fn(array $app)=>$this->storeFor($p,$app,'data')))->admin($action,$in,$this->platform());
@@ -266,6 +272,7 @@ final class Projects
         switch ($a) {
             case 'application':
                 $slug=Fault::slug($in['app']??'');
+                AppLifecycle::requireLive($this->db,$id,$slug);
                 $this->platform()->saveApp($id,$slug,$in);
                 if (!empty($in['edit'])) return [];
                 $app=$this->platform()->app($id,$slug,false);
@@ -339,6 +346,7 @@ final class Projects
                 $binding=isset($old)?($this->db->one('SELECT app FROM app_keys WHERE kid=?',[$old['id']])['app']??''):($in['app']??'');
                 Fault::check(is_string($binding));
                 $bound=$this->platform()->app($id,$binding,false);
+                AppLifecycle::requireLive($this->db,$id,$binding);
                 $kind = $old['kind'] ?? ($in['kind'] ?? '');
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)

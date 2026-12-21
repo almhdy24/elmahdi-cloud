@@ -38,7 +38,12 @@ final class Platform
         Fault::check($this->installed(),'unknown_app',404);
         $row=$this->db->one('SELECT a.*,s.allowed_backends,s.default_storage,s.local_mb FROM apps a
             LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? AND a.slug=?',[$pid,Fault::slug($slug)]);
-        Fault::check($row && (!$active || $row['enabled']),'unknown_app',404);
+        Fault::check((bool)$row,'unknown_app',404);
+        if ($active && !$row['enabled']) {
+            // An archived app answers with its own code, so a client can tell it from a mistyped App ID or a paused app.
+            Fault::check(AppLifecycle::state($this->db,$pid,$row['slug'])===null,'app_archived',410);
+            throw new Fault('unknown_app',404);
+        }
         return StoragePolicy::decode($row);
     }
 
@@ -48,6 +53,12 @@ final class Platform
             LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? ORDER BY a.slug',[$pid]),
             'allowed_scopes'=>[...Projects::SCOPES,...self::EXTRA]];
         $out['apps']=array_map([StoragePolicy::class,'decode'],$out['apps']);
+        if ($this->db->has('table','app_lifecycle')) {
+            $life=[];
+            foreach ($this->db->rows('SELECT slug,state,changed,purge_after FROM app_lifecycle WHERE pid=?',[$pid]) as $r) $life[$r['slug']]=$r;
+            foreach ($out['apps'] as &$a) $a['lifecycle']=$life[$a['slug']] ?? null;
+            unset($a);
+        }
         if (in_array($section,['overview','ai','providers','security','objects','email','notifications'],true)) {
             $out['providers']=$this->db->rows('SELECT service,settings,enabled,updated FROM connectors WHERE pid=?',[$pid]);
             foreach ($out['providers'] as &$row) $row['settings']=json_decode($row['settings'],true);
@@ -85,6 +96,7 @@ final class Platform
         $app=Fault::slug($in['app']??'');
 
         $this->app($pid,$app,false);
+        AppLifecycle::requireLive($this->db,$pid,$app);
         if ($action==='email-settings') {
             TransactionalMail::save($this->db,$pid,$app,$in);
         } elseif ($action==='ai-route') {

@@ -68,3 +68,7 @@ CREATE TABLE IF NOT EXISTS email_events (
 );
 CREATE INDEX IF NOT EXISTS mail_event_age ON email_events(created);
 CREATE INDEX IF NOT EXISTS usage_range ON usage_daily(pid,day,app);
+CREATE TABLE IF NOT EXISTS app_lifecycle (
+ pid TEXT NOT NULL, slug TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('archived','pending_delete')), changed INTEGER NOT NULL,
+ purge_after INTEGER, revoked_keys TEXT NOT NULL, was_enabled INTEGER NOT NULL, PRIMARY KEY(pid,slug)
+);

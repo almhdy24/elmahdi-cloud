@@ -250,3 +250,9 @@ CREATE TABLE IF NOT EXISTS app_backups (
  label VARCHAR(64) NOT NULL, checksum VARCHAR(64) NOT NULL, bytes BIGINT NOT NULL, created BIGINT NOT NULL,
  PRIMARY KEY (id), UNIQUE KEY app_backup_version (pid, app, subject, name, version), KEY app_backups_by_user (pid, app, subject)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_lifecycle (
+ pid VARCHAR(64) NOT NULL, slug VARCHAR(40) NOT NULL, state VARCHAR(16) NOT NULL, changed BIGINT NOT NULL,
+ purge_after BIGINT NULL, revoked_keys TEXT NOT NULL, was_enabled BIGINT NOT NULL,
+ PRIMARY KEY (pid, slug), CHECK (state IN ('archived','pending_delete'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
