@@ -33,6 +33,21 @@ try { $owner->handle('file',['op'=>'delete','id'=>'x','password'=>'wrong']); ver
 verify($owner->handle('file',['op'=>'delete','id'=>'x','password'=>'correct-owner-password'])===null);
 verify($owner->handle('file',['op'=>'list'])===null);
 verify($owner->handle('user',['op'=>'disable','id'=>'x'])===null);
+// Step-up for push: a broadcast (or any audience beyond one installation) needs the password again; a count, a single installation,
+// continuing or cancelling an already authorized send do not.
+$all=['app'=>'a','audience'=>['type'=>'all']];
+try { $owner->handle('push-send',$all); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials','push all needs password'); }
+try { $owner->handle('push-send',$all+['password'=>'wrong']); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials','push all wrong password'); }
+verify($owner->handle('push-send',$all+['password'=>'correct-owner-password'])===null,'push all with password');
+foreach ([['type'=>'topic','topic'=>'news'],['type'=>'platform','platform'=>'android'],['type'=>'account','account'=>'u1'],['type'=>'version','min'=>'1.0.0']] as $a) {
+    try { $owner->handle('push-send',['app'=>'a','audience'=>$a]); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials','push '.$a['type'].' needs password'); }
+}
+try { $owner->handle('push-send',['app'=>'a']); verify(false); } catch (Fault $e) { verify($e->getMessage()==='credentials','push without audience is not exempt'); }
+verify($owner->handle('push-send',['app'=>'a','audience'=>['type'=>'installation','installation'=>str_repeat('a',64)]])===null,'single installation is frictionless');
+verify($owner->handle('push-send',$all+['dry_run'=>true])===null,'dry run is frictionless');
+verify($owner->handle('push-send',['message'=>str_repeat('a',32),'continue'=>true])===null,'continue is frictionless');
+verify($owner->handle('push-send',['message'=>str_repeat('a',32),'cancel'=>true])===null,'cancel is frictionless');
+verify($owner->handle('push-list',[])===null,'history is frictionless');
 // Health: structured checks, no secrets, integrity of the control database.
 $h=App\Cloud\Health::check($control,$root);
 verify($h['integrity']==='ok' && is_array($h['problems']) && isset($h['php']['version']) && $h['extensions']['sqlite3']===true);

@@ -141,8 +141,9 @@ final class Gateway extends BaseController
                 // Sending and purging are not repeatable by accident: a key is required, and a replay returns the stored answer.
                 $key=$this->request->getHeaderLine('Idempotency-Key');
                 Fault::check($key!=='','idempotency_required',400);
+                // The password is checked above and must never reach the idempotency hash stored in the database.
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,
-                    'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
+                    'owner/'.$action,array_diff_key($in,['password'=>1]),fn()=>$this->projects->handle($action,$in));
             }
             if (in_array($action,['feedback-reply','backup-purge-user'],true) && $this->request->getHeaderLine('Idempotency-Key')!=='') {
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
