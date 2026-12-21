@@ -13,7 +13,7 @@ Branch `audit/fixes` (worktree `../elmahdi-fresh-audit`, based on `main`). The r
 - `python3 test/zip-guard.py` and `sh test/backup-source.sh`: pass.
 - Console: `vue-tsc --noEmit` clean; `node test/ui/run.mjs` 2914 checks, 0 failures (2185 hostile renders).
 - license-admin: 42 tests pass; syntax check 24 files, 0 failed.
-- Dart SDK: see the final report for the per-file result (config, auth, feedback, backup, push, licenses, app, storage).
+- Dart SDK (`dart run test/<name>.dart`): config, auth, feedback, backup, push, licenses, app, storage: all 8 pass.
 - `php -l` on every tracked API PHP file: no errors.
 - Not run: `test/*.py`, `test/*.mjs` browser or live-server scripts (need a browser or a provisioned server).
 
