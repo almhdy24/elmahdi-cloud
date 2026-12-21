@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elmahdi Cloud · Test my app</title>
+<link rel="stylesheet" href="/style.css"><script type="module" src="/quick.mjs"></script></head>
+<body class="quick">
+<header><strong>Test my app</strong><b id="badge">Remote · Test</b><div id="summary">api.almhdy24.com</div></header>
+<main><fieldset id="controls">
+<section id="setup">
+<h2>Use an existing app</h2>
+<p>Choose the JSON file from your console. The Lab reads it on this device.</p>
+<label>App config<input id="file" type="file" accept=".json,application/json"></label>
+<details id="manual"><summary>Paste JSON or enter app details</summary>
+<label>App config JSON<textarea id="raw" autocomplete="off" spellcheck="false"></textarea></label><button id="parse">Use JSON</button>
+<div class="pair"><label>Project<input id="project" value="waraqatak" autocapitalize="none"></label>
+<label>App<input id="app" value="waraqatak" list="apps" autocapitalize="none"></label></div>
+<datalist id="apps"><option>waraqatak</option><option>waraqatak-admin</option></datalist>
+<label>Environment<select id="env"><option value="test">Test</option><option value="prod">Production</option></select></label>
+<label>Public app key<input type="password" id="publicKey" autocomplete="off"></label>
+<label>Web origin, for web apps only<input id="web" type="url"></label>
+</details>
+<label>Server app key for email, files, documents and AI<input type="password" id="server" placeholder="ecs_…" autocomplete="off"></label>
+<p>Use a key for this app and environment. No owner password or provider secrets.</p>
+<button class="primary" id="use">Use this app</button>
+<output id="error" role="status"></output>
+</section>
+<div id="tests" hidden>
+<div id="danger" hidden>PRODUCTION · Real app data and charges
+<label><input type="checkbox" id="unlock"> Unlock reads</label>
+<label><input type="checkbox" id="write"> Also allow confirmed writes</label></div>
+<button id="change">Change app or keys</button><button id="forget">Forget this app</button>
+<section><h2>Email</h2>
+<label>Your inbox<input id="to" type="email" autocomplete="off" placeholder="you@example.com"></label>
+<button id="mail" class="primary">Send a test email</button>
+<div id="receipt" hidden><label>Code from the email<input id="code" inputmode="numeric" maxlength="6" autocomplete="off"></label><button id="verify">Confirm receipt</button></div>
+<output id="mailResult"></output></section>
+<section><h2>File storage</h2>
+<label>Storage<select id="backend"><option value="">App default</option><option value="local">API server disk</option><option value="r2">Cloudflare R2</option></select></label>
+<button id="storage" class="primary">Test upload and download</button>
+<output id="storageResult"></output></section>
+<section><h2>Documents</h2>
+<label>Existing collection<input id="collection" value="notes" autocapitalize="none"></label>
+<label>Sample matching your fields<textarea id="sample" dir="auto">{"title":"lab-example"}</textarea></label>
+<button id="docs" class="primary">Test write and read</button>
+<output id="docsResult"></output></section>
+<section><h2>AI</h2>
+<label>Route name from your app<input id="alias" placeholder="main" autocapitalize="none"></label>
+<button id="ai" class="primary">Ask for a test reply</button>
+<output id="aiResult" dir="auto"></output></section>
+<details><summary>Use an app account with a public key</summary>
+<label>Account email<input type="email" id="email" autocomplete="off"></label><label>Account password<input id="pass" type="password" autocomplete="off"></label>
+<button id="signIn">Sign in to app</button><output id="authResult"></output></details>
+<details><summary>Config, events and other app services</summary>
+<label>App route<select id="route"></select></label>
+<label>Key<select id="key"><option>public</option><option>server</option></select></label>
+<label id="payloadLabel">Request JSON<textarea id="body" rows="4" dir="auto">{}</textarea></label>
+<p id="hint"></p><button id="send">Run request</button>
+<output id="otherResult" dir="auto"></output></details>
+</div></fieldset>
+<p>Requests go to api.almhdy24.com. Keys stay in this tab for the session.</p>
+<a href="/advanced">Advanced Lab</a></main></body></html>

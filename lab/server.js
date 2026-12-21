@@ -12,7 +12,7 @@ const catalog = fs.readFileSync(__dirname+'/../docs/LAB_PLAN.md','utf8').split('
     const [,methods,base,paths,auth,scope,input,output,source] = line.split('|')
     return paths.split(',').map(path=>({methods,base,path,auth,scope,input,output,source}))
   })
-const assets = Object.fromEntries(['index.html','style.css','app.mjs','flows.mjs','seed.mjs','client.mjs'].map(name=>[
+const assets = Object.fromEntries(['quick.html','quick.mjs','checks.mjs','index.html','style.css','app.mjs','flows.mjs','seed.mjs','client.mjs'].map(name=>[
   '/'+name,()=>fs.readFileSync(__dirname+'/public/'+name)
 ]))
 function check(ok,reason='Invalid request') {
@@ -177,7 +177,7 @@ function start(port=8787){
       check(req.headers.host===host)
       if(req.method==='GET'){
         if(req.url==='/catalog') return json({catalog,allowed:[...allowed]})
-        const name=req.url==='/'?'/index.html':req.url
+        const name=req.url==='/'?'/quick.html':req.url==='/advanced'?'/index.html':req.url
         check(Object.hasOwn(assets,name))
         res.setHeader('Content-Type',name.endsWith('html')?'text/html; charset=utf-8':name.endsWith('css')?'text/css':'text/javascript')
         return res.end(assets[name]())

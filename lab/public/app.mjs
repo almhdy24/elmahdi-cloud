@@ -173,6 +173,7 @@ on('save',()=>{save();put('status','Profile saved')})
 $('forget').onclick=()=>{
   if(!confirm('Forget all Lab profiles and discard cleanup records?'))return
   for(const store of [sessionStorage,localStorage]) for(const k of Object.keys(store)) if(k.startsWith('ecLab:')) store.removeItem(k)
+  sessionStorage.removeItem('quickLab.app')
   location.reload()
 }
 on('seed',async(call,c)=>{ask('Create missing local test environment and waraqatak-lab?');await seed(c,call)},true)

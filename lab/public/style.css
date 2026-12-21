@@ -22,3 +22,11 @@ button:disabled{opacity:.6}
 .danger,.fail{color:var(--danger)}
 #danger,header.production,header.production #badge{background:#ad1021;color:white;padding:.7rem}
 @media(min-width:34rem){.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}}
+.quick main{max-inline-size:37rem}
+.quick output{display:block;overflow-wrap:anywhere;white-space:pre-wrap;max-block-size:22rem;overflow:auto;margin-block-start:.65rem;font-size:.96rem}
+.quick output:empty{display:none}
+.quick output[data-state=ok]{color:var(--accent)}
+.quick output[data-state=error]{color:var(--danger)}
+.quick button.primary{inline-size:100%}
+.quick section{margin-block-start:.7rem}
+.quick a{display:inline-block;font-size:.9rem}
