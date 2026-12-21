@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Fails when a zip contains a live-site secret or state file (finding F-18).
+
+Usage: tools/zip-guard.py a.zip [b.zip ...]      exit 0 = clean, 1 = forbidden entry, 2 = unreadable
+Forbidden anywhere in a zip: owner.php (exact name, so app/Cloud/Owner.php is fine), .env and .env.*, anything under private/,
+data under writable/ (only writable/**/index.html and writable/.htaccess placeholders may exist), SQLite and backup files,
+logs, key and keystore files, service-account and Firebase config files, .state.json, PRIVATE-credentials files.
+"""
+import re, sys, zipfile
+
+FORBIDDEN = [
+    (re.compile(r'(^|/)owner\.php$'), 'owner.php (password hash, TOTP secret, signing key)'),
+    (re.compile(r'(^|/)\.env($|\.)'), '.env file'),
+    (re.compile(r'(^|/)private/'), 'private/ folder'),
+    (re.compile(r'\.(sqlite|sqlite-wal|sqlite-shm|db|backup|bak|log)$', re.I), 'database, backup or log file'),
+    (re.compile(r'\.(pem|key|p12|pfx|jks|keystore)$', re.I), 'key or keystore file'),
+    (re.compile(r'(^|/)(service-account[^/]*\.json|google-services\.json|GoogleService-Info\.plist)$', re.I), 'provider credential file'),
+    (re.compile(r'(^|/)\.state\.json$'), 'license-admin session state'),
+    (re.compile(r'(^|/)PRIVATE-credentials', re.I), 'credentials file'),
+]
+WRITABLE_OK = re.compile(r'^(.*/)?writable/((.*/)?index\.html|\.htaccess|)$')
+
+def scan(path):
+    problems = []
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            for rx, why in FORBIDDEN:
+                if rx.search(n): problems.append((n, why))
+            m = re.search(r'(^|/)writable/(.*)$', n)
+            if m and m.group(2) and not n.endswith('/') and not WRITABLE_OK.match(n):
+                problems.append((n, 'data file under writable/'))
+    return problems
+
+def main(paths):
+    code = 0
+    for p in paths:
+        try:
+            problems = scan(p)
+        except (OSError, zipfile.BadZipFile) as e:
+            print(f'GUARD ERROR {p}: {e}'); code = max(code, 2); continue
+        if problems:
+            code = max(code, 1)
+            for n, why in problems: print(f'GUARD FAIL {p}: {n}  [{why}]')
+        else:
+            with zipfile.ZipFile(p) as z: count = len(z.namelist())
+            print(f'GUARD OK   {p}: {count} entries, no secret or state file')
+    return code
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]) if len(sys.argv) > 1 else 2)
