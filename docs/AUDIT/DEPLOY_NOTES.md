@@ -6,7 +6,7 @@ Nothing here was deployed, and nothing in this audit touched a live server. Foll
 
 | File | What |
 |---|---|
-| `api-audit-patch-<stamp>.zip` | **only the changed API files** (16), extract over the API root (`/home/almhdy24.com/api.almhdy24.com/`). It holds no secrets, no `vendor/`, no `.env`, no `owner.php`, so it can never regenerate credentials. New: `app/Cloud/AppLifecycle.php`, `ClientInfo.php`, `BackupDownload.php`, `migrations/*.sql`. Changed: `Budget.php`, `Meter.php`, `Owner.php`, `Platform.php`, `Projects.php`, `Trash.php`, `control-mysql.sql`, `platform.sql`, `Controllers/Gateway.php`. |
+| `api-audit-patch-<stamp>.zip` | **only the changed API files** (14), extract over the API root (`/home/almhdy24.com/api.almhdy24.com/`). It holds no secrets, no `vendor/`, no `.env`, no `owner.php`, so it can never regenerate credentials. New: `app/Cloud/AppLifecycle.php`, `ClientInfo.php`, `BackupDownload.php`, `migrations/*.sql`. Changed: `Budget.php`, `Meter.php`, `Owner.php`, `Platform.php`, `Projects.php`, `Trash.php`, `control-mysql.sql`, `platform.sql`, `Controllers/Gateway.php`. |
 | `panel-audit-<stamp>.zip` | the built console, extract into the panel root. |
 | `*.sha256` | checksums; verify with `sha256sum -c`. |
 
