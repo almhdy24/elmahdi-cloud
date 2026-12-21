@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Lab | Route inventory and safety plan | mapped | feat/lab | See LAB_PLAN.md. |
 | UX | Panel mobile polish | local checks passed | 0c97371 | 2,914 UI checks, type check, one production build and extracted ZIP review. Merged to main. Refreshed the panel ZIP and SHA256SUMS in release/plesk/. See PANEL_UX_CHECKLIST.md and dist-zip/DEPLOY.md. |
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
