@@ -28,7 +28,7 @@ function save(){
 }
 function clear(){
   for(const id of [...fields,'password','otp','recipient','installation','ticket','kid']) $(id).value=''
-  for(const id of ['unlock','write','remember','remote']) $(id).checked=false
+  for(const id of ['unlock','write','remember','remote','withMail']) $(id).checked=false
   device()
   $('danger').hidden=v('mode')!=='Production'
   document.querySelector('header').classList.toggle('production',!$('danger').hidden)
@@ -36,7 +36,7 @@ function clear(){
   listProfiles()
   refreshSaved()
   template()
-  put('response','Target changed. Choose a profile or enter credentials.')
+  show('Target changed. Choose a profile or enter credentials.')
   put('status','Credentials cleared')
 }
 function bases(){
@@ -170,11 +170,11 @@ on('login',async call=>{await call('owner/login',{otp:v('otp')});$('otp').value=
 on('inspect',call=>call('owner/view',{section:'apps'}))
 on('newDevice',device)
 on('save',()=>{save();put('status','Profile saved')})
-on('forget',()=>{
-  ask('Forget all Lab profiles and discard cleanup records?')
+$('forget').onclick=()=>{
+  if(!confirm('Forget all Lab profiles and discard cleanup records?'))return
   for(const store of [sessionStorage,localStorage]) for(const k of Object.keys(store)) if(k.startsWith('ecLab:')) store.removeItem(k)
   location.reload()
-})
+}
 on('seed',async(call,c)=>{ask('Create missing local test environment and waraqatak-lab?');await seed(c,call)},true)
 const issue=(call,c,kind,scopes)=>call('owner/issue',{app:c.app,kind,scopes})
 on('makeServer',(call,c)=>issue(call,c,'server',serverScopes))
@@ -189,7 +189,7 @@ on('run',async(call,c)=>{
   ask('Use isolated '+c.app+'? Creates test data, keys, retained telemetry and licenses. Keep this tab open for cleanup.')
   if(!v('public')||!v('server')||!v('owner')||!v('password')) throw Error('Enter both keys, owner session and password')
   const start=history.length
-  await smoke({...c,remote:$('remote').checked,ai:v('ai')},call,journal,skip)
+  await smoke({...c,remote:$('remote').checked,ai:v('ai'),mail:$('withMail').checked?mail():null},call,journal,skip)
   try{await scopeRun(c,call,journal,catalog,skip)}catch(e){entry(e.message,null,true)}
   runs.push(history.slice(start))
   put('status','Run finished · '+journal.length+' cleanup tasks. Check report.')
@@ -249,7 +249,7 @@ function template(){
     'trial-settings':{app:c.app,enabled:true,days:1,features:['pro']},
     'license-policy':{guards:[]},'backup-stats':{app:c.app},
     'backup-settings':{app:c.app,enabled:true,max_bytes:4096,versions:2,user_quota:8192,app_quota:65536},
-    'feedback/send':{message:v('message')},'feedback-get':{id:v('ticket')},'feedback-delete':{id:v('ticket')},
+    'feedback/send':{message:v('message')},'feedback/attach':{ticket:v('ticket')},'feedback-get':{id:v('ticket')},'feedback-delete':{id:v('ticket')},
     'feedback-update':{id:v('ticket'),status:'open',labels:[],note:''},
     'push-devices':{app:c.app},'push/register':{platform:'android',token:tag()+hex()},
     'push/topics':{subscribe:['lab_test']},'push/preferences':{enabled:true},

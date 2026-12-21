@@ -96,7 +96,7 @@ test('scenario order, isolation, failed cleanup retry and production refusal',as
     if(path==='push/register') token=b.token
     if(path==='owner/push-send') assert.equal(b.dry_run,true)
     return {status:opts.expect?.[0]||200,body:{apps:[{slug:c.app}],id:'fake',revision:1,access:hex(),
-      limits:{enabled:true},state:'eligible',active:true,license:{id:'fake',devices:[{id:'seat'}]},
+      limits:{enabled:true},state:'eligible',created:true,ticket:{files:[{id:'file',query:'?sig=example'}]},active:true,license:{id:'fake',devices:[{id:'seat'}]},
       devices:[{installation:hex(),token_tail:token?.slice(-6)}],tickets:[reply]}}
   }
   await assert.rejects(smoke(prod,api,journal,()=>{}))
@@ -109,6 +109,7 @@ test('scenario order, isolation, failed cleanup retry and production refusal',as
     assert(calls.indexOf(a)>=0&&calls.indexOf(a)<calls.indexOf(b))
   const original=journal.map(i=>i.args[0])
   assert(original.includes('auth/delete-account'))
+  assert(original.includes('licenses/admin/trial-reset'))
   const removed=[]
   await cleanup({...c,app:'different'},journal,api)
   assert.equal(journal.length,original.length)

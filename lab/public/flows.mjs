@@ -26,6 +26,7 @@ export async function smoke(c,call,journal,skip){
   const id=tag(), headers={'X-Installation-Key':hex(),'X-Hardware-Fingerprint':hex()}
   const common={headers,bearer:''}
   const server={...common,kind:'server'}
+  let account
   const undo=(...args)=>{
     const item={target:identity(c),args}
     journal.push(item)
@@ -57,7 +58,7 @@ export async function smoke(c,call,journal,skip){
   await group('Identity and backup',async()=>{
     await step('auth/me',{},{expect:[401]})
     const password=hex()
-    const account=await step('auth/register',{email:id+'@example.invalid',password,device:id,name:id})
+    account=await step('auth/register',{email:id+'@example.invalid',password,device:id,name:id})
     const auth={...common,bearer:account.access}
     undo('auth/delete-account',{password},auth)
     await step('auth/me',{},auth)
@@ -95,6 +96,10 @@ export async function smoke(c,call,journal,skip){
       undo(path,{backend,op:'delete',id:row.id},server)
       await step(path,{backend,op:'list'},server)
       await step(path,{backend,op:'download',id:row.id},server)
+      if(backend==='local'&&!info.selected?.services?.includes('require_storage')){
+        const link=await step('storage',{op:'link',id:row.id},server)
+        await step('files/'+row.id+link.query)
+      }
       if(backend==='local') for(const [data,status] of [[btoa('\0'.repeat(512)),415],[btoa('x'.repeat(1048577)),413]]){
         await step(path,{backend},{...server,file:{name:id+'.bin',data},expect:[status]})
       }
@@ -104,6 +109,12 @@ export async function smoke(c,call,journal,skip){
     const ticket=await step('feedback/send',{message:id,kind:'bug'})
     undo('owner/feedback-delete',{id:ticket.id})
     await step('owner/feedback-list',{})
+    await group('Attachment',async()=>{
+      await step('feedback/attach',{ticket:ticket.id},{file:{name:id+'.txt',data:btoa(id)}})
+      const detail=await step('owner/feedback-get',{id:ticket.id})
+      const file=detail.ticket.files[0]
+      await step(appRoot(c).split('/apps/')[0]+'/feedback-files/'+file.id+'/'+c.app+file.query)
+    })
     await step('owner/feedback-reply',{id:ticket.id,body:id+' reply',notify:false})
     const mine=await step('feedback/mine')
     if(!JSON.stringify(mine.tickets).includes(id+' reply')) throw Error('Reply missing')
@@ -122,8 +133,10 @@ export async function smoke(c,call,journal,skip){
   })
   await group('Trial',async()=>{
     const trial=await step('licenses/trial/status')
-    if(trial.state==='eligible') await step('licenses/trial/start')
-    else skip('Trial '+trial.state)
+    if(trial.state!=='eligible') return skip('Trial '+trial.state)
+    if(!account?.access) return skip('Trial needs the disposable account for cleanup')
+    const started=await step('licenses/trial/start',{},{bearer:account.access})
+    if(started.created) undo('licenses/admin/trial-reset',{subject:account.id},server)
   })
   await group('License',async()=>{
     const path='licenses/admin/'
@@ -143,10 +156,12 @@ export async function smoke(c,call,journal,skip){
     done()
     await step(path+'events',ref,server)
   })
+  if(c.mail) await group('Mail',()=>step('mail',c.mail,server))
+  else skip('No email selected')
   await group('Mail status',()=>view('email'))
   if(c.ai) await group('AI',()=>step('ai',{prompt:'lab-test. Reply OK',route:c.ai},server))
   else skip('No AI route selected')
-  skip('No live delivery or broadcast. Use the confirmed email and single-installation controls.')
+  skip('Push is preview only. Use the single-installation controls for delivery.')
   await group('Usage',()=>view('overview'))
 }
 

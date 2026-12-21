@@ -7,7 +7,7 @@ A private, loopback-only API explorer. Follow [setup](LAB_SETUP.md) for offline 
 1. Start the local API and run `node lab/server.js` from the repository root. Open http://127.0.0.1:8787/.
 2. Check **Local · waraqatak-lab** and project **waraqatak**. Enter the local owner password and TOTP, then **Owner login**.
 3. Select **Seed Local**. Registration supplies the public key. Choose **Create server key**. If reusing an app, load its existing keys or issue the missing kinds. Keep the password field populated for rechecks. Save the profile.
-4. Leave R2 and AI off. Select **Run full smoke test** once. Keep the page open until it finishes.
+4. Leave R2, email and AI off. Select **Run full smoke test** once. Keep the page open until it finishes.
 5. Scroll to **Report & history**. Expand rows for the request fields and response. PASS means the expected status was observed, including deliberate error cases. Check FAIL and skipped steps individually. The latest response may contain a one-time credential. Keep it private.
 6. Use **Clean up lab data** on the same profile before reloading or changing keys. Retry failed operations after resolving rate limits. Check remaining tasks. Use **Forget all** when done.
 
@@ -48,4 +48,4 @@ A private, loopback-only API explorer. Follow [setup](LAB_SETUP.md) for offline 
 
 ## Cleanup boundaries
 
-The runner uses lab- labels, lab_ events, synthetic device identifiers, server-generated IDs and an isolated lab-notes collection. It cleans tracked documents, files, feedback, push tokens, backups and accounts in reverse order. Temporary keys and licenses are revoked. The collection, trial claims, analytics, crash groups, audit, change history, provider usage and revoked rows remain. Seeded apps, user-created keys and settings remain for reuse. A lost response or closed tab can require inspecting the console manually. Never delete a shared environment for cleanup. See [findings](LAB_FINDINGS.md).
+The runner uses lab- labels, lab_ events, synthetic device identifiers, server-generated IDs and an isolated lab-notes collection. It cleans tracked documents, files, feedback, push tokens, backups and accounts in reverse order. Temporary keys and licenses are revoked. Claims for a new trial are reset by disposable account ID. The collection, cleared trial history, analytics, crash groups, audit, change history, provider usage and revoked rows remain. Seeded apps, user-created keys and settings remain for reuse. A lost response or closed tab can require inspecting the console manually. Never delete a shared environment for cleanup. See [findings](LAB_FINDINGS.md).
