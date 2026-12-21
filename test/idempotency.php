@@ -39,7 +39,6 @@ verify(!$replayed && $taken['id']==='doc4');
 $db->query("UPDATE idempotency SET created=? WHERE key='key-12345678'",[time()-Idempotency::TTL-5]);
 [$fresh,$replayed]=Idempotency::run($db,'p/app/u','key-12345678','documents/notes',['op'=>'create','data'=>['a'=>3]],$work);
 verify(!$replayed && $fresh['id']==='doc5','expired key accepts a new payload');
-array_map('unlink',glob($dir.'/*'));rmdir($dir);
 // F-15: old owner-scope records (their hash covered the owner password) are purged; app-side records stay.
 $pw='hunter2-hunter2';
 Idempotency::run($db,'owner/'.hash('sha256','[null,null]').'/push-purge','key-owner-0001','owner/push-purge',['what'=>'all','password'=>$pw],fn()=>['removed'=>0]);
@@ -50,4 +49,5 @@ verify($db->one("SELECT count(*) n FROM idempotency WHERE scope='projectid/app/u
 verify(Idempotency::purgeOwner($db)===0,'purging twice is harmless');
 // The gateway no longer hands the password to the idempotency layer (the fix itself).
 verify(str_contains(file_get_contents(__DIR__.'/../api.almhdy24.com/app/Controllers/Gateway.php'),"array_diff_key(\$in,['password'=>1])"),'password stripped before hashing');
+array_map('unlink',glob($dir.'/*'));rmdir($dir);
 echo "PASS idempotency replay, mismatch, failure retry, in-progress, expiry\n";
