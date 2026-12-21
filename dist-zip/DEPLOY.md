@@ -25,7 +25,13 @@ This is a static panel update for an existing compatible API. A first installati
 
 If loading, login or smoke checks fail, restore the previous panel files including assets and hidden files from the backup, remove files unique to this upload, and restore previous Plesk settings. Purge cached HTML, hard reload and repeat login and Overview checks. A static rollback cannot undo a sent reply.
 
-## Verified archive
+## Verified Plesk upload
+
+Use `release/plesk/panel.almhdy24.com-plesk.zip` (289,256 bytes, 44 files). Its files match the original build. The archive stores files as 644 and the assets directory as 755. Verify with `cd release/plesk && sha256sum -c SHA256SUMS`.
+
+SHA-256 `72a2cfcfb576624a5e01b1f164913145b056a388ae76ed616fe0155a927ff2d0`
+
+## Original build archive
 
 - File `panel-almhdy24-20261221-0248.zip`
 - Size 289,077 bytes
