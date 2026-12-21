@@ -25,7 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
-| Lab remote | Existing app checks at /, original explorer at /advanced | 14 Node tests passed | feat/lab | App credentials only on the home screen. No live provider requests made. |
+| Lab remote | Existing app checks at /, original explorer at /advanced | 16 Node tests passed | feat/lab | App credentials only. Test config probe without credentials reached TLS but timed out awaiting HTTP. No provider calls. Refresh and use Check API and config key to retest. |
 | Lab | Local API explorer and scenarios | partial coverage, local checks passed | feat/lab | 108 catalog entries, 9 Node tests, 148 disposable PHP requests including expected errors, no pending cleanup. See LAB.md and LAB_FINDINGS.md for retained data and provider gaps. |
 | UX | Panel mobile polish | local checks passed | 0c97371 | 2,914 UI checks, type check, one production build and extracted ZIP review. Merged to main. Refreshed the panel ZIP and SHA256SUMS in release/plesk/. See PANEL_UX_CHECKLIST.md and dist-zip/DEPLOY.md. |
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |

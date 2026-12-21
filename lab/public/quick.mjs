@@ -1,4 +1,4 @@
-import {base,project,parseConfig,roundTrip,sendCheck} from './checks.mjs'
+import {diagnostics,base,project,parseConfig,roundTrip,sendCheck} from './checks.mjs'
 import {hex,tag} from './flows.mjs'
 import {client} from './client.mjs'
 
@@ -8,7 +8,7 @@ const ids=['project','app','env','web','publicKey','server']
 const session='quickLab.app'
 const {catalog}=await (await fetch('/catalog')).json()
 const routes=catalog.filter(r=>r.base==='A'&&r.auth!=='signed')
-let active,device,receipt,access=''
+let services=null,active,device,receipt,access=''
 function status(id,text,state=''){
   $(id).textContent=text
   $(id).dataset.state=state
@@ -21,6 +21,7 @@ function badge(){
   $('summary').textContent='api.almhdy24.com · '+val('project')+' / '+val('app')
 }
 function populate(config){
+  services=config.services
   for(const id of ids)$(id).value=config[id]
   $('manual').open=false
   $('raw').value=''
@@ -43,6 +44,7 @@ $('file').onchange=async()=>{
 }
 $('parse').onclick=()=>importFile(val('raw'))
 for(const id of ['project','app','env'])$(id).oninput=()=>{
+  services=null
   for(const k of ['server','publicKey','web'])$(k).value=''
   badge()
   status('error','Target changed. Enter keys for this target.')
@@ -58,6 +60,7 @@ function activate(config,installation=hex()){
   $('unlock').checked=$('write').checked=false
   for(const o of document.querySelectorAll('output'))o.textContent=''
   for(const id of ['to','code','pass','email','alias'])$(id).value=''
+  status('guidance',diagnostics(config))
   $('backend').value=''
   $('sample').value='{"title":"lab-example"}'
   $('collection').value='notes'
@@ -69,7 +72,7 @@ function activate(config,installation=hex()){
 $('use').onclick=()=>{
   try{
     if(val('raw'))throw Error('Select Use JSON first.')
-    const config=project(Object.fromEntries(ids.map(id=>[id,val(id)])))
+    const config=project({services,...Object.fromEntries(ids.map(id=>[id,val(id)]))})
     activate(config)
   }catch(e){status('error',e.message,'error')}
 }
@@ -111,13 +114,17 @@ function authorize(q,row){
   }
 }
 async function post(q,headers){
-  const r=await fetch('/proxy',{method:'POST',credentials:'omit',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(q)})
+  const r=await fetch('/proxy',{method:'POST',credentials:'omit',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(q)}).catch(()=>{throw Error('Cannot reach the Lab on this phone. Check that node lab/server.js is running.')})
   const res=await r.json()
   if(res.error)throw Error(res.error)
   if(res.status!==200&&res.status!==201||res.body?.ok===false){
     const code=res.body?.code||'Unexpected API response'
     const hint=({
       denied:'Check app key, environment and scope.',
+      disabled:'Check that the environment and the requested service are enabled under Project settings → Services.',
+      auth_required:'Enable Authentication in this environment.',
+      unknown_project:'Check project and environment IDs.',
+      unknown_app:'Check the app ID and environment.',
       unauthorized:'Use a server app key or sign in to the app.',
       connector_disabled:'The remote provider is disabled or missing.',
       unknown_collection:'Use an existing collection in this app.',
@@ -155,6 +162,11 @@ function task(id,output,fn){
     finally{$('controls').disabled=false}
   }
 }
+task('connect','connectionResult',async call=>{
+  const kind=active.publicKey?'public':'server'
+  const result=await call('config',{},{kind})
+  return 'Connected · '+kind+' key accepted for config.read · revision '+result.revision
+})
 task('mail','mailResult',async call=>{
   receipt=null
   $('receipt').hidden=true

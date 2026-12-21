@@ -1,13 +1,13 @@
 import {tag} from './flows.mjs'
 export const base='https://api.almhdy24.com'
 const slug=/^[a-z][a-z0-9-]{1,39}$/
-export function project({project,app,env,publicKey='',server='',web=''}){
+export function project({project,app,env,publicKey='',server='',web='',services=null}){
   if(!slug.test(project)||!slug.test(app)||!['test','prod'].includes(env)) throw Error('Enter valid project and app IDs and select Test or Production.')
   if(publicKey&&!/^ecp_[a-f0-9]{64}$/.test(publicKey)) throw Error('Check the public app key.')
   if(server&&!/^ecs_[a-f0-9]{64}$/.test(server)) throw Error('Use a server app key starting with ecs_.')
   if(!server&&!publicKey) throw Error('Choose a config file or paste an app key.')
   if(web&&!/^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/.test(web)) throw Error('Check the registered web origin.')
-  return {base,project,app,env,mode:env==='test'?'Test':'Production',publicKey,server,web}
+  return {base,project,app,env,mode:env==='test'?'Test':'Production',publicKey,server,web,services}
 }
 export function parseConfig(raw){
   let cfg
@@ -17,7 +17,7 @@ export function parseConfig(raw){
     ![cfg.services,cfg.scopes].every(list=>Array.isArray(list)&&list.every(s=>typeof s==='string')))
     throw Error('Choose the app config JSON downloaded from your console.')
   if(![base+'/api/v1/',base+'/api/v1'].includes(cfg.api_base)) throw Error('This file points to a different API. Choose a remote app config.')
-  return project({project:cfg.project,app:cfg.app,env:cfg.environment,publicKey:cfg.public_key,web:cfg.platform==='web'?cfg.client_id:''})
+  return project({services:cfg.services,project:cfg.project,app:cfg.app,env:cfg.environment,publicKey:cfg.public_key,web:cfg.platform==='web'?cfg.client_id:''})
 }
 export async function roundTrip(call,kind,{backend='',collection='notes',data}={},progress=()=>{}){
   const file=kind==='file',name=tag()
@@ -53,4 +53,15 @@ export async function sendCheck(call,to){
   const result=await call('mail',{request_id:tag(),to,subject:'Elmahdi Cloud delivery check',text:'Your Lab delivery code is '+code+'. Enter it in the Lab to confirm receipt.'})
   if(!result.id)throw Error('No message ID returned. Check delivery before retrying.')
   return value=>value===code
+}
+
+export function diagnostics(config){
+  const messages=[]
+  if(Array.isArray(config.services)){
+    const missing=Object.entries({auth:'Authentication',storage:'Storage',database:'Database',licenses:'Licenses'})
+      .filter(([id])=>!config.services.includes(id)).map(([,label])=>label)
+    if(missing.length) messages.push('Missing from the exported environment settings — '+missing.join(', ')+'. Check Project settings → Services if these are still disabled.')
+  }
+  if(!config.server) messages.push('Email needs a server app key with mail.send. Files and documents need a server key or a signed-in app account.')
+  return messages.join('\n')
 }

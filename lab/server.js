@@ -119,6 +119,16 @@ function forward(u,ip,q,row,incoming) {
   }
   return send(u,ip,q,headers,data)
 }
+function networkFailure(error,stage,mayWrite=false){
+  if(error.code==='ABORT_ERR'||error.code==='ETIMEDOUT'){
+    const warning=mayWrite&&stage==='waiting for the API response'?' A write may have completed. Check before retrying.':''
+    return 'Timed out while '+stage+'.'+warning
+  }
+  if(['ENOTFOUND','EAI_AGAIN','ENODATA'].includes(error.code))return 'DNS failed. Check the API hostname and network.'
+  if(/CERT|TLS|SSL|VERIFY/.test(error.code||''))return 'TLS verification failed. Check the API certificate and device clock.'
+  if(['ECONNREFUSED','EHOSTUNREACH','ENETUNREACH'].includes(error.code))return 'Cannot connect to the API. Check the network and hosting service.'
+  return 'Connection interrupted while '+stage+'.'
+}
 async function send(u,ip,q,headers,data){
   if(data instanceof Response) data=Buffer.from(await data.arrayBuffer())
   if(data) headers['content-length']=data.length
@@ -126,11 +136,14 @@ async function send(u,ip,q,headers,data){
   return new Promise((resolve,reject)=>{
     // Connect to the validated address directly. Preserve TLS hostname verification.
     const transport=u.protocol==='https:'?https:http
+    let stage='connecting to the API'
+    const fail=e=>reject(Object.assign(new Error(networkFailure(e,stage,
+      q.method==='POST'||/\/(feedback\/(send|attach)|backup\/(put|delete))(\?|$)/.test(q.path))),{safe:true}))
     const req=transport.request({hostname:ip,port:u.port||undefined,servername:u.hostname,
       agent:false,method:q.method,path:q.path,headers:{...headers,host:u.host},signal:AbortSignal.timeout(30000)},res=>{
       const chunks=[]
       let size=0
-      res.on('error',reject).on('data',part=>{
+      res.on('error',fail).on('data',part=>{
         size+=part.length
         if(size>16*1024*1024) res.destroy(new Error('Size'))
         else chunks.push(part)
@@ -146,7 +159,11 @@ async function send(u,ip,q,headers,data){
         resolve({status:res.statusCode,ms:Math.round(performance.now()-start),headers:h,body,session})
       })
     })
-    req.on('error',reject)
+    req.on('socket',socket=>{
+      socket.once('connect',()=>{stage=transport===https?'establishing TLS':'waiting for the API response'})
+      socket.once('secureConnect',()=>{stage='waiting for the API response'})
+    })
+    req.on('error',fail)
     req.end(data)
   })
 }
@@ -203,12 +220,12 @@ function start(port=8787){
       json(result)
     }catch(e){
       res.statusCode=400
-      json({error:e.safe?e.message:'Request failed. Check target, data and API availability.'})
+      json({error:e.safe?e.message:['ENOTFOUND','EAI_AGAIN','ENODATA'].includes(e.code)?networkFailure(e):'Invalid request or unsupported data.'})
     }
   })
   return server.listen(port,'127.0.0.1')
 }
-module.exports={bindings,start,guard,origin,address,publicIP,presets,catalog}
+module.exports={networkFailure,bindings,start,guard,origin,address,publicIP,presets,catalog}
 if(require.main===module){
   const port=Number(process.argv[2]||process.env.LAB_PORT||8787)
   start(port).on('listening',()=>console.log('Lab http://127.0.0.1:'+port+'/'))

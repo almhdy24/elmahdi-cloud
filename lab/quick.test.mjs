@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {base,parseConfig,project,roundTrip,sendCheck} from './public/checks.mjs'
+import {diagnostics,base,parseConfig,project,roundTrip,sendCheck} from './public/checks.mjs'
 import {client} from './public/client.mjs'
 import {hex} from './public/flows.mjs'
 import lib from './server.js'
@@ -80,4 +80,22 @@ test('inbox receipt requires the exact code sent to the typed address',async()=>
   assert.equal(check('000000'),false)
   assert.equal(check(code),true)
   await assert.rejects(sendCheck(()=>assert.fail(),'a@example.invalid,b@example.invalid'),/address/)
+})
+test('config-only Test export distinguishes granted scopes from enabled services',()=>{
+  const target=parse({app:'waraqatak-lab',client_id:'waraqatak-lab',platform:'other',
+    services:['config'],scopes:['config.read','documents.write','files.read','auth.start','ai.use']})
+  const hint=diagnostics(target)
+  for(const item of ['Authentication','Storage','Database','Licenses','mail.send'])assert(hint.includes(item))
+  assert.equal(target.web,'')
+  assert.equal(target.env,'test')
+  assert(!hint.includes(target.publicKey))
+})
+test('network diagnostics distinguish lookup, TLS, connect and response without echoing upstream data',()=>{
+  for(const [code,stage,part] of [['EAI_AGAIN','','DNS'],['CERT_HAS_EXPIRED','','TLS'],
+    ['ABORT_ERR','connecting to the API','connecting'],['ABORT_ERR','waiting for the API response','waiting for the API response']]){
+    const message=lib.networkFailure({code,message:cfg.public_key},stage)
+    assert(message.includes(part))
+    assert(!message.includes('write may have completed'))
+    assert(!message.includes(cfg.public_key))
+  }
 })

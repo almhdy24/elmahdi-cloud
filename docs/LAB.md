@@ -5,7 +5,8 @@
 1. From the repository root run `node lab/server.js`. Open http://127.0.0.1:8787/ on your phone. Only the Lab runs on this phone. It calls https://api.almhdy24.com through its loopback proxy. No PHP setup or owner login is required.
 2. Choose your existing console app JSON or paste it. You can also enter the project, app ID and app key manually. Check the app and environment in the header. Test is the default. A Production config stays locked. Import sends no requests to your API.
 3. Add the existing **server app key** for that same app and environment and tap **Use this app**. The public config contains only a public key. Leave provider settings on the remote API. Never paste a provider secret. The quick screen uses sessionStorage until you forget the app or close the tab.
-4. Tap the checks you want. Each uses the real remote route when you run it. Credentials and responses are private. A successful import alone does not establish that a provider works.
+4. Tap **Check API and config key** for a read-only config request. It uses the public key when available. A missing service warning reflects the export date. The remote environment may have changed since then. A connection timeout provides no key verdict.
+5. Tap the checks you want. Each uses the real remote route when you run it. Credentials and responses are private. A successful import alone does not establish that a provider works.
 
 | Check | What to enter | What it proves |
 |---|---|---|
