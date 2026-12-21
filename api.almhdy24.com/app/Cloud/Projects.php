@@ -196,6 +196,15 @@ final class Projects
         return array_values(array_filter([$path.'.backup',$path.'.2.backup',$path.'.3.backup'],'is_file'));
     }
 
+    /** Opens one kept backup for download (owner password already checked) and writes the audit row before any byte is sent. */
+    public function backupDownload(array $in): array
+    {
+        $p=$this->find(Fault::slug($in['project'] ?? ''),Fault::slug($in['env'] ?? ''));
+        $opened=BackupDownload::open($this->backups($this->root.$p['id']),is_string($in['digest'] ?? null) ? $in['digest'] : '');
+        $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'backup-download',time()]);
+        return $opened+['name'=>$p['project'].'-'.$p['env'].'-backup-'.gmdate('Ymd-His',$opened['created']).'.sqlite'];
+    }
+
     private function details(array $in): array
     {
         return [Fault::text($in['name']??'',90),Fault::text($in['description']??'',512,true)];

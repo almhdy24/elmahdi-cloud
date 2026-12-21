@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -137,6 +137,14 @@ final class Gateway extends BaseController
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
             if ($done!==null) return $done;
+            if ($action==='backup-download') {   // the password was checked by Owner::handle; the answer is the file, not JSON
+                $file=$this->projects->backupDownload($in);
+                $this->response->setStatusCode(200)->setHeader('Content-Type','application/octet-stream')->setHeader('Content-Length',(string)$file['bytes'])
+                    ->setHeader('Content-Disposition','attachment; filename="'.$file['name'].'"')->setHeader('X-Backup-SHA256',$file['digest'])->sendHeaders();
+                while (ob_get_level()>0) ob_end_clean();
+                BackupDownload::stream($file['handle']);
+                return $this->response->setBody('');
+            }
             if ($action==='client-info') {   // owner session only (Owner::handle ran above); never writes
                 $ip=$this->request->getIPAddress();
                 return ClientInfo::describe($_SERVER,$ip,config('App')->proxyIPs,'owner',120,Budget::peek($this->projects->root,'owner',$ip));

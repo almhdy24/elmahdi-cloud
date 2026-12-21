@@ -140,6 +140,26 @@ export function clear(){session.value=false;sessionLost.value=false;refreshing.v
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 /** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */
 const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_many',502:'unavailable',503:'unavailable',504:'unavailable'}
+/** Downloads one environment backup through the owner session and password, checks its SHA-256 against the digest the owner chose, then offers it as a file. */
+export async function downloadBackup(digest:string,password:string):Promise<void>{
+ let res:Response
+ try{res=await fetch(api+'owner/backup-download',{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify({project:ctx.project,env:ctx.env,digest,password}),signal:AbortSignal.timeout(180000)})}
+ catch{errorCode.value='network';errorStatus.value=0;throw new UiError('Could not reach the server. Check your connection and try again.')}
+ if(!res.ok){
+  if(res.status===401&&session.value)sessionLost.value=true
+  const raw=await res.json().catch(()=>null) as {code?:string}|null
+  const code=String(raw?.code||statusCodes[res.status]||'')
+  errorCode.value=code;errorStatus.value=res.status
+  throw new UiError(errors[code]||'The download failed. Try again, and share the error code if it keeps happening.')
+ }
+ const blob=await res.blob()
+ const sum=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')
+ if(sum!==digest){errorCode.value='checksum';throw new UiError('The downloaded file did not match its checksum and was discarded. Try again.')}
+ const name=/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition')||'')?.[1]||'backup.sqlite'
+ const url=URL.createObjectURL(blob),a=document.createElement('a')
+ a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
 export async function request<T=Dict>(action:string,body:object={},headers:Record<string,string>={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}

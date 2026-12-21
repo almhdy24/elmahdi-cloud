@@ -46,7 +46,7 @@ export const actions:Record<string,string>={
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',
  withdraw:'Withdraw message','disk-settings':'Update disk quota','owner-login':'Owner signed in','owner-login-failed':'Failed sign-in',
  trash:'Move to Trash','trash-restore':'Restore from Trash','trash-purge':'Delete permanently','trash-auto-purge':'Deleted automatically after 30 days in Trash','trash-purge-abandoned':'Deleted permanently (cloud files left in the bucket)',
- 'push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','feedback-update':'Update feedback','feedback-reply':'Reply to feedback','feedback-delete':'Delete feedback','backup-settings':'Save app backup settings','backup-purge-user':'Remove a user\'s app backups','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
+ 'backup-download':'Download backup','push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','feedback-update':'Update feedback','feedback-reply':'Reply to feedback','feedback-delete':'Delete feedback','backup-settings':'Save app backup settings','backup-purge-user':'Remove a user\'s app backups','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
 }
 
 export const pageInfo:Record<string,{about:string;help:string}>={
