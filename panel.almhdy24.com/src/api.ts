@@ -9,7 +9,7 @@ const devApi=()=>{try{return import.meta.env.DEV?localStorage.getItem('cloud.api
 export const api=(local?(devApi()||'http://127.0.0.1:8788'):'https://api.almhdy24.com')+'/api/v1/'
 export type Dict=Record<string,unknown>
 export interface Project {project:string;env:string;name:string;enabled:number;services:string[];version:number;revision:number;draft:string;description:string;quota:number;registration:boolean}
-export interface App {slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
+export interface App {lifecycle?:{state:'archived'|'pending_delete';changed:number;purge_after:number|null}|null;slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
 export interface Usage {app:string;metric:string;day:string;count:number;cost:number;failures:number;units_in:number;units_out:number}
 export interface License {id:string;label:string;subject:string|null;features:string[];mode:string;status:string;seats:number;expires:number|null;revoked:number|null;devices:{id:string;name:string;created:number}[];code_until:number|null;hardware:string;created:number}
 export interface TrialSetting {app:string;enabled:boolean;days:number;features:string[]}

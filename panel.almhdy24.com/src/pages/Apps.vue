@@ -10,6 +10,19 @@ import {useRoute} from 'vue-router'
 import {data,api,change,ctx,formatPlatform,scopeInfo,idProblem,type App} from '../api'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>(),wizard=ref(false)
+// Archive, restore, delete, erase: one dialog. Deleting and erasing ask for the App ID again (typed) and the owner password.
+const life=ref<{app:App;mode:'archive'|'restore'|'delete'|'purge'}>()
+const lifeText={archive:['Archive app','Archive','The app stops answering and its keys are revoked. Nothing is deleted. You can restore it.'],
+ restore:['Restore app','Restore','The app answers again and the keys that the archive revoked work again.'],
+ delete:['Delete app','Request deletion','The app and all its data will be erased after 7 days. Until then you can restore it.'],
+ purge:['Erase app permanently','Erase permanently','This removes the app, its keys, devices, feedback, messages, logs and its private data. It cannot be undone. A last copy of its private data file is kept in deleted-apps/ on the server.']} as const
+const when=(t?:number|null)=>t?new Date(t*1000).toLocaleString():''
+const canErase=(a:App)=>a.lifecycle?.state==='pending_delete'&&Number(a.lifecycle.purge_after)*1000<=Date.now()
+const statusOf=(a:App)=>a.lifecycle?.state==='archived'?'Archived':a.lifecycle?.state==='pending_delete'?'Deletion pending':a.enabled?'Active':'Disabled'
+function runLife(password:string){
+ const l=life.value!
+ return change('app-'+l.mode,{app:l.app.slug,confirm:l.app.slug,password})
+}
 function edit(a?:App){
  f.value=a?{...a,allowed_backends:[...a.allowed_backends],edit:true,app:a.slug,enabled:!!a.enabled,share_auth:!!a.share_auth,share_data:!!a.share_data,scopes:[...a.scopes]}:fresh()
  editing.value=true
@@ -35,13 +48,23 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 </script>
 <template>
 <div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="wizard=true">Add app</button></div>
-<Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',a.enabled?'Active':'Disabled']" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
-<button @click="info=row">SDK setup</button><button @click="edit(row)">Edit</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
+<Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',statusOf(a)]" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
+<button @click="info=row">SDK setup</button><button v-if="!row.lifecycle" @click="edit(row)">Edit</button>
+<button v-if="!row.lifecycle" @click="life={app:row,mode:'archive'}">Archive</button>
+<button v-if="row.lifecycle" @click="life={app:row,mode:'restore'}">Restore</button>
+<button v-if="row.lifecycle?.state==='archived'" class="danger" @click="life={app:row,mode:'delete'}">Delete…</button>
+<button v-if="canErase(row)" class="danger" @click="life={app:row,mode:'purge'}">Erase…</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default storage · {{info.default_storage==='local'?'Local':info.default_storage==='r2'?'Cloudflare R2':'None'}} · <code>/app-storage</code></p><p>Base URL</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>
 <p v-if="info.origin">Web origin · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
 <p class="hint">A config file can only be made while a public key is on screen. Rotate the key in <RouterLink :to="link('keys')">API keys</RouterLink> to get a new file.</p></Dialog>
+<Dialog v-if="life" :title="lifeText[life.mode][0]+' · '+life.app.name" :confirm="lifeText[life.mode][1]" :tone="life.mode==='delete'||life.mode==='purge'?'danger':'default'" :typed="life.mode==='delete'||life.mode==='purge'?life.app.slug:undefined" password :submit="runLife" @close="life=undefined">
+<p>{{lifeText[life.mode][2]}}</p>
+<p v-if="life.mode==='delete'&&life.app.lifecycle" class="hint">Before you erase: make a backup of this environment (Recovery) and export anything you need. Erasing is possible 7 days after this request.</p>
+<p v-if="life.mode==='purge'&&life.app.lifecycle?.purge_after" class="hint">Deletion was requested; erasing was possible from {{when(life.app.lifecycle.purge_after)}}.</p>
+<p v-if="life.mode==='delete'||life.mode==='purge'" class="hint">Type the App ID <code>{{life.app.slug}}</code> to confirm.</p>
+</Dialog>
 <AddAppWizard v-if="wizard" @close="wizard=false" @advanced="wizard=false;edit()"/>
 <Dialog v-if="editing" :confirm="f.edit?'Save changes':'Register app'"  :title="f.edit?'Edit app':'Register app'" password wide :submit="save" @close="editing=false">
 <div class="split"><label>Name<input required maxlength="80" dir="auto" v-model.trim="f.name" name="name"></label>

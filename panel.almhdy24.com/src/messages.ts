@@ -10,6 +10,7 @@ export const errors:Record<string,string>={
  invalid_operation:'This operation is not supported here.',invalid_version:'The version is not valid. Use a format like 1.2.0.',
  // ids and projects
  invalid_id:'An ID uses lowercase letters, digits and hyphens, and starts with a letter.',unknown_project:'The project or environment does not exist. Pick one from the list.',
+ app_archived:'This app is archived. Restore it in Apps first.',not_archived:'This app is not archived.',archive_first:'Archive the app first.',delete_first:'Request the deletion first, then wait for the retention period.',confirmation_mismatch:'The App ID you typed does not match. Type it exactly.',retention_not_over:'The 7 day retention period is not over yet.',remote_files_remain:'This app still has files at a storage provider. Delete them in Objects first.',
  project_limit:'You reached the limit of 12 environments. Delete one before adding another.',unknown_app:'The app does not exist or is suspended.',app_limit:'You reached the limit of 16 apps.',
  invalid_origin:'The origin must be HTTPS with no path.',native_origin:'Origin applies to Web apps only. Leave it empty for other platforms.',
  invalid_package:'The package name is not valid. Example: com.example.app.',invalid_bundle:'The bundle ID is not valid. Example: com.example.app.',

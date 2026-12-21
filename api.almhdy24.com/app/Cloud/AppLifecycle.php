@@ -32,7 +32,8 @@ final class AppLifecycle
     {
         if ($db->has('table','app_lifecycle')) return;
         $db->query('CREATE TABLE IF NOT EXISTS app_lifecycle(pid TEXT NOT NULL,slug TEXT NOT NULL,state TEXT NOT NULL,changed INTEGER NOT NULL,purge_after INTEGER,revoked_keys TEXT NOT NULL,was_enabled INTEGER NOT NULL,PRIMARY KEY(pid,slug))');
-        Fault::check($db->has('table','app_lifecycle'),'schema_outdated',409);   // MySQL: import control-mysql.sql again
+        $created=$db->has('table','app_lifecycle');
+        Fault::check($created,'schema_outdated',409);   // MySQL: import control-mysql.sql again
     }
 
     /** `archived`, `pending_delete`, or null. Safe on a database that has never had an archived app. */
