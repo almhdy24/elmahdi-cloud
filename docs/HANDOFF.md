@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| UX | Panel mobile polish | local checks passed | 6be81b5 | 2,914 UI checks, type check, one production build and extracted ZIP review. See PANEL_UX_CHECKLIST.md and dist-zip/DEPLOY.md. |
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
 | 3 | Tokens, shell, scope bar, accessibility | passed | bfa9bdc | Check and build passed. Visual and keyboard checks remain manual. |
@@ -64,6 +65,8 @@ If the budget runs out, mark the remaining rows `not started` and list what is l
 - Phase 6. No safe provider probe or user/file search API exists. Search is labelled as local to the current page (100 users or 50 files). R2 totals come from tracked metadata. No external provider calls or live host tests.
 
 ### Manual checks for the owner (browser or real host needed)
+
+- [ ] Run [the phone review](PANEL_UX_CHECKLIST.md) with the system keyboard, gesture navigation and safe areas. Fixture screenshots cover Chromium only.
 
 - License admin on a local phone browser at 400px in light and dark mode — check long labels, feature chips, IDs, forms and result pages for horizontal scrolling. Try copy actions, preview updates and Issue another with test data.
 

@@ -10,3 +10,6 @@
 
 panel.almhdy24.com/node_modules/
 panel.almhdy24.com/dist/
+
+/dist-zip/*.zip
+/dist-zip/screenshots/
