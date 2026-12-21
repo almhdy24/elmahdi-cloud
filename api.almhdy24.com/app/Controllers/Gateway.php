@@ -132,7 +132,10 @@ final class Gateway extends BaseController
             $in = $this->input();
             if ($action==='login' || isset($in['password'])) {
                 $this->limit('credentials',10);
-                Budget::check($this->projects->root,'owner-credentials','all',30);
+                // Shared soft cap (audit F-12): above 30 attempts a minute every attempt is slowed, never refused; only a flood far beyond what
+                // per-address limits allow (600 a minute) is refused. An attacker from a few addresses cannot keep the owner out.
+                $wait=Budget::soft($this->projects->root,'owner-credentials','all',30,600);
+                if ($wait>0) usleep($wait*1000);
             }
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
