@@ -311,7 +311,6 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
  .tools.fb-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
  .fb-tools input[type=search]{grid-column:1/-1;min-inline-size:0}
  .fb-tools .check{margin:0;gap:var(--space-2)}
- .fb-tools .check input{flex:none}
  .fb-tools>button{grid-column:2;justify-self:end;inline-size:auto;padding-inline:var(--space-3)}
 }
 dialog .actions button.primary,dialog .actions button.primary:hover:not(:disabled){
@@ -333,3 +332,13 @@ dialog .actions button.primary:disabled{background:var(--surface-3);color:var(--
  dialog[open]:not(.palette){scroll-padding-block:var(--space-4)}
 }
 .fb-reply,.scroll td[data-label="Title"] bdi,.scroll td[data-label="Body"] bdi{display:block;inline-size:100%;text-align:start}
+.tools .check input{flex:none}
+.fb-tools .check{flex:none}
+.guide .stepper button{white-space:normal}
+@media(max-width:700px){
+ .analytics .presets button{padding-inline:var(--space-2);min-inline-size:0;white-space:normal}
+}
+@media(min-width:631px) and (max-width:1023px){
+ .appbar .searchbox{margin-inline-start:auto}
+ .fb-tools input[type=search]{flex-basis:100%;max-inline-size:none}
+}
