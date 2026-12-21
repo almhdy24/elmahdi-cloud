@@ -314,3 +314,21 @@ nav.tabs a[aria-current=page]{color:var(--accent-ink)}
  .fb-tools .check input{flex:none}
  .fb-tools>button{grid-column:2;justify-self:end;inline-size:auto;padding-inline:var(--space-3)}
 }
+dialog .actions button.primary,dialog .actions button.primary:hover:not(:disabled){
+ background:var(--accent);color:var(--on-accent);padding-inline:var(--space-4)
+}
+dialog .actions button.primary:disabled{background:var(--surface-3);color:var(--muted);opacity:1;border:1px solid var(--line)}
+.fb-detail .actions{position:static;padding-block:var(--space-2);margin-block-start:var(--space-2);flex-direction:row;justify-content:flex-start}
+@media(max-width:1023px){
+ dialog[open]:not(.palette){max-block-size:calc(100dvh - var(--space-4));overflow-y:auto;scroll-padding-block:var(--space-4) 96px}
+ dialog.ui-sheet{padding-block-end:calc(var(--space-4) + env(safe-area-inset-bottom,0px))}
+ .ui-sheet-head{position:sticky;inset-block-start:calc(-1 * var(--space-4));background:var(--surface);z-index:2}
+ .ui-sheet-head button{flex:none}
+ dialog.ui-sheet{scroll-padding-block:80px var(--space-4)}
+ dialog .actions button{min-block-size:var(--target)}
+ dialog :is(input,textarea,select){scroll-margin-block:var(--space-3);font-size:16px}
+}
+@media(max-height:480px){
+ dialog .actions,.ui-sheet-head{position:static}
+ dialog[open]:not(.palette){scroll-padding-block:var(--space-4)}
+}
