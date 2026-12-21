@@ -136,10 +136,22 @@ ${rows.length ? licenseTable(ctx, rows) : h`<div class="empty"><p>${f.search || 
 ${pager('/licenses', { search: f.search, status: f.status, mode: f.mode }, offset, limit, rows.length, more)}` });
   }
 
-  function timeline(ctx, events) {
+  const eventDay = new Intl.DateTimeFormat('en-GB', { timeZone: cfg.tzName, dateStyle: 'long' });
+  const eventClock = new Intl.DateTimeFormat('en-GB', { timeZone: cfg.tzName, timeStyle: 'medium' });
+
+  function timeline(events) {
     const list = arr(events).map(obj);
     if (!list.length) return raw('<p class="faint">No events.</p>');
-    return h`<ol class="timeline">${list.map((e) => h`<li><span class="what">${own(EVENTS, e.action) || clip(str(e.action), 30)}</span>${e.seat ? h` <span class="faint">device <code class="mono">${clip(str(e.seat), 8)}</code></span>` : ''} <span class="faint">${time(e.created, ctx.now)}</span></li>`)}</ol>`;
+    const days = new Map();
+    for (const e of list) {
+      const date = new Date(int(e.created) * 1000);
+      const valid = date.getTime() > 0;
+      const day = valid ? eventDay.format(date) : 'Unknown date';
+      if (!days.has(day)) days.set(day, []);
+      const clock = valid ? h`<time datetime="${date.toISOString()}">${eventClock.format(date)}</time>` : '';
+      days.get(day).push(h`<li>${clock}<span class="what">${own(EVENTS, e.action) || clip(str(e.action), 30)}</span>${e.seat ? h` <span class="faint">device <code class="mono">${clip(str(e.seat), 8)}</code></span>` : ''}</li>`);
+    }
+    return h`${Array.from(days, ([day, entries]) => h`<h3>${day}</h3><ol class="timeline">${entries}</ol>`)}`;
   }
 
   function licenseDetail(ctx, { license, events, moreEvents, idem, error, flash }) {
@@ -156,6 +168,8 @@ ${head(h`${ut(l.label, 120)} ${statusChip(status)}`, '', status === 'revoked' ? 
 <dt>License ID</dt><dd>${copyId(id)}</dd>
 <dt>Mode</dt><dd>${own(MODES, l.mode) || clip(str(l.mode), 20) || '—'}</dd>
 ${l.mode !== 'account' ? h`<dt>Hardware</dt><dd>${own(HARDWARE, l.hardware) || clip(str(l.hardware), 20) || '—'}</dd><dt>Seats</dt><dd>${devices.length} of ${int(l.seats)} in use</dd>` : ''}
+${l.hardware === 'pinned' && typeof l.fingerprint === 'string' && /^[a-f0-9]{64}$/.test(l.fingerprint)
+  ? h`<dt>Fingerprint</dt><dd>${mono(l.fingerprint)} <button type="button" class="mini" data-copy-text="${l.fingerprint}">Copy fingerprint</button></dd>` : ''}
 <dt>Features</dt><dd>${features(l.features)}</dd>
 ${l.subject ? h`<dt>User</dt><dd><a href="/users${qs({ search: str(l.subject) })}" class="mono">${clip(str(l.subject), 40)}</a></dd>` : ''}
 <dt>Created</dt><dd>${time(l.created, ctx.now)}</dd>
@@ -170,13 +184,13 @@ ${pendingCode ? act('cancel', '', 'Cancel pending code', '', 'Cancel the pending
 ${l.expires === null || l.expires === undefined ? '' : h`<form method="post" action="/licenses/${eid}/extend" class="stack extend">${hidden(ctx, idem('extend'))}<label>Extend by (days)<input name="days" type="number" inputmode="numeric" min="1" max="3650" value="30" required></label>
 <div class="shortcuts" aria-label="Shortcuts">${[30, 90, 365].map((n) => h`<button type="button" class="btn small" data-fill="${n}" data-target="days">${n} days</button>`)}</div>
 <button class="btn primary" type="submit">Extend</button><p class="hint">An expired license restarts from now.</p></form>`}</section>`}
-<section class="card"><h2>Events</h2>${timeline(ctx, events)}${moreEvents ? h`<p><a href="/licenses/${eid}/events${qs({ before: moreEvents })}">Older events</a></p>` : ''}</section>` });
+<section class="card"><h2>Events</h2>${timeline(events)}${moreEvents ? h`<p><a href="/licenses/${eid}/events${qs({ before: moreEvents })}">Older events</a></p>` : ''}</section>` });
   }
 
   function eventsPage(ctx, { license, events, next, before }) {
     const l = obj(license), eid = encodeURIComponent(str(l.id));
     return page(ctx, { title: 'Events', active: 'licenses', content: h`<p class="crumb"><a href="/licenses">Licenses</a> / <a href="/licenses/${eid}">${ut(l.label, 60)}</a></p>${head('Events', 'Newest first.')}
-<section class="card">${timeline(ctx, events)}</section>
+<section class="card">${timeline(events)}</section>
 <p class="pager-links">${before ? h`<a class="btn" href="/licenses/${eid}/events">Newest</a>` : ''}${next ? h`<a class="btn" href="/licenses/${eid}/events${qs({ before: next })}">Older</a>` : ''}</p>` });
   }
 

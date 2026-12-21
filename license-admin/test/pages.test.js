@@ -154,3 +154,21 @@ test('filtered CSV requires login, exports all pages and quotes spreadsheet cell
     assert.doesNotMatch(csv.text, /other|private|account|revoked|lic_|ecs_/);
   } finally { await t.close(); }
 });
+
+test('timeline follows Khartoum midnight and only copies valid pinned fingerprints', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const fp = 'a'.repeat(64);
+    const events = [1, 0, -1].map(delta => ({ action: 'issued', created: Date.parse('2026-01-01T22:00:00Z') / 1000 + delta }));
+    for (const [hardware, fingerprint, visible] of [['pinned', fp, true], ['required', fp, false], ['pinned', undefined, false], ['pinned', 'bad', false]]) {
+      t.fake.control.raw = { status: 200, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ok: true, license: { id: 'x', hardware, fingerprint }, events }) };
+      const { text } = await t.client.get('/licenses/x');
+      assert.equal(text.includes('Copy fingerprint'), visible);
+      assert.equal(text.includes('data-copy-text="' + fp + '"'), visible);
+      assert.equal(text.match(/<h3>/g).length, 2);
+      assert.match(text, /2 January 2026.*00:00:01.*00:00:00.*1 January 2026.*23:59:59/);
+    }
+  } finally { await t.close(); }
+});
