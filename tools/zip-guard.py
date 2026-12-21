@@ -23,6 +23,11 @@ WRITABLE_OK = re.compile(r'^(.*/)?writable/((.*/)?index\.html|\.htaccess|)$')
 def scan(path):
     problems = []
     with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            mode = (info.external_attr >> 16) & 0o7777
+            if mode and not info.filename.startswith(('writable/', '.env')) and info.filename != '.env':
+                need = 0o005 if info.is_dir() else 0o004
+                if mode & need != need: problems.append((info.filename, f'permissions {oct(mode)}: the web server user could not read it (use 755 for folders, 644 for files)'))
         for n in z.namelist():
             for rx, why in FORBIDDEN:
                 if rx.search(n): problems.append((n, why))
