@@ -26,7 +26,7 @@ test('login success sets a hardened cookie; failures are generic', async () => {
 test('unauthenticated requests are sent to the login page', async () => {
   const t = await start();
   try {
-    for (const p of ['/', '/licenses', '/licenses/new', '/trials', '/users', '/users.json?search=ab']) {
+    for (const p of ['/', '/licenses', '/licenses/new', '/users', '/users.json?search=ab']) {
       const r = await t.client.get(p);
       assert.equal(r.status, 303, p); assert.equal(r.location, '/login');
     }
@@ -192,8 +192,8 @@ test('security headers are on every response, HTML is never cached, no inline co
   const t = await start();
   try {
     const responses = [await t.client.get('/login'), await t.client.get('/nope'), await t.client.get('/static/app.css'), await t.client.get('/healthz'), await t.client.request('PUT', '/'), await t.client.post('/login', {})];
-    await t.client.login(); t.fake.seed.license({ label: 'X' }); t.fake.seed.trial(); t.fake.seed.user({ name: 'Ann' });
-    for (const p of ['/', '/licenses', '/licenses/new', '/trials', '/users?search=an']) responses.push(await t.client.get(p));
+    await t.client.login(); t.fake.seed.license({ label: 'X' }); t.fake.seed.user({ name: 'Ann' });
+    for (const p of ['/', '/licenses', '/licenses/new', '/users?search=an']) responses.push(await t.client.get(p));
     responses.push(await t.client.get('/licenses/' + [...t.fake.state.licenses.keys()][0]));
     for (const r of responses) {
       const csp = r.headers.get('content-security-policy');

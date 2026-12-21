@@ -6,16 +6,16 @@ const norm = (e) => (e instanceof AppError ? describe(e) : e);
 
 const STATUS = {
   active: ['ok', 'Active'], pending: ['warn', 'Pending'], expired: ['neutral', 'Expired'],
-  revoked: ['danger', 'Revoked'], reset: ['neutral', 'Reset'],
+  revoked: ['danger', 'Revoked'],
 };
 const MODES = { device: 'Device', account: 'Account', combined: 'Device and account' };
 const HARDWARE = { off: 'Off', required: 'Required', pinned: 'Pinned' };
 const EVENTS = { issued: 'Issued', invited: 'Code issued', redeemed: 'Redeemed', extend: 'Extended', revoke: 'Revoked', release: 'Device released', cancel: 'Code canceled' };
 const FLASH = {
   invited: 'New code issued.', extended: 'License extended.', released: 'Device released.', canceled: 'Pending code canceled.',
-  revoked: 'License revoked.', trial_reset: 'Trial reset.', signed_out: 'Signed out.',
+  revoked: 'License revoked.', signed_out: 'Signed out.',
 };
-const NAV = [['/', 'Overview', 'home'], ['/licenses', 'Licenses', 'licenses'], ['/trials', 'Trials', 'trials'], ['/users', 'Users', 'users']];
+const NAV = [['/', 'Overview', 'home'], ['/licenses', 'Licenses', 'licenses'], ['/users', 'Users', 'users']];
 
 const own = (map, key) => (typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : null);
 
@@ -45,10 +45,10 @@ function makeViews(cfg) {
     const d = norm(e);
     return h`<div class="banner danger" role="alert"><p>${d.message}</p><p class="meta"><code class="chip mono code">${d.code}</code>${d.status ? h` <span class="chip mono code">HTTP ${d.status}</span>` : ''}${d.retryAfter ? h` <span>Retry in ${d.retryAfter} s.</span>` : ''}</p></div>`;
   };
-  const flashBanner = (key, n) => {
+  const flashBanner = (key) => {
     const text = own(FLASH, key);
     if (!text) return '';
-    return h`<div class="banner ok" role="status"><p>${text}${key === 'trial_reset' && /^\d{1,3}$/.test(n || '') ? ` (${n})` : ''}</p></div>`;
+    return h`<div class="banner ok" role="status"><p>${text}</p></div>`;
   };
 
   function layout({ title, active = '', session = null, content, flash = '' }) {
@@ -98,7 +98,7 @@ ${notice ? h`<div class="banner ok" role="status"><p>${notice}</p></div>` : ''}$
 <button class="btn primary" type="submit">Sign in</button></form></section>` });
   }
 
-  function dashboard(ctx, { licenses, more, trials, events, flash }) {
+  function dashboard(ctx, { licenses, more, events, flash }) {
     const now = ctx.now;
     const rows = arr(licenses).map(obj);
     const count = (s) => rows.filter((r) => r.status === s).length;
@@ -106,10 +106,10 @@ ${notice ? h`<div class="banner ok" role="status"><p>${notice}</p></div>` : ''}$
     const soon = rows.filter((r) => (r.status === 'active' || r.status === 'pending') && Number.isInteger(r.expires) && r.expires > now / 1000 && r.expires <= now / 1000 + 14 * 86400)
       .sort((a, b) => a.expires - b.expires);
     const tile = (label, n, status, href) => h`<a class="tile" href="${href}"><span class="n">${n}${plus}</span><span class="l">${status ? statusChip(status) : label}</span></a>`;
-    return page(ctx, { title: 'Overview', active: 'home', flash: flashBanner(flash), content: h`${head('Overview', more ? 'Counts cover the newest 100 licenses.' : 'Licenses and trials of this app.', h`<a class="btn primary" href="/licenses/new">Issue license</a>`)}
-<section class="tiles" aria-label="Licenses by status">${tile('', count('active'), 'active', '/licenses?status=active')}${tile('', count('pending'), 'pending', '/licenses?status=pending')}${tile('', count('expired'), 'expired', '/licenses?status=expired')}${tile('', count('revoked'), 'revoked', '/licenses?status=revoked')}
-<a class="tile" href="/trials?status=active"><span class="n">${trials.n}${trials.more ? '+' : ''}</span><span class="l">Active trials</span></a></section>
-<section class="card"><h2>Expiring in 14 days</h2>${soon.length ? h`<ul class="plain">${soon.map((r) => h`<li><a href="/licenses/${encodeURIComponent(str(r.id))}">${ut(r.label, 80)}</a> <span class="faint">${time(r.expires, now)}</span></li>`)}</ul>` : raw('<p class="faint">Nothing expires in the next 14 days.</p>')}</section>
+    return page(ctx, { title: 'Overview', active: 'home', flash: flashBanner(flash), content: h`${head('Overview', more ? 'Counts and expiry dates cover the newest 100 licenses.' : 'Licenses for this app.', h`<a class="btn primary" href="/licenses/new">Issue license</a>`)}
+<section class="tiles" aria-label="Licenses by status">${tile('', count('active'), 'active', '/licenses?status=active')}${tile('', count('pending'), 'pending', '/licenses?status=pending')}${tile('', count('expired'), 'expired', '/licenses?status=expired')}${tile('', count('revoked'), 'revoked', '/licenses?status=revoked')}</section>
+<section class="card"><h2>Expiring in 14 days</h2>${soon.length ? h`<ul class="plain">${soon.map((r) => h`<li><a href="/licenses/${encodeURIComponent(str(r.id))}">${ut(r.label || r.id, 80)}</a> <span class="faint">${time(r.expires, now)}</span></li>`)}</ul>` : raw('<p class="faint">Nothing expires in the next 14 days.</p>')}</section>
+<section class="card"><h2>Recently issued</h2>${rows.length ? h`<ul class="plain">${rows.slice(0, 5).map((r) => h`<li><a href="/licenses/${encodeURIComponent(str(r.id))}">${ut(r.label || r.id, 80)}</a> ${statusChip(r.status)} <span class="faint">${time(r.created, now)}</span></li>`)}</ul>` : raw('<p class="faint">No licenses issued yet.</p>')}</section>
 <section class="card"><h2>Recent events</h2>${events.length ? h`<ul class="plain">${events.map((e) => h`<li><span>${own(EVENTS, e.action) || clip(str(e.action), 30)}</span> <a href="/licenses/${encodeURIComponent(str(e.license))}">${ut(e.label, 60)}</a> <span class="faint">${time(e.created, now)}</span></li>`)}</ul>` : raw('<p class="faint">No events yet.</p>')}</section>` });
   }
 
@@ -248,29 +248,13 @@ ${code ? h`<section class="card secret"><h2>One-time code</h2><p class="banner w
 <div class="actions"><button class="btn danger" type="submit">Revoke license</button><a class="btn quiet" href="/licenses/${eid}">Cancel</a></div></form>` });
   }
 
-  function trials(ctx, { rows, status, offset, limit, more, idem, error, flash }) {
-    const opts = { active: 'Active', expired: 'Expired', reset: 'Reset' };
-    return page(ctx, { title: 'Trials', active: 'trials', flash: flashBanner(flash.key, flash.n), content: h`${errorBanner(error)}${head('Trials', 'Free trials of this app. Resetting lets a device or account start a new trial.')}
-<form class="filters" method="get" action="/trials"><label>Status<select name="status"><option value="">Any</option>${Object.entries(opts).map(([k, v]) => h`<option value="${k}"${k === status ? raw(' selected') : ''}>${v}</option>`)}</select></label><button class="btn" type="submit">Apply</button></form>
-${rows.length ? h`<div class="tablewrap"><table class="t"><thead><tr><th>Trial</th><th>Status</th><th>Device</th><th>Account</th><th>Features</th><th>Started</th><th>Expires</th><th></th></tr></thead><tbody>${rows.map((r) => { const id = str(r.id); return h`<tr>
-<td data-label="Trial"><code class="mono">${clip(id, 12)}</code></td><td data-label="Status">${statusChip(r.status)}</td>
-<td data-label="Device"><code class="mono">${clip(str(r.device), 8) || '—'}</code>${r.hardware ? h` <span class="chip tag">hardware</span>` : ''}</td>
-<td data-label="Account">${r.subject ? h`<a class="mono" href="/users${qs({ search: str(r.subject) })}">${clip(str(r.subject), 12)}</a>` : raw('<span class="faint">—</span>')}</td>
-<td data-label="Features">${features(r.features)}</td><td data-label="Started">${time(r.started, ctx.now, { withRelative: false })}</td><td data-label="Expires">${time(r.expires, ctx.now)}</td>
-<td data-label="">${r.status === 'reset' ? '' : h`<form method="post" action="/trials/reset" class="inline" data-confirm="Reset this trial? The device and its account can start a new one.">${hidden(ctx, idem('trial-' + id))}<input type="hidden" name="trial" value="${clip(id, 32)}"><button class="btn" type="submit">Reset</button></form>`}</td></tr>`; })}</tbody></table></div>`
-        : h`<div class="empty"><p>${status ? 'No trials with this status.' : 'No trials yet. They appear when an app calls startTrial().'}</p></div>`}
-${pager('/trials', { status }, offset, limit, rows.length, more)}
-<section class="card"><h2>Reset by account</h2><p class="sub">Resets every trial claimed by one user ID.</p><form method="post" action="/trials/reset" class="stack" data-confirm="Reset the trial of this user?">${hidden(ctx, idem('trial-account'))}<label>User ID<input name="subject" required maxlength="32" class="mono" dir="ltr" autocomplete="off" spellcheck="false"></label><button class="btn" type="submit">Reset trial</button></form></section>` });
-  }
-
-  function users(ctx, { search, rows, error, idem }) {
-    return page(ctx, { title: 'Users', active: 'users', content: h`${errorBanner(error)}${head('Users', 'Find app users by email, name or ID to bind a license or reset a trial.')}
+  function users(ctx, { search, rows, error }) {
+    return page(ctx, { title: 'Users', active: 'users', content: h`${errorBanner(error)}${head('Users', 'Find app users by email, name or ID to bind a license.')}
 <form class="filters" method="get" action="/users" role="search"><label class="grow">Search<input name="search" value="${search}" minlength="2" maxlength="80" dir="auto" placeholder="At least 2 characters" required></label><button class="btn" type="submit">Search</button></form>
 ${rows === null ? '' : rows.length ? h`<div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>ID</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((u) => { const id = str(u.id); return h`<tr>
 <td data-label="Name">${ut(u.name, 60) }</td><td data-label="Email">${ut(u.email, 80)}</td><td data-label="ID">${copyId(id)}</td>
 <td data-label="Status"><span class="chip ${u.active ? 'ok' : 'danger'}"><i class="dot" aria-hidden="true"></i>${u.active ? 'Active' : 'Suspended'}</span> <span class="chip ${u.verified ? 'ok' : 'neutral'}"><i class="dot" aria-hidden="true"></i>${u.verified ? 'Verified' : 'Unverified'}</span></td>
-<td data-label=""><a class="btn" href="/licenses/new${qs({ user: id })}">Issue license</a>
-<form method="post" action="/trials/reset" class="inline" data-confirm="Reset the trial of this user?">${hidden(ctx, idem('user-' + id))}<input type="hidden" name="subject" value="${clip(id, 32)}"><button class="btn" type="submit">Reset trial</button></form></td></tr>`; })}</tbody></table></div>`
+<td data-label=""><a class="btn" href="/licenses/new${qs({ user: id })}">Issue license</a></td></tr>`; })}</tbody></table></div>`
         : h`<div class="empty"><p>No users match “${clip(search, 60)}”.</p></div>`}` });
   }
 
@@ -279,7 +263,7 @@ ${rows === null ? '' : rows.length ? h`<div class="tablewrap"><table class="t"><
     return layout({ title, session: ctx ? ctx.session : null, content: h`<section class="card narrow"><h1>${title}</h1>${errorBanner(d)}<p><a class="btn" href="${back}">Go back</a></p></section>` });
   }
 
-  return { login, dashboard, licenses, licenseDetail, eventsPage, issueForm, issued, invited, revokeConfirm, trials, users, errorPage, errorBanner, FLASH, MODES, time };
+  return { login, dashboard, licenses, licenseDetail, eventsPage, issueForm, issued, invited, revokeConfirm, users, errorPage, errorBanner, FLASH, MODES, time };
 }
 
 module.exports = { makeViews, qs };

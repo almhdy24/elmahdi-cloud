@@ -32,7 +32,6 @@ const must = (c, m) => { if (!c) throw new Error(m); };
   await step('list filter status=active', async () => { const r = (await api.call('list', { status: 'active', limit: 1 })).data; must(Array.isArray(r.licenses), 'licenses[]'); });
   if (first) await step('get', async () => { const r = (await api.call('get', { id: first.id })).data; must(r.license && Array.isArray(r.events), 'license+events'); });
   if (first) await step('events', async () => { const r = (await api.call('events', { id: first.id, limit: 5 })).data; must(Array.isArray(r.events), 'events[]'); });
-  await step('trials', async () => { const r = (await api.call('trials', { limit: 5 })).data; must(Array.isArray(r.trials), 'trials[]'); return `${r.trials.length} shown`; });
   await step('users-search (needs Authentication on)', async () => { const r = (await api.call('users-search', { search: 'ab', limit: 3 })).data; must(Array.isArray(r.users), 'users[]'); });
   await step('change without Idempotency-Key is refused', async () => {
     try { await api.call('cancel', { id: 'x' }); } catch (e) { must(e.code === 'idempotency_required', 'expected idempotency_required, got ' + e.code); return; }

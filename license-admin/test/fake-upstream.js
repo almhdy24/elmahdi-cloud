@@ -4,8 +4,8 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-const READS = ['list', 'get', 'events', 'users-search', 'trials'];
-const WRITES = ['issue', 'invite', 'extend', 'revoke', 'release', 'cancel', 'trial-reset'];
+const READS = ['list', 'get', 'events', 'users-search'];
+const WRITES = ['issue', 'invite', 'extend', 'revoke', 'release', 'cancel'];
 const hex = (n) => crypto.randomBytes(n).toString('hex');
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -13,7 +13,7 @@ class Fault extends Error { constructor(code, status = 422, extra = {}) { super(
 const check = (ok, code = 'invalid_input', status = 422) => { if (!ok) throw new Fault(code, status); };
 
 function createFake({ project = 'my-project', env = 'prod', app = 'my-app', key }) {
-  const state = { licenses: new Map(), events: [], trials: [], users: [], idem: new Map(), eventSeq: 0 };
+  const state = { licenses: new Map(), events: [], users: [], idem: new Map(), eventSeq: 0 };
   const control = { requests: [], delayMs: 0, force: null, rateLimit: false, raw: null };
 
   function event(license, action, seat = null) { state.events.push({ id: ++state.eventSeq, license, action, seat, created: now() }); }
@@ -55,12 +55,6 @@ function createFake({ project = 'my-project', env = 'prod', app = 'my-app', key 
       const limit = lim(b, 25, 10); const t = term.toLowerCase();
       return { users: state.users.filter((u) => u.email.toLowerCase().includes(t) || u.name.toLowerCase().includes(t) || u.id === term).slice(0, limit) };
     },
-    trials(b) {
-      const limit = lim(b, 100, 25), offset = off(b);
-      let rows = state.trials; if (b.status) { check(['active', 'expired', 'reset'].includes(b.status)); rows = rows.filter((t) => t.status === b.status); }
-      const page = rows.slice(offset, offset + limit + 1);
-      return { trials: page.slice(0, limit), more: page.length > limit, limit, offset, next_offset: page.length > limit ? offset + limit : null };
-    },
     issue(b) {
       check(['account', 'device', 'combined'].includes(b.mode)); const hardware = b.hardware ?? 'off'; check(['off', 'required', 'pinned'].includes(hardware));
       check(typeof b.label === 'string' && b.label.trim() && b.label.length <= 80);
@@ -91,11 +85,6 @@ function createFake({ project = 'my-project', env = 'prod', app = 'my-app', key 
     release(b) {
       const l = find(b.id); check(!l.revoked, 'inactive_license', 409);
       const i = l.devices.findIndex((d) => d.id === b.seat); check(i >= 0, 'stale', 409); l.devices.splice(i, 1); l.code_until = null; event(l.id, 'release', b.seat); return { license: view(l) };
-    },
-    'trial-reset'(b) {
-      const t = typeof b.trial === 'string' && b.trial, s = typeof b.subject === 'string' && b.subject; check(!!t !== !!s);
-      const hit = state.trials.filter((x) => x.status !== 'reset' && (t ? x.id === t : x.subject === s)); check(hit.length, 'unknown_trial', 404);
-      hit.forEach((x) => { x.status = 'reset'; }); return { reset: hit.length };
     },
   };
 
@@ -155,7 +144,6 @@ function createFake({ project = 'my-project', env = 'prod', app = 'my-app', key 
         state.licenses.set(l.id, l); event(l.id, 'issued'); return l;
       },
       user(o = {}) { const u = { id: hex(8), email: 'user@example.org', name: 'Sample User', active: true, verified: true, ...o }; state.users.push(u); return u; },
-      trial(o = {}) { const t = { id: hex(8), app, device: hex(4), hardware: true, subject: null, features: ['pro'], started: now() - 3600, expires: now() + 86400, status: 'active', ...o }; state.trials.push(t); return t; },
     },
     requests: () => control.requests.filter((r) => r.op),
   };

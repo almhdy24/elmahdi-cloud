@@ -7,7 +7,7 @@ const { esc } = require('../src/html');
 
 const ISSUE = { label: 'Ahmed laptop', mode: 'device', seats: '2', hardware: 'off', fingerprint: '', subject: '', features: 'pro, export', duration: 'days', days: '90' };
 const idemHeader = (r) => r.headers['idempotency-key'];
-const writes = (t) => t.fake.requests().filter((r) => ['issue', 'invite', 'extend', 'revoke', 'release', 'cancel', 'trial-reset'].includes(r.op));
+const writes = (t) => t.fake.requests().filter((r) => ['issue', 'invite', 'extend', 'revoke', 'release', 'cancel'].includes(r.op));
 
 async function issue(t, over = {}) {
   return t.client.submit('/licenses/new', '/licenses/new', { ...ISSUE, ...over });
@@ -31,7 +31,7 @@ test('issue: one request, one fresh Idempotency-Key, the exact body, code shown 
     assert.match(r.text, /data-copy="#code"/); assert.match(r.text, /Valid until/); assert.match(r.text, /24 hours/);
     // never again: not on the detail page, list, overview or events
     const id = [...t.fake.state.licenses.keys()][0];
-    for (const p of ['/', '/licenses', `/licenses/${id}`, `/licenses/${id}/events`, '/trials']) assert.ok(!(await t.client.get(p)).text.includes(code), p);
+    for (const p of ['/', '/licenses', `/licenses/${id}`, `/licenses/${id}/events`]) assert.ok(!(await t.client.get(p)).text.includes(code), p);
     // not in the audit log, nor any other log line
     assert.ok(t.logs.length >= 2);
     for (const line of t.logs) assert.ok(!line.includes(code) && !line.includes('lic_'), line);
@@ -166,29 +166,7 @@ test('revoke needs the label or the ID typed exactly', async () => {
   } finally { await t.close(); }
 });
 
-test('trials: reset by trial and by account; users page offers both actions', async () => {
-  const t = await start();
-  try {
-    await t.client.login();
-    const tr = t.fake.seed.trial(); const u = t.fake.seed.user({ id: 'acct1' }); t.fake.seed.trial({ subject: 'acct1' });
-    const r1 = await t.client.submit('/trials', '/trials/reset', { trial: tr.id }, { form: 0 });
-    assert.equal(r1.location, '/trials?ok=trial_reset&n=1');
-    assert.deepEqual(writes(t).at(-1).body, { trial: tr.id });
-    assert.match((await t.client.get(r1.location)).text, /Trial reset\. \(1\)|Trial reset\./);
-    const page = await t.client.get('/trials');
-    const lastForm = [...page.text.matchAll(/name="idem" value="([a-f0-9]{32})"/g)].length - 1;
-    const r2 = await t.client.submit('/trials', '/trials/reset', { subject: 'acct1' }, { form: lastForm });
-    assert.equal(r2.status, 303); assert.deepEqual(writes(t).at(-1).body, { subject: 'acct1' });
-    const users = await t.client.get('/users?search=user');
-    assert.match(users.text, /Reset trial/); assert.match(users.text, new RegExp(`/licenses/new\\?user=${u.id}`));
-    const bad = await t.client.post('/trials/reset', { _csrf: t.client.token(page.text), idem: t.client.idem(page.text), trial: 'a', subject: 'b' });
-    assert.equal(bad.status, 400);
-    const none = await t.client.submit('/trials', '/trials/reset', { trial: 'nosuchtrial' }, { form: 0 });
-    assert.equal(none.status, 404); assert.match(none.text, /Trial not found/);
-  } finally { await t.close(); }
-});
-
-const CODES = [['unknown_license', 404], ['unknown_trial', 404], ['trial_disabled', 403], ['invalid_trial', 422], ['idempotency_required', 400], ['idempotency_mismatch', 409], ['invalid_limit', 422], ['invalid_input', 422],
+const CODES = [['unknown_license', 404], ['idempotency_required', 400], ['idempotency_mismatch', 409], ['invalid_limit', 422], ['invalid_input', 422],
   ['inactive_license', 409], ['permanent', 409], ['seat_limit', 409], ['stale', 409], ['claimed', 409], ['invalid_invite', 403], ['hardware_mismatch', 403], ['denied', 403], ['disabled', 403], ['unknown_app', 404],
   ['invalid_user', 422], ['invalid_duration', 422], ['invalid_seats', 422], ['pin_single_device', 422], ['fingerprint_required', 422], ['invalid_features', 422], ['auth_required', 403], ['unknown_action', 404],
   ['too_many', 429], ['daily_limit', 429], ['project_trashed', 410], ['unavailable', 503], ['schema_outdated', 409], ['server_only', 403], ['too_large', 413], ['json_required', 415], ['invalid_json', 400], ['in_progress', 409], ['busy', 503], ['not_found', 404]];
@@ -281,8 +259,8 @@ test('the server key never appears in any response, header or log line', async (
   const t = await start();
   try {
     await t.client.login();
-    const lic = t.fake.seed.license({ label: 'Key test' }); t.fake.seed.user(); t.fake.seed.trial();
-    for (const p of ['/', '/licenses', '/licenses/new', `/licenses/${lic.id}`, `/licenses/${lic.id}/revoke`, '/trials', '/users?search=sample', '/static/app.js', '/static/app.css', '/healthz', '/login', '/nope']) await t.client.get(p);
+    const lic = t.fake.seed.license({ label: 'Key test' }); t.fake.seed.user();
+    for (const p of ['/', '/licenses', '/licenses/new', `/licenses/${lic.id}`, `/licenses/${lic.id}/revoke`, '/users?search=sample', '/static/app.js', '/static/app.css', '/healthz', '/login', '/nope']) await t.client.get(p);
     await issue(t);
     for (const code of ['denied', 'unavailable', 'invalid_input']) { t.fake.control.force = { op: 'list', code, status: 500 }; await t.client.get('/licenses'); }
     await t.client.login('admin', 'bad bad bad bad');

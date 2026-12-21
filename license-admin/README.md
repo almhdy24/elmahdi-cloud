@@ -2,7 +2,9 @@
 
 A small admin panel for the licenses of your own apps, using the license admin API of Elmahdi Cloud (`docs/API.md`). It is its own Node.js app, so the secret server key stays on your server and never reaches a browser. Node 20 or newer, no dependencies, nothing to install.
 
-Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue license (the one-time `lic_` code is shown once with a Copy button), replacement code, Extend, Release device, Cancel code, Revoke (type the label or ID), Trials (reset by trial or account), Users search.
+Pages: Overview, Licenses (filters, paging, detail, devices, events), Issue license (the one-time `lic_` code is shown once with a Copy button), replacement code, Extend, Release device, Cancel code, Revoke (type the label or ID), Users search.
+
+Overview shows active and pending licenses expiring within 14 days, the five latest issues and recent events. Counts and expiry dates cover the newest 100 licenses.
 
 On Licenses, search by partial label or exact license or user ID. Copy label / ID copies both values. Export CSV downloads all pages of the applied filters with UTC dates and no code, user or device fields. A blank expiry means permanent.
 

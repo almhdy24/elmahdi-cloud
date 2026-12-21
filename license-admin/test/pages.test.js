@@ -17,8 +17,7 @@ test('every page renders with realistic data in the configured time zone', async
     t.fake.seed.license({ label: 'Pending one' });
     t.fake.seed.license({ label: 'Forever', expires: null });
     const user = t.fake.seed.user();
-    t.fake.seed.trial({ subject: user.id }); t.fake.seed.trial({ status: 'expired' });
-    const pages = ['/', '/licenses', '/licenses?status=active&mode=device&search=Ahmed', '/licenses/new', `/licenses/new?user=${user.id}`, `/licenses/${lic.id}`, `/licenses/${lic.id}/events`, `/licenses/${lic.id}/revoke`, '/trials', '/trials?status=expired', '/users', '/users?search=user'];
+    const pages = ['/', '/licenses', '/licenses?status=active&mode=device&search=Ahmed', '/licenses/new', `/licenses/new?user=${user.id}`, `/licenses/${lic.id}`, `/licenses/${lic.id}/events`, `/licenses/${lic.id}/revoke`, '/users', '/users?search=user'];
     for (const p of pages) {
       const r = await t.client.get(p);
       assert.equal(r.status, 200, p);
@@ -44,8 +43,7 @@ test('hostile and Arabic data is escaped, direction-aware and clipped', async ()
     const b = t.fake.seed.license({ label: ARABIC });
     const c = t.fake.seed.license({ label: 'L'.repeat(5000), features: ['x'.repeat(3000)] });
     t.fake.seed.user({ name: HOSTILE, email: `${ARABIC}@example.org` });
-    t.fake.seed.trial({ subject: HOSTILE });
-    for (const p of ['/', '/licenses', `/licenses/${a.id}`, `/licenses/${b.id}`, `/licenses/${c.id}`, `/licenses/${a.id}/revoke`, '/users?search=' + encodeURIComponent('رخصة'), '/users?search=sample', '/trials', `/licenses?search=${encodeURIComponent(HOSTILE)}`]) {
+    for (const p of ['/', '/licenses', `/licenses/${a.id}`, `/licenses/${b.id}`, `/licenses/${c.id}`, `/licenses/${a.id}/revoke`, '/users?search=' + encodeURIComponent('رخصة'), '/users?search=sample', `/licenses?search=${encodeURIComponent(HOSTILE)}`]) {
       const r = await t.client.get(p);
       assert.ok(r.status === 200 || r.status === 422, `${p} ${r.status}`);
       assert.ok(!r.text.includes('<script>alert'), p);
@@ -70,7 +68,6 @@ test('empty lists show an empty state with one action', async () => {
     assert.equal(home.status, 200); assert.match(home.text, /Nothing expires/); assert.match(home.text, /No events yet/);
     assert.match((await t.client.get('/licenses')).text, /No licenses yet\. Issue one/);
     assert.match((await t.client.get('/licenses?status=active')).text, /No licenses match these filters/);
-    assert.match((await t.client.get('/trials')).text, /No trials yet/);
     assert.match((await t.client.get('/users')).text, /Find app users/);
     assert.match((await t.client.get('/users?search=zzzz')).text, /No users match/);
   } finally { await t.close(); }
@@ -82,14 +79,14 @@ test('missing, null and odd fields never break a page', async () => {
     await t.client.login();
     const odd = [{ id: 'x1' }, { id: 'x2', label: null, mode: 'weird', status: 'strange', features: 'nope', devices: null, seats: 'many', expires: 'soon', created: -5 }, { id: 'x3', label: 12345, features: [1, null, {}], expires: 99999999999999999, created: 'now' }, {}];
     const raw = (body) => { t.fake.control.raw = { status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }; };
-    raw({ ok: true, licenses: odd, more: true, events: [{}, null, { action: 'zzz', created: 'x' }], trials: [{}, { id: 1, status: 'weird', features: null }], users: [{}, { id: 7 }], license: odd[1] });
-    for (const p of ['/', '/licenses', '/licenses/x1', '/licenses/x1/events', '/licenses/x1/revoke', '/trials', '/users?search=ab']) {
+    raw({ ok: true, licenses: odd, more: true, events: [{}, null, { action: 'zzz', created: 'x' }], users: [{}, { id: 7 }], license: odd[1] });
+    for (const p of ['/', '/licenses', '/licenses/x1', '/licenses/x1/events', '/licenses/x1/revoke', '/users?search=ab']) {
       const r = await t.client.get(p);
       assert.ok(r.status < 500, `${p} ${r.status}`);
       clean(r.text, p);
     }
     raw({ ok: true });
-    for (const p of ['/', '/licenses', '/trials', '/users?search=ab', '/licenses/x1']) assert.ok((await t.client.get(p)).status < 500, p);
+    for (const p of ['/', '/licenses', '/users?search=ab', '/licenses/x1']) assert.ok((await t.client.get(p)).status < 500, p);
     raw([1, 2]);
     assert.equal((await t.client.get('/licenses')).status, 502);
   } finally { await t.close(); }
@@ -170,5 +167,34 @@ test('timeline follows Khartoum midnight and only copies valid pinned fingerprin
       assert.equal(text.match(/<h3>/g).length, 2);
       assert.match(text, /2 January 2026.*00:00:01.*00:00:00.*1 January 2026.*23:59:59/);
     }
+  } finally { await t.close(); }
+});
+
+test('overview orders upcoming expiries and newest issues, with no trial UI or endpoints', async () => {
+  const t = await start();
+  try {
+    await t.client.login();
+    const now = Math.floor(Date.now() / 1000);
+    const seed = (label, age, expires, extra) => t.fake.seed.license({ label, created: now - age, expires, ...extra });
+    seed('Permanent', 6, null);
+    seed('Later', 3, now + 15 * 86400);
+    seed('Ended', 4, now - 1);
+    seed('Canceled', 5, now + 3600, { revoked: now });
+    seed('Fortnight', 2, now + 14 * 86400);
+    seed('Tomorrow', 1, now + 86400, { devices: [{ id: 'abc' }] });
+    const home = (await t.client.get('/')).text;
+    const soon = home.split('Expiring in 14 days</h2>')[1].split('</section>')[0];
+    assert.match(soon, /Tomorrow.*Fortnight/);
+    assert.doesNotMatch(soon, /Permanent|Later|Ended|Canceled/);
+    const recent = home.split('Recently issued</h2>')[1].split('</section>')[0];
+    assert.match(recent, /Tomorrow.*Fortnight.*Later.*Ended.*Canceled/);
+    assert.doesNotMatch(recent, /Permanent/);
+    t.fake.seed.user({ id: 'ann', name: 'Ann' });
+    const users = await t.client.get('/users?search=ann');
+    assert.match(users.text, /licenses\/new\?user=ann/);
+    assert.doesNotMatch(home + users.text, /trial/i);
+    assert.equal((await t.client.get('/trials')).status, 404);
+    assert.equal((await t.client.post('/trials/reset', {})).status, 404);
+    assert.ok(t.fake.requests().every(r => !r.op.includes('trial')));
   } finally { await t.close(); }
 });

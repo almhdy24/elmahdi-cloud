@@ -15,9 +15,6 @@ class AppError extends Error {
 const MESSAGES = {
   // Admin API and shared codes (docs/API.md)
   unknown_license: 'License not found. It may belong to another project or environment.',
-  unknown_trial: 'Trial not found, or it was already reset.',
-  trial_disabled: 'Free trials are turned off for this app.',
-  invalid_trial: 'The trial is not valid.',
   idempotency_required: 'The request had no idempotency key. Reload the form and try again.',
   invalid_idempotency_key: 'The idempotency key is malformed. Reload the form and try again.',
   idempotency_mismatch: 'This form was already sent with different data. Reload the form and try again.',
@@ -91,7 +88,7 @@ function describe(err) {
   return {
     code: known ? err.code : (err.code || 'unavailable'),
     status: err.status,
-    http: err.http || (err.code === 'unknown_license' || err.code === 'unknown_trial' ? 404 : httpFor(err.status)),
+    http: err.http || (err.code === 'unknown_license' ? 404 : httpFor(err.status)),
     message: known ? MESSAGES[err.code] : 'The API reported an error this panel does not know. Details are in the code below.',
     retryAfter: err.retryAfter,
   };
