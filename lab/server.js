@@ -11,7 +11,7 @@ const catalog = fs.readFileSync(__dirname+'/../docs/LAB_PLAN.md','utf8').split('
     const [,methods,base,paths,auth,scope,input,output,source] = line.split('|')
     return paths.split(',').map(path=>({methods,base,path,auth,scope,input,output,source}))
   })
-const assets = Object.fromEntries(['index.html','style.css','app.mjs','flows.mjs'].map(name=>[
+const assets = Object.fromEntries(['index.html','style.css','app.mjs','flows.mjs','seed.mjs'].map(name=>[
   '/'+name,()=>fs.readFileSync(__dirname+'/public/'+name)
 ]))
 function check(ok,reason='Invalid request') {
