@@ -9,7 +9,7 @@ import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
 import {syncState as ss,loadSync,settingsProblem,snippet,type SyncGroup} from '../sync'
-// Device sync relay for Waraqatak (contract v1.0.0-rc.1). The relay stores sealed batches it cannot read; this page shows counts,
+// Device sync relay for Waraqatak (contract v1.0.0-rc.2). The relay stores sealed batches it cannot read; this page shows counts,
 // sizes and truncated group ids only, and holds the three switches the apps and the relay both obey.
 const apps=computed(()=>data.value.apps.filter(a=>a.scopes.includes('sync.use')))
 const app=ref(apps.value.find(a=>a.slug===ctx.target)?.slug||apps.value[0]?.slug||'')
@@ -37,6 +37,15 @@ const saveSettings=()=>change('sync-settings',{app:app.value,...form}).then(()=>
 const removeGroup=(pw:string)=>change('sync-group-delete',{app:app.value,ref:target.value!.ref,password:pw}).then(()=>{target.value=null;return loadSync(app.value)})
 const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 const onOff=(v:boolean)=>v?'On':'Off'
+// Sync link (contract 8.0): this app joins the groups of a host app of the same environment. The relay resolves it; apps never send it.
+const nameOf=(slug:string)=>data.value.apps.find(a=>a.slug===slug)?.name||slug
+const linked=computed(()=>ss.link.host!==null)
+const hosts=computed(()=>apps.value.filter(a=>a.slug!==app.value))
+const linkForm=reactive({host:'',revoke:false})
+function openLink(){Object.assign(linkForm,{host:hosts.value[0]?.slug||'',revoke:false});editing.value='link'}
+function openUnlink(){linkForm.revoke=false;editing.value='unlink'}
+const saveLink=(pw:string)=>change('sync-link',{app:app.value,host:linkForm.host,password:pw}).then(()=>loadSync(app.value))
+const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke_devices:linkForm.revoke,password:pw}).then(()=>loadSync(app.value))
 </script>
 <template>
 <section v-if="!apps.length" data-test="sync-noscope">
@@ -67,6 +76,19 @@ const onOff=(v:boolean)=>v?'On':'Off'
     <button v-if="sw.sync_enabled" type="button" class="danger-action" :disabled="busy" @click="editing='stop'">Turn sync off now</button></div>
   </section>
 
+  <section class="ui-card" aria-labelledby="sy-link" data-test="sync-link"><h2 id="sy-link" class="ui-card-title">Sync link</h2>
+   <template v-if="linked">
+    <p>Devices of <bdi dir="auto">{{appName}}</bdi> join the sync groups of <strong><bdi dir="auto">{{nameOf(ss.link.host!)}}</bdi></strong>. Groups, retention and quotas below are that app's; switches, keys, licences and usage stay this app's own. Either app's switches can stop these devices.</p>
+    <p class="hint">{{ss.link.ownDevices}} device{{ss.link.ownDevices===1?'':'s'}} of this app {{ss.link.ownDevices===1?'is':'are'}} linked there now.</p>
+    <div class="actions"><button type="button" class="danger-action" :disabled="busy" @click="openUnlink">Remove link…</button></div>
+   </template>
+   <template v-else>
+    <p v-if="ss.link.guests.length">These apps join this app's sync groups: <template v-for="(g,i) in ss.link.guests" :key="g"><bdi dir="auto">{{nameOf(g)}}</bdi><template v-if="i<ss.link.guests.length-1">, </template></template>.</p>
+    <p v-else class="hint">Not linked. Use a link when two apps of this environment (for example the Android and the Windows build) must sync the same business. Apps never choose this themselves.</p>
+    <div v-if="!ss.link.guests.length" class="actions"><button type="button" :disabled="busy||!hosts.length" @click="openLink">Link to another app…</button></div>
+   </template>
+  </section>
+
   <section class="ui-card" aria-labelledby="sy-tot"><h2 id="sy-tot" class="ui-card-title">Sync for <bdi dir="auto">{{appName}}</bdi></h2>
    <dl class="facts"><dt>Groups</dt><dd>{{ss.totals.groups}}</dd><dt>Linked devices</dt><dd>{{ss.totals.devices}}<template v-if="ss.totals.revoked"> · {{ss.totals.revoked}} unlinked</template></dd>
     <dt>Stored</dt><dd>{{bytesText(ss.totals.bytes)}} of {{bytesText(ss.settings.app_quota_mb*1048576)}}</dd>
@@ -84,6 +106,8 @@ const onOff=(v:boolean)=>v?'On':'Off'
 
   <form class="ui-card" aria-labelledby="sy-set" @submit.prevent="saveSettings">
    <h2 id="sy-set" class="ui-card-title">Retention and quotas</h2>
+   <InlineBanner v-if="linked" tone="info">Linked: these are the settings of <bdi dir="auto">{{nameOf(ss.link.host!)}}</bdi>. Change them on that app.</InlineBanner>
+   <fieldset :disabled="linked" class="plain">
    <label>Keep batches for (days)<input v-model.number="form.retention_days" type="number" :min="ss.ranges.retention_days[1]" :max="ss.ranges.retention_days[2]" step="1" required>
     <small class="hint">Older batches are removed. A device that was away longer resyncs from the newest snapshot.</small></label>
    <label>Quota per group (MiB)<input v-model.number="form.group_quota_mb" type="number" :min="ss.ranges.group_quota_mb[1]" :max="ss.ranges.group_quota_mb[2]" step="1" required>
@@ -92,6 +116,7 @@ const onOff=(v:boolean)=>v?'On':'Off'
     <small class="hint">Batches and snapshots of every group. Keep it well inside your hosting quota (Usage and disk).</small></label>
    <p v-if="problem" class="danger" role="alert">{{problem}}</p>
    <div class="actions"><button class="primary" :disabled="busy||!!problem||!dirty">Save settings</button><button type="button" :disabled="!dirty" @click="fill">Discard changes</button></div>
+   </fieldset>
   </form>
 
   <section class="ui-card" aria-labelledby="sy-sdk"><h2 id="sy-sdk" class="ui-card-title">App setup</h2>
@@ -108,7 +133,18 @@ const onOff=(v:boolean)=>v?'On':'Off'
 </Dialog>
 <Dialog v-if="editing==='stop'" title="Turn sync off now?" tone="danger" confirm="Turn sync off" :submit="stopNow" @close="editing=''"
  description="Devices stop syncing at once, through the relay and on the local network. Nothing is deleted: turning it on again continues where it stopped."/>
+<Dialog v-if="editing==='link'" title="Link sync to another app?" confirm="Link" password :submit="saveLink" @close="editing=''"
+ description="Devices of this app will join the sync groups of the app you choose, in this environment only. Each app keeps its own key, licence, switches and usage. This app must have no sync group of its own.">
+ <label>Join the groups of<select v-model="linkForm.host" aria-label="Host app" required><option v-for="a in hosts" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
+</Dialog>
+<Dialog v-if="editing==='unlink'" title="Remove the sync link?" tone="danger" confirm="Remove link" password :submit="removeLink" @close="editing=''"
+ description="Devices of this app stop reaching the other app's groups. Nothing on the devices is deleted.">
+ <label v-if="ss.link.ownDevices" class="check"><input v-model="linkForm.revoke" type="checkbox" required><span>Also unlink its {{ss.link.ownDevices}} device{{ss.link.ownDevices===1?'':'s'}}<small>Required while they are linked: they become unlinked in those groups and must be linked again to sync.</small></span></label>
+</Dialog>
 <Dialog v-if="target" title="Delete this sync group?" tone="danger" confirm="Delete group" password :submit="removeGroup" @close="target=null"
  description="Every sealed batch, snapshot and device registration of this group is erased from the relay. Data already on the linked devices stays there. To sync through the internet again, the devices must link again.">
  <p>Group <code>{{target.id}}…</code> · {{target.devices}} linked device{{target.devices===1?'':'s'}} · {{bytesText(target.bytes)}}</p></Dialog>
 </template>
+<style scoped>
+fieldset.plain{border:0;padding:0;margin:0;min-inline-size:0;display:contents}
+</style>
