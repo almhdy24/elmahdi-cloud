@@ -205,16 +205,18 @@ Owner manual checks: after deploying, run the curl block in step 8 of the guide,
 
 | Item | State |
 |---|---|
-| Relay, 13 routes of contract 8.3 (`waraqatak-sync` v1.0.0-rc.1) | done; `docs/SYNC_RELAY.md`, readings for rc.2 in `docs/SYNC_RELAY_NOTES.md` |
-| Scope `sync.use`, console Sync page, owner actions | done; existing keys unchanged |
-| Tests | `test/sync-relay.php`, `test/sync-gateway.php`, panel SSR test; CI workflow `.github/workflows/sync-relay.yml` |
-| Zips | `dist-zip/api-sync-patch-20261222-0350.zip`, `dist-zip/panel-sync-20261222-0350.zip` (guard OK) |
-| Deployed | no |
+| Relay, contract `waraqatak-sync` **v1.0.0-rc.2** (tag at `470f0ca`) | done; `docs/SYNC_RELAY.md`; the 22 rc.1 readings resolved in `docs/SYNC_RELAY_NOTES.md` |
+| Sync link (`waraqatak-windows` joins `waraqatak`), origin app per device, host switches | done; owner action `sync-link`, console Sync link card |
+| Licence freshness (`hello_required`), key delivery, rotation on unlink, multi-part snapshots, 5-minute slots | done; migration 2 of `sync.sqlite` |
+| Tests | `test/sync-relay.php` (vectors incl. `snapshot_parts.json`, mutation-checked), `test/sync-gateway.php`, panel SSR, `test/interop/` (real package vs real relay, sodium and GMP) |
+| Tools | `tools/live-diff` (live baseline), `tools/make-patch-zips`, `tools/gateway-smoke` fixed (ALL OK) |
+| Zips | `dist-zip/api-sync-rc2-patch-20261222-0909.zip`, `dist-zip/panel-sync-rc2-20261222-0909.zip` (guard OK, reproducible) |
+| Deployed | no. Production already serves Waraqatak 1.6.2: run `tools/live-diff` first |
 
 ### Manual checks for the owner: sync relay
 
-1. On the server: `php preflight.php` shows Ed25519 AVAILABLE (sodium or gmp).
-2. The body-size check in `docs/SYNC_RELAY.md` ("Hosting settings") answers JSON `denied` 403, not an HTML error.
-3. Console, Sync on a phone browser: switches card, groups table and the delete dialog (password) read well at 400 px.
-4. Two real devices (PC and phone) with a build that has sync and a key with `sync.use`: link, sync, unlink; then "Turn sync off now" stops both.
-
+1. Download the live API folder and run `tools/live-diff <folder> --all-baselines`; act on "LOSES SERVER EDIT" and the MySQL steps.
+2. Preflight through a Plesk Scheduled Task ("Preflight without SSH" in `docs/SYNC_RELAY.md`): Ed25519 AVAILABLE; delete the task.
+3. The body-size check in `docs/SYNC_RELAY.md` ("Hosting settings") answers JSON `denied` 403, not an HTML error.
+4. Console, Sync on a phone browser at 400 px: switches, Sync link card and its two dialogs (password), groups table.
+5. Two real devices (Windows PC on `waraqatak-windows`, phone on `waraqatak`) after the link: pair, sync both ways, unlink; then "Turn sync off now" stops both.
