@@ -1,4 +1,4 @@
 Vendored for the relay interop test only (never deployed).
 Source: almhdy24/waraqatak-sync packages/waraqatak_sync
-Ref: contract/rc2
+Ref: v1.0.0-rc.2 (tag)
 Commit: 470f0ca12d629cd7b5c64ba97ab96be837c06ea4

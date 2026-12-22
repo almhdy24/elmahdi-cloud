@@ -211,24 +211,44 @@ Expected: `{"ok":false,"code":"denied",...} 403`. An HTML 413 or 500 means a web
 
 ## Deploy checklist (do not deploy without the owner)
 
-1. Back up: `writable/cloud/` (owner.php, every `*.sqlite`), the MySQL console export, the current API and panel files.
-2. `sha256sum -c` both `.sha256` files, then `python3 tools/zip-guard.py <zip>` on both: `GUARD OK`.
-3. On the server: `php preflight.php` in the API root: the Ed25519 line must say AVAILABLE.
-4. Extract the API patch over the API root (keep `.env`, `writable/`). **No database migration to import**: `sync.sqlite` is
-   created on the first sync request. MySQL: nothing to run.
-5. Extract the panel zip into the panel root; hard-refresh the console.
-6. Smoke: `curl https://api.almhdy24.com/api/v1/health`; the body-size check above (403 `denied` JSON); Console, Sync shows
-   "No app uses sync yet"; any older app keeps working (Waraqatak licence check, config).
-7. Optional: Plesk Scheduled Task, daily, `php .../sync-purge.php`.
+Zips: `dist-zip/api-sync-rc2-patch-*.zip` (every API file that differs from `main`, so it also carries the storage budget and
+app lifecycle work this branch is built on) and `dist-zip/panel-sync-rc2-*.zip` (the whole console), each with a `.sha256`.
+Built by `tools/make-patch-zips main sync-rc2` (reproducible, files taken from git, guard run).
 
-### After deploying (owner)
+Production is **not** empty: Waraqatak 1.6.2 already uses this Cloud (licences, config). So:
+
+1. **Baseline.** File Manager: download the API root (`/home/almhdy24.com/api.almhdy24.com`) as a zip **without** `.env`,
+   `writable/` and `vendor/` if possible (the tool refuses to read `.env`, `owner.php` and `writable/` anyway). Unpack it on the
+   phone and run `tools/live-diff <folder> --all-baselines`. Note: the closest commit; "changed on the server" (hotfixes made
+   on the server: keep a copy, they must be redone or merged); "LOSES SERVER EDIT" lines (the patch would overwrite them: stop
+   and merge first); the MySQL steps for that baseline.
+2. **Back up:** `writable/cloud/` (owner.php, every `*.sqlite`, including `sync.sqlite` if present), the MySQL console export
+   (phpMyAdmin, Export), the current API and panel files.
+3. `sha256sum -c` both `.sha256` files, then `python3 tools/zip-guard.py <zip>` on both: `GUARD OK`.
+4. **Preflight** as in "Preflight without SSH": every line PASS, Ed25519 AVAILABLE. Delete the task.
+5. **MySQL** (phpMyAdmin, SQL tab, console database selected): exactly the steps `live-diff` printed for the baseline. If the
+   baseline is `main` (d57ed06): re-import `control-mysql.sql` (creates the new tables only), then
+   `migrations/2026-12-21-app-lifecycle.mysql.sql`, then `migrations/2026-12-22-storage-budget.mysql.sql` (keep the
+   `.rollback` files). The sync relay itself needs no MySQL change; its migration 2 runs inside `sync.sqlite` on the first sync
+   request.
+6. Extract the API patch over the API root (keep `.env`, `writable/`, `vendor/`). Then the panel zip into the panel root;
+   hard-refresh the console.
+7. Smoke: `curl https://api.almhdy24.com/api/v1/health`; the body-size check above (403 `denied` JSON); the Waraqatak app
+   1.6.2 still checks its licence and reads config (open it once); Console, Sync shows "No app uses sync yet".
+8. Optional: Scheduled Task, daily, `sync-purge.php`.
+
+### After deploying (owner, in the console)
 
 1. Project settings: Licenses on (already on for Waraqatak).
-2. Apps, Waraqatak app, Edit: tick `sync.use` (password). Existing keys do **not** gain it.
-3. API keys: issue a new **public** key for that app with `config.read`, `licenses.use`, `sync.use` (and whatever else the
-   current key has); ship it in the app build that has sync. Revoke the old key only after every user has updated.
-4. Sync page: Edit switches, Sync on, Relay on, minimum protocol 1, Save and publish.
-5. Test with two devices; then check the Sync page: one group, two devices, stored bytes. Delete the test group if it was a test.
+2. Apps: on **both** `waraqatak` and `waraqatak-windows`, Edit, tick `sync.use` (password). Existing keys do **not** gain it.
+3. API keys: for each of the two apps, a new **public** key with `config.read`, `licenses.use`, `sync.use` (plus whatever
+   the current key has); ship it in the build that has sync. Revoke the old keys only after every user has updated.
+4. Trials or licences: each device is checked in its own app, so trial settings (feature `sync`) or licences must exist in
+   both apps.
+5. Sync page, app **Waraqatak Windows**, **Sync link**, Link to another app: `waraqatak` (password). Do this **before** any
+   Windows device creates a group (a linked app may not have groups of its own).
+6. Sync page (any app): Edit switches, Sync on, Relay on, minimum protocol 1, Save and publish.
+7. Test with the PC and a phone; then on the Sync page of `waraqatak`: one group, two devices; delete the test group.
 
 ### Rollback
 

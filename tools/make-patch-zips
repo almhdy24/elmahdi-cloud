@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Builds the two deployment zips of a branch: an API patch and the full panel.
+
+Usage: tools/make-patch-zips <base ref> <name>          e.g. tools/make-patch-zips main sync-rc2
+
+  dist-zip/api-<name>-patch-<stamp>.zip   every file under api.almhdy24.com/ that differs between <base> and HEAD, taken from
+                                          git at HEAD (never from the working tree); extract it over the API root
+  dist-zip/panel-<name>-<stamp>.zip       the whole panel built from HEAD's sources (vue-tsc, vite build); extract into the panel root
+  <zip>.sha256                            for `sha256sum -c`
+
+Files 644, folders 755, timestamps of the HEAD commit (reproducible). Refuses to build with uncommitted changes in the shipped
+sources. Then: every API entry is compared with its git blob, both zips go through tools/zip-guard.py (no secret, state or
+test-only file), and files deleted since <base> are listed (a patch cannot delete them; remove them by hand if listed).
+"""
+import hashlib, os, subprocess, sys, time, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+API, PANEL = 'api.almhdy24.com', 'panel.almhdy24.com'
+
+
+def run(*cmd, cwd=ROOT, text=True):
+    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=text).stdout
+
+
+def entry(name, stamp, is_dir=False):
+    i = zipfile.ZipInfo(name, date_time=time.gmtime(stamp)[:6])
+    i.external_attr = ((0o040755 << 16) | 0x10) if is_dir else (0o100644 << 16)
+    i.compress_type = zipfile.ZIP_DEFLATED
+    return i
+
+
+def write(path, items, stamp):
+    dirs = set()
+    with zipfile.ZipFile(path, 'w') as z:
+        for name, data in sorted(items):
+            parts = name.split('/')[:-1]
+            for k in range(1, len(parts) + 1):
+                d = '/'.join(parts[:k]) + '/'
+                if d not in dirs:
+                    dirs.add(d)
+                    z.writestr(entry(d, stamp, True), b'')
+            z.writestr(entry(name, stamp), data)
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
+    base, name = argv[1], argv[2]
+    dirty = run('git', 'status', '--porcelain', '--', API, f'{PANEL}/src', f'{PANEL}/static', f'{PANEL}/package.json', f'{PANEL}/vite.config.ts')
+    if dirty.strip():
+        print('uncommitted changes in shipped sources:\n' + dirty)
+        return 1
+    head = run('git', 'rev-parse', 'HEAD').strip()
+    stamp = int(run('git', 'log', '-1', '--format=%ct', head).strip())
+    tag = time.strftime('%Y%m%d-%H%M', time.gmtime(stamp))
+    out = ROOT / 'dist-zip'
+    out.mkdir(exist_ok=True)
+    changed = [p for p in run('git', 'diff', '--name-only', '--diff-filter=ACMRT', f'{base}...{head}', '--', API).splitlines() if p]
+    deleted = [p for p in run('git', 'diff', '--name-only', '--diff-filter=D', f'{base}...{head}', '--', API).splitlines() if p]
+    api_items = [(p[len(API) + 1:], run('git', 'show', f'{head}:{p}', text=False)) for p in changed]
+    api_zip = out / f'api-{name}-patch-{tag}.zip'
+    write(api_zip, api_items, stamp)
+    # Panel from HEAD's sources (the tree is clean, checked above). Tools are called through node so no shebang is needed.
+    pdir = ROOT / PANEL
+    run('node', 'node_modules/vue-tsc/bin/vue-tsc.js', '--noEmit', cwd=pdir)
+    run('node', 'node_modules/vite/bin/vite.js', 'build', cwd=pdir)
+    dist = pdir / 'dist'
+    panel_items = [(str(f.relative_to(dist)).replace(os.sep, '/'), f.read_bytes()) for f in sorted(dist.rglob('*')) if f.is_file()]
+    panel_zip = out / f'panel-{name}-{tag}.zip'
+    write(panel_zip, panel_items, stamp)
+    # Second look: every API entry equals its git blob at HEAD.
+    with zipfile.ZipFile(api_zip) as z:
+        for n in z.namelist():
+            if n.endswith('/'):
+                continue
+            want = run('git', 'rev-parse', f'{head}:{API}/{n}').strip()
+            data = z.read(n)
+            got = hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+            if got != want:
+                print(f'MISMATCH {n}')
+                return 1
+    for z in (api_zip, panel_zip):
+        (out / (z.name + '.sha256')).write_text(f'{hashlib.sha256(z.read_bytes()).hexdigest()}  {z.name}\n')
+    g = subprocess.run([sys.executable, str(ROOT / 'tools' / 'zip-guard.py'), str(api_zip), str(panel_zip)], capture_output=True, text=True)
+    print(g.stdout.strip())
+    if g.returncode != 0:
+        return 1
+    print(f'{api_zip.name}: {len(api_items)} files from {base}...{head[:12]}')
+    print(f'{panel_zip.name}: {len(panel_items)} files')
+    for p in deleted:
+        print(f'deleted since {base} (remove on the server by hand): {p}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
