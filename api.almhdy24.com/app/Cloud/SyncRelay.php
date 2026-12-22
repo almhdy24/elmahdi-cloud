@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Cloud;
 
 /**
- * Waraqatak sync relay, contract v1.0.0-rc.1 section 8 (docs/SYNC_RELAY.md, docs/SYNC_RELAY_NOTES.md).
+ * Waraqatak sync relay, contract v1.0.0-rc.2 section 8 (docs/SYNC_RELAY.md, docs/SYNC_RELAY_NOTES.md).
  *
  * The gateway has already resolved the project and app, checked the public key and its `sync.use` scope, metered the
  * request and applied the app budget. This class then, in order: kill switches, JSON body, device signature (timestamp
@@ -12,13 +12,19 @@ namespace App\Cloud;
  *
  * It stores sealed envelopes as opaque bytes. It reads only their clear headers and checks author signatures; it never
  * decrypts. Every query is scoped to the group row found from (project, app, group id), so a device of one group can never
- * read or write another group, and groups of different apps are separate even when their ids are equal.
+ * read or write another group, and groups of different spaces are separate even when their ids are equal.
+ *
+ * Sync space (contract 8.0): groups live in the space of the requesting app, which is the app itself or, when the owner has
+ * linked it, its host app of the same environment. The gateway resolves it; clients never name it. Each device keeps the
+ * app it came through (`origin`) and is refused through any other app, so its licence, key and metering stay its own app's.
  */
 final class SyncRelay
 {
     public const PROTOCOL = 1;
     public const SCHEMA = 1;
-    public const PARTS = ['status','group-create','devices-add','devices-revoke','devices-list','hello','push','pull','ack','snapshot-put','snapshot-get','pair-post','pair-get'];
+    public const PARTS = ['status','group-create','devices-add','devices-revoke','devices-list','hello','push','pull','ack','snapshot-put','snapshot-get','keys-put','keys-get','pair-post','pair-get'];
+    /** Routes that need a licence confirmation younger than `licence_ms` (contract 8.2.1). Never unlink, status, key delivery. */
+    public const FRESH = ['devices-list','push','pull','ack','snapshot-put','snapshot-get'];
     public const PLATFORMS = ['android','windows','ios','macos','linux'];
     /** Largest request body: 6 MiB of envelopes as base64url inside JSON is about 8.1 MiB. Only these routes get it. */
     public const BODY_LARGE = 9437184;
@@ -29,7 +35,8 @@ final class SyncRelay
         'envelope_bytes' => 1048576, 'batches_per_push' => 50, 'push_bytes' => 6291456,
         'snapshot_bytes' => 67108864, 'snapshot_part_bytes' => 4194304, 'snapshot_parts' => 16,
         'pull_limit' => 200, 'pull_bytes' => 6291456,
-        'pair_ttl_ms' => 120000, 'pair_box_bytes' => 8192, 'pair_slots' => 500,
+        'pair_ttl_ms' => 300000, 'pair_box_bytes' => 8192, 'pair_slots' => 500, 'key_box_bytes' => 8192, 'revoke_batches' => 4,
+        'licence_ms' => 86400000, 'snapshot_max_age_ms' => 86400000, 'upload_ttl_ms' => 3600000,
         'skew_ms' => 300000, 'nonce_ttl_ms' => 600000,
         'device_per_minute' => 600, 'group_per_minute' => 3000, 'creates_per_day' => 10, 'groups_per_app' => 500,
         'pair_per_minute' => 20, 'pair_get_per_minute' => 120, 'pair_client_per_minute' => 30,
@@ -40,15 +47,26 @@ final class SyncRelay
     private array $limits;
     private array $settings;
     private int $bytesOut = 0;
+    /** The sync space: the host app when this app is linked, else the app itself. */
+    private string $space;
 
     /**
+     * @param string $app the requesting app (route, key, licence, metering). `space` in $ctx is the resolved sync space and
+     *        `host_flags` the host app's switches when linked (null otherwise).
      * @param array{root:string,flags:array{sync_enabled:bool,relay_enabled:bool,min_protocol:?int},licence:\Closure,installation:string,ip:string,
-     *              once?:?\Closure,limits?:array,now?:?\Closure} $ctx
+     *              space?:string,host_flags?:?array,once?:?\Closure,limits?:array,now?:?\Closure} $ctx
      */
     public function __construct(private SyncDb $db, private string $pid, private string $app, private array $ctx)
     {
         $this->limits = ($ctx['limits'] ?? []) + self::DEFAULTS;
-        $this->settings = self::settings($db, $pid, $app);
+        $this->space = $ctx['space'] ?? $app;
+        $this->settings = self::settings($db, $pid, $this->space);
+    }
+
+    /** The space of an app: its host when linked (contract 8.0). */
+    public static function spaceOf(SyncDb $db, string $pid, string $app): string
+    {
+        return (string)($db->one('SELECT host FROM sync_links WHERE pid=? AND app=?', [$pid, $app])['host'] ?? $app);
     }
 
     public static function bodyLimit(string $part): int
@@ -87,11 +105,17 @@ final class SyncRelay
         if ($part === 'pair-post') return $this->pairPost($in);
         if ($part === 'pair-get') return $this->pairGet($in);
         [$group, $device, $actor] = $this->authenticate($part, $path, $headers, $body, $in);
+        if (in_array($part, self::FRESH, true)) {
+            // Licence freshness (contract 8.2.1): the client says hello (which re-checks the licence) and retries once.
+            Fault::check($this->now() - (int)$actor['licence_ms'] < $this->limits['licence_ms'], 'hello_required', 428);
+        }
         return match ($part) {
             'status' => $this->status(),
             'group-create' => $this->createGroup($group, $device, $in),
             'devices-add' => $this->addDevice($group, $actor, $in),
             'devices-revoke' => $this->revokeDevice($group, $actor, $in),
+            'keys-put' => $this->keysPut($group, $actor, $in),
+            'keys-get' => $this->keysGet($group, $actor),
             'devices-list' => $this->listDevices($group),
             'hello' => $this->hello($group, $headers, $in),
             'push' => $this->pushOnce($group, $device, $body, $in),
@@ -102,16 +126,28 @@ final class SyncRelay
         };
     }
 
+    /** The app's own switches combined with the host's (contract 8.0): either one can stop a device. */
+    private function switches(): array
+    {
+        $own = $this->ctx['flags'];
+        $host = $this->ctx['host_flags'] ?? null;
+        if ($host === null) return $own;
+        $min = [$own['min_protocol'], $host['min_protocol']];
+        return ['sync_enabled' => $own['sync_enabled'] === true && $host['sync_enabled'] === true,
+            'relay_enabled' => $own['relay_enabled'] === true && $host['relay_enabled'] === true,
+            'min_protocol' => in_array(null, $min, true) ? null : max($min)];
+    }
+
     private function flags(): array
     {
-        $f = $this->ctx['flags'];
+        $f = $this->switches();
         return ['min_protocol' => $f['min_protocol'] ?? 0, 'relay_enabled' => $f['relay_enabled'] === true, 'sync_enabled' => $f['sync_enabled'] === true];
     }
 
     /** Missing flag = off (contract 11). A sync_min_protocol this relay cannot serve stops every request. */
     private function killSwitches(): void
     {
-        $f = $this->ctx['flags'];
+        $f = $this->switches();
         if ($f['sync_enabled'] !== true) throw new Fault('sync_disabled', 503, ['retry_after' => 3600]);
         if ($f['relay_enabled'] !== true) throw new Fault('relay_disabled', 503, ['retry_after' => 3600]);
         Fault::check(is_int($f['min_protocol']) && $f['min_protocol'] >= 1 && $f['min_protocol'] <= self::PROTOCOL, 'protocol_mismatch', 422);
@@ -120,7 +156,7 @@ final class SyncRelay
     private function limit(string $bucket, string $key, int $max): void
     {
         try {
-            Budget::check($this->ctx['root'], 'sync-'.$bucket, $this->pid.'/'.$this->app.'/'.$key, $max);
+            Budget::check($this->ctx['root'], 'sync-'.$bucket, $this->pid.'/'.$this->space.'/'.$key, $max);
         } catch (Fault $e) {
             if ($e->getCode() === 429) throw new Fault('rate_limited', 429, $e->details);
             throw $e;
@@ -141,7 +177,7 @@ final class SyncRelay
             && SyncEnvelope::unb64u($nonce, 16) !== null && $signature !== null, 'bad_signature', 401);
         $now = $this->now();
         Fault::check(abs((int)$ts - $now) <= $this->limits['skew_ms'], 'clock_skew', 401);
-        $group = $this->db->one('SELECT * FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->app, $gid]);
+        $group = $this->db->one('SELECT * FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->space, $gid]);
         $row = null;
         if ($part === 'group-create') {
             // Signed by the founder with the key in the body (contract 8.3); the header must name the device of that key.
@@ -151,7 +187,8 @@ final class SyncRelay
         } else {
             // Unknown group and unknown device give the same answer, so nothing is learnt about which groups exist.
             $row = $group ? $this->db->one('SELECT * FROM sync_devices WHERE grp=? AND device=?', [$group['id'], $device]) : null;
-            Fault::check($row !== null, 'unknown_device', 403);
+            // A device answers only through its own app: same answer as unknown, so nothing is learnt across apps.
+            Fault::check($row !== null && ($row['origin'] === null || $row['origin'] === $this->app), 'unknown_device', 403);
             $key = $row['sign_pub'];
         }
         $text = "WQS1-REQ\nPOST\n".$path."\n".$gid."\n".$device."\n".$ts."\n".$nonce."\n".hash('sha256', $body);
@@ -163,7 +200,9 @@ final class SyncRelay
             Fault::check((int)$row['revoked'] === 0, 'device_revoked', 403);
             $this->limit('device', $gid.'/'.$device, $this->limits['device_per_minute']);
             $this->limit('group', $gid, $this->limits['group_per_minute']);
-            $this->db->query('UPDATE sync_devices SET last_seen_ms=? WHERE grp=? AND device=?', [$now, $group['id'], $device]);
+            // An added device is bound to the app of its first signed request (only it holds its key).
+            $this->db->query('UPDATE sync_devices SET last_seen_ms=?,origin=coalesce(origin,?) WHERE grp=? AND device=?', [$now, $this->app, $group['id'], $device]);
+            $row['origin'] ??= $this->app;
             return [$group, $device, $row];
         }
         $this->limit('device', $gid.'/'.$device, $this->limits['device_per_minute']);
@@ -175,9 +214,11 @@ final class SyncRelay
         Fault::check($actor !== null && (int)$actor['admin'] === 1, 'not_admin', 403);
     }
 
-    private function licence(): void
+    /** Licence of the caller's installation in the requesting app (contract 11); on success the given devices are stamped. */
+    private function licence(?int $group = null, array $devices = []): void
     {
         Fault::check(($this->ctx['licence'])() === true, 'licence_required', 402);
+        foreach ($devices as $d) $this->db->query('UPDATE sync_devices SET licence_ms=? WHERE grp=? AND device=?', [$this->now(), $group, $d]);
     }
 
     private function platform(mixed $v): string
@@ -195,6 +236,7 @@ final class SyncRelay
             'batches_per_push' => $l['batches_per_push'], 'push_bytes' => $l['push_bytes'], 'group_bytes' => $this->settings['group_quota_mb'] * 1048576,
             'snapshot_bytes' => $l['snapshot_bytes'], 'snapshot_part_bytes' => $l['snapshot_part_bytes'], 'pull_limit' => $l['pull_limit'],
             'retention_days' => $this->settings['retention_days'], 'pair_ttl_ms' => $l['pair_ttl_ms'], 'pair_box_bytes' => $l['pair_box_bytes'],
+            'snapshot_parts' => $l['snapshot_parts'], 'licence_ms' => $l['licence_ms'], 'pull_bytes' => $l['pull_bytes'],
             'body_bytes' => self::BODY_LARGE, 'device_per_minute' => $l['device_per_minute'], 'group_per_minute' => $l['group_per_minute']];
     }
 
@@ -213,20 +255,21 @@ final class SyncRelay
         Fault::check(!isset($group['id']), 'group_exists', 409);
         // At most a few new groups per installation and day (contract 8.5). The key is stored only as an HMAC.
         $client = $this->ctx['installation'] !== '' ? hash_hmac('sha256', 'sync-create/'.$this->ctx['installation'], $this->ctx['secret'] ?? '') : 'ip/'.$this->ctx['ip'];
-        $bucket = hash('sha256', $this->pid.'/'.$this->app.'/'.$client);
+        $bucket = hash('sha256', $this->pid.'/'.$this->space.'/'.$client);
         $now = $this->now();
         return $this->db->atomic(function () use ($group, $device, $platform, $key, $bucket, $now) {
             $day = gmdate('Y-m-d', intdiv($now, 1000));
             $n = (int)($this->db->one('SELECT n FROM sync_counters WHERE bucket=? AND day=?', [$bucket, $day])['n'] ?? 0);
             if ($n >= $this->limits['creates_per_day']) throw new Fault('rate_limited', 429, ['retry_after' => 86400 - intdiv($now, 1000) % 86400]);
-            Fault::check(!$this->db->one('SELECT 1 FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->app, $group['gid']]), 'group_exists', 409);
-            $count = (int)$this->db->one('SELECT count(*) n FROM sync_groups WHERE pid=? AND app=?', [$this->pid, $this->app])['n'];
+            Fault::check(!$this->db->one('SELECT 1 FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->space, $group['gid']]), 'group_exists', 409);
+            $count = (int)$this->db->one('SELECT count(*) n FROM sync_groups WHERE pid=? AND app=?', [$this->pid, $this->space])['n'];
             Fault::check($count < $this->limits['groups_per_app'], 'group_quota', 409);
             $this->db->query('INSERT INTO sync_counters(bucket,day,n) VALUES(?,?,1) ON CONFLICT(bucket,day) DO UPDATE SET n=n+1', [$bucket, $day]);
-            $this->db->query('INSERT INTO sync_groups(pid,app,gid,created,last_ms) VALUES(?,?,?,?,?)', [$this->pid, $this->app, $group['gid'], $now, $now]);
-            $id = (int)$this->db->one('SELECT id FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->app, $group['gid']])['id'];
-            $this->db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created,last_seen_ms) VALUES(?,?,?,?,1,?,?)',
-                [$id, $device, new SyncBlob($key), $platform, $now, $now]);
+            $this->db->query('INSERT INTO sync_groups(pid,app,gid,created,last_ms) VALUES(?,?,?,?,?)', [$this->pid, $this->space, $group['gid'], $now, $now]);
+            $id = (int)$this->db->one('SELECT id FROM sync_groups WHERE pid=? AND app=? AND gid=?', [$this->pid, $this->space, $group['gid']])['id'];
+            // The licence was confirmed above, so the founder starts with a fresh stamp (contract 8.2.1).
+            $this->db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created,last_seen_ms,origin,licence_ms) VALUES(?,?,?,?,1,?,?,?,?)',
+                [$id, $device, new SyncBlob($key), $platform, $now, $now, $this->app, $now]);
             return [];
         });
     }
@@ -239,7 +282,7 @@ final class SyncRelay
         $platform = $this->platform($in['platform'] ?? null);
         $admin = $in['admin'] ?? false;
         Fault::check(is_bool($admin), 'invalid_input');
-        $this->licence();
+        $this->licence((int)$group['id'], [$actor['device']]);
         $id = SyncEnvelope::deviceId($key);
         return $this->db->atomic(function () use ($group, $id, $key, $platform, $admin) {
             $existing = $this->db->one('SELECT revoked FROM sync_devices WHERE grp=? AND device=?', [$group['id'], $id]);
@@ -250,8 +293,10 @@ final class SyncRelay
             $cap = $this->limits['per_platform'][$platform] ?? $this->limits['max_devices'];
             Fault::check(count($active) < $this->limits['max_devices'] && $same < $cap, 'device_cap', 409);
             $now = $this->now();
-            $this->db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created) VALUES(?,?,?,?,?,?)',
-                [$group['id'], $id, new SyncBlob($key), $platform, (int)$admin, $now]);
+            // Stamped with the admin's confirmation so it can sync at once; its own hello re-confirms in its own app. Its origin app
+            // is bound at its first signed request.
+            $this->db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created,licence_ms) VALUES(?,?,?,?,?,?,?)',
+                [$group['id'], $id, new SyncBlob($key), $platform, (int)$admin, $now, $now]);
             return [];
         });
     }
@@ -266,15 +311,51 @@ final class SyncRelay
         $target = $in['device'] ?? null;
         Fault::check(SyncEnvelope::isId($target), 'invalid_input');
         Fault::check((int)$actor['admin'] === 1 || $target === $actor['device'], 'not_admin', 403);
+        // An admin unlinking another device may attach the batches carrying the new-key wraps (contract 6.7). They are stored
+        // after the revocation and never need a fresh licence confirmation, so key rotation is always delivered.
+        $batches = $in['batches'] ?? [];
+        Fault::check(is_array($batches) && array_is_list($batches), 'invalid_input');
+        Fault::check($batches === [] || ((int)$actor['admin'] === 1 && $target !== $actor['device']), 'not_admin', 403);
+        Fault::check(count($batches) <= $this->limits['revoke_batches'], 'too_large', 413);
         $this->db->atomic(function () use ($group, $target) {
             Fault::check($this->db->one('SELECT 1 FROM sync_devices WHERE grp=? AND device=?', [$group['id'], $target]), 'unknown_device', 404);
-            $this->db->query('UPDATE sync_devices SET revoked=1,revoked_at=coalesce(revoked_at,?),ack_cursor=0,last_seen_ms=0 WHERE grp=? AND device=?',
-                [$this->now(), $group['id'], $target]);
-            $live = $this->db->one('SELECT s.upload FROM sync_snapshots s JOIN sync_uploads u ON u.id=s.upload WHERE s.grp=? AND u.device=?', [$group['id'], $target]);
-            if ($live) $this->db->query('DELETE FROM sync_snapshots WHERE grp=?', [$group['id']]);
-            foreach ($this->db->rows('SELECT id FROM sync_uploads WHERE grp=? AND device=?', [$group['id'], $target]) as $u) self::dropUpload($this->db, (int)$u['id']);
+            self::tombstone($this->db, (int)$group['id'], $target, $this->now());
+        });
+        return $batches === [] ? [] : $this->push($group, ['batches' => $batches]);
+    }
+
+    /** Unlink: only (id, key, revoked) stays; ack, last seen, key slot, unfinished uploads and a snapshot it authored go. */
+    public static function tombstone(SyncDb $db, int $group, string $device, int $now): void
+    {
+        $db->query('UPDATE sync_devices SET revoked=1,revoked_at=coalesce(revoked_at,?),ack_cursor=0,last_seen_ms=0 WHERE grp=? AND device=?', [$now, $group, $device]);
+        $live = $db->one('SELECT s.upload FROM sync_snapshots s JOIN sync_uploads u ON u.id=s.upload WHERE s.grp=? AND u.device=?', [$group, $device]);
+        if ($live) $db->query('DELETE FROM sync_snapshots WHERE grp=?', [$group]);
+        foreach ($db->rows('SELECT id FROM sync_uploads WHERE grp=? AND device=?', [$group, $device]) as $u) self::dropUpload($db, (int)$u['id']);
+        $db->query('DELETE FROM sync_keys WHERE grp=? AND device=?', [$group, $device]);
+    }
+
+    /** Key delivery (contract 6.7.1): an admin leaves an opaque sealed box for an active device of the group. */
+    private function keysPut(array $group, array $actor, array $in): array
+    {
+        $this->requireAdmin($actor);
+        $target = $in['device'] ?? null;
+        $box = SyncEnvelope::unb64u($in['box'] ?? null);
+        Fault::check(SyncEnvelope::isId($target) && $box !== null && $box !== '', 'invalid_input');
+        Fault::check(strlen($box) <= $this->limits['key_box_bytes'], 'too_large', 413);
+        $this->db->atomic(function () use ($group, $target, $box) {
+            Fault::check($this->db->one('SELECT 1 FROM sync_devices WHERE grp=? AND device=? AND revoked=0', [$group['id'], $target]), 'unknown_device', 404);
+            $this->db->query('INSERT INTO sync_keys(grp,device,box,at) VALUES(?,?,?,?) ON CONFLICT(grp,device) DO UPDATE SET box=excluded.box,at=excluded.at',
+                [$group['id'], $target, new SyncBlob($box), $this->now()]);
         });
         return [];
+    }
+
+    /** The caller's own key delivery, or null. Never another device's. */
+    private function keysGet(array $group, array $actor): array
+    {
+        $row = $this->db->one('SELECT box FROM sync_keys WHERE grp=? AND device=?', [$group['id'], $actor['device']]);
+        if ($row) $this->bytesOut += strlen((string)$row['box']);
+        return ['box' => $row ? SyncEnvelope::b64u((string)$row['box']) : null];
     }
 
     private function listDevices(array $group): array
@@ -298,10 +379,21 @@ final class SyncRelay
         Fault::check($in['schema'] === self::SCHEMA, 'schema_mismatch');
         $min = $this->ctx['flags']['min_protocol'];
         Fault::check($in['min_protocol'] <= self::PROTOCOL && $in['protocol'] >= self::PROTOCOL && $in['protocol'] >= $min, 'protocol_mismatch');
-        $this->licence();   // periodic licence check (contract 11): every session starts with hello
+        // Every session starts with hello: the licence is checked in this device's own app and stamped (contract 8.2.1).
+        $this->licence((int)$group['id'], [$headers['x-sync-device']]);
         $now = $this->now();
         return ['hello' => ['flags' => $this->flags(), 'group' => $group['gid'], 'min_protocol' => self::PROTOCOL, 'peer_id' => 'relay',
-            'protocol' => self::PROTOCOL, 'schema' => self::SCHEMA, 'time_ms' => $now, 'vector' => $this->vector((int)$group['id'])], 'server_time_ms' => $now];
+            'protocol' => self::PROTOCOL, 'schema' => self::SCHEMA, 'time_ms' => $now, 'vector' => $this->vector((int)$group['id'])], 'server_time_ms' => $now,
+            'snapshot_wanted' => $this->snapshotWanted($group)];
+    }
+
+    /** No usable snapshot for a lagging device: none, author unlinked, below the floor, or older than a day (contract 8.4). */
+    private function snapshotWanted(array $group): bool
+    {
+        $s = $this->db->one('SELECT u.cursor,u.done_ms,d.revoked FROM sync_snapshots s JOIN sync_uploads u ON u.id=s.upload
+            LEFT JOIN sync_devices d ON d.grp=s.grp AND d.device=u.device WHERE s.grp=?', [$group['id']]);
+        $floor = (int)$this->db->one('SELECT floor FROM sync_groups WHERE id=?', [$group['id']])['floor'];
+        return !$s || (int)($s['revoked'] ?? 1) === 1 || (int)$s['cursor'] < $floor || $this->now() - (int)$s['done_ms'] > $this->limits['snapshot_max_age_ms'];
     }
 
     private function pushOnce(array $group, string $device, string $body, array $in): array
@@ -351,7 +443,7 @@ final class SyncRelay
             $g = $this->db->one('SELECT next_cursor,used_bytes FROM sync_groups WHERE id=?', [$group['id']]);
             $next = (int)$g['next_cursor'];
             $used = (int)$g['used_bytes'];
-            $appUsed = self::appBytes($this->db, $this->pid, $this->app);
+            $appUsed = self::appBytes($this->db, $this->pid, $this->space);
             $groupQuota = $this->settings['group_quota_mb'] * 1048576;
             $appQuota = $this->settings['app_quota_mb'] * 1048576;
             $now = $this->now();
@@ -492,7 +584,7 @@ final class SyncRelay
                 $u = null;
             }
             $old = $u ? strlen((string)($this->db->one('SELECT body FROM sync_parts WHERE upload=? AND idx=?', [$u['id'], $part])['body'] ?? '')) : 0;
-            Fault::check(self::appBytes($this->db, $this->pid, $this->app) - $old + strlen($bytes) <= $appQuota, 'group_quota', 409);
+            Fault::check(self::appBytes($this->db, $this->pid, $this->space) - $old + strlen($bytes) <= $appQuota, 'group_quota', 409);
             if (!$u) {
                 $this->db->query('INSERT INTO sync_uploads(grp,device,sha256,cursor,parts,size,started) VALUES(?,?,?,?,?,0,?)', [$group['id'], $device, $sha, $cursor, $parts, $now]);
                 $u = $this->db->one('SELECT * FROM sync_uploads WHERE grp=? AND device=? AND done=0', [$group['id'], $device]);
@@ -502,8 +594,10 @@ final class SyncRelay
             return (int)$u['id'];
         });
         unset($bytes, $in);
-        $have = (int)$this->db->one('SELECT count(*) n FROM sync_parts WHERE upload=?', [$upload])['n'];
-        if ($have < $parts) return ['complete' => false, 'received' => $have];
+        $got = array_map(static fn($r) => (int)$r['idx'], $this->db->rows('SELECT idx FROM sync_parts WHERE upload=? ORDER BY idx', [$upload]));
+        $have = count($got);
+        // `missing` lets a client whose upload was cut off resume with only the parts the relay lacks (contract 8.4.1).
+        if ($have < $parts) return ['complete' => false, 'received' => $have, 'missing' => array_values(array_diff(range(0, $parts - 1), $got)), 'kept' => false];
         try {
             $size = (int)$this->db->one('SELECT size FROM sync_uploads WHERE id=?', [$upload])['size'];
             Fault::check($size <= $this->limits['snapshot_bytes'], 'too_large', 413);
@@ -523,18 +617,21 @@ final class SyncRelay
             $this->db->atomic(fn() => self::dropUpload($this->db, $upload));
             throw $e;
         }
-        $this->db->atomic(function () use ($group, $upload, $cursor) {
+        $kept = $this->db->atomic(function () use ($group, $upload, $cursor) {
             Fault::check($this->db->one('SELECT 1 FROM sync_uploads WHERE id=? AND done=0', [$upload]), 'busy', 503);
-            $cur = $this->db->one('SELECT s.upload,u.cursor FROM sync_snapshots s JOIN sync_uploads u ON u.id=s.upload WHERE s.grp=?', [$group['id']]);
-            if ($cur && $cursor < (int)$cur['cursor']) {   // an older snapshot never replaces a newer one
+            $cur = $this->db->one('SELECT s.upload,u.cursor,d.revoked FROM sync_snapshots s JOIN sync_uploads u ON u.id=s.upload
+                LEFT JOIN sync_devices d ON d.grp=s.grp AND d.device=u.device WHERE s.grp=?', [$group['id']]);
+            // An older snapshot never replaces a newer one of an active author (equal cursors replace).
+            if ($cur && $cursor < (int)$cur['cursor'] && (int)($cur['revoked'] ?? 1) === 0) {
                 self::dropUpload($this->db, $upload);
-                return;
+                return false;
             }
-            $this->db->query('UPDATE sync_uploads SET done=1 WHERE id=?', [$upload]);
+            $this->db->query('UPDATE sync_uploads SET done=1,done_ms=? WHERE id=?', [$this->now(), $upload]);
             $this->db->query('INSERT INTO sync_snapshots(grp,upload) VALUES(?,?) ON CONFLICT(grp) DO UPDATE SET upload=excluded.upload', [$group['id'], $upload]);
             if ($cur) self::dropUpload($this->db, (int)$cur['upload']);
+            return true;
         });
-        return ['complete' => true, 'received' => $have];
+        return ['complete' => true, 'received' => $have, 'missing' => [], 'kept' => $kept];
     }
 
     private function getSnapshot(array $group, array $in): array
@@ -582,11 +679,11 @@ final class SyncRelay
         $now = $this->now();
         $this->db->atomic(function () use ($rv, $slot, $box, $now) {
             $this->db->query('DELETE FROM sync_pairs WHERE at<?', [$now - $this->limits['pair_ttl_ms']]);
-            $live = (int)$this->db->one('SELECT count(*) n FROM sync_pairs WHERE pid=? AND app=?', [$this->pid, $this->app])['n'];
+            $live = (int)$this->db->one('SELECT count(*) n FROM sync_pairs WHERE pid=? AND app=?', [$this->pid, $this->space])['n'];
             if ($live >= $this->limits['pair_slots']) throw new Fault('rate_limited', 429, ['retry_after' => intdiv($this->limits['pair_ttl_ms'], 1000)]);
             // Write-once: the primary key decides, so of two racing writers exactly one wins.
             $won = $this->db->query('INSERT OR IGNORE INTO sync_pairs(pid,app,rendezvous,slot,box,at) VALUES(?,?,?,?,?,?)',
-                [$this->pid, $this->app, $rv, $slot, new SyncBlob($box), $now])->rowCount();
+                [$this->pid, $this->space, $rv, $slot, new SyncBlob($box), $now])->rowCount();
             Fault::check($won === 1, 'pairing_slot_used', 409);
         });
         return [];
@@ -599,11 +696,11 @@ final class SyncRelay
         $now = $this->now();
         $box = $this->db->atomic(function () use ($rv, $slot, $now) {
             $row = $this->db->one('SELECT box FROM sync_pairs WHERE pid=? AND app=? AND rendezvous=? AND slot=? AND at>=?',
-                [$this->pid, $this->app, $rv, $slot, $now - $this->limits['pair_ttl_ms']]);
+                [$this->pid, $this->space, $rv, $slot, $now - $this->limits['pair_ttl_ms']]);
             if (!$row) return null;
             // The answer is read once: of two racing readers only the one whose delete removed the row gets it.
             if ($slot === 'acc') {
-                $gone = $this->db->query('DELETE FROM sync_pairs WHERE pid=? AND app=? AND rendezvous=? AND slot=?', [$this->pid, $this->app, $rv, $slot])->rowCount();
+                $gone = $this->db->query('DELETE FROM sync_pairs WHERE pid=? AND app=? AND rendezvous=? AND slot=?', [$this->pid, $this->space, $rv, $slot])->rowCount();
                 if ($gone !== 1) return null;
             }
             return (string)$row['box'];
@@ -621,6 +718,7 @@ final class SyncRelay
             foreach ($db->rows('SELECT id FROM sync_uploads WHERE grp=?', [$id]) as $u) self::dropUpload($db, (int)$u['id']);
             $db->query('DELETE FROM sync_snapshots WHERE grp=?', [$id]);
             $db->query('DELETE FROM sync_entries WHERE grp=?', [$id]);
+            $db->query('DELETE FROM sync_keys WHERE grp=?', [$id]);
             $db->query('DELETE FROM sync_devices WHERE grp=?', [$id]);
             $db->query('DELETE FROM sync_groups WHERE id=?', [$id]);
         });
@@ -636,7 +734,7 @@ final class SyncRelay
      */
     public static function purge(SyncDb $db, int $nowMs, ?callable $appExists = null, int $budget = 5000): array
     {
-        $done = ['entries' => 0, 'pairs' => 0, 'nonces' => 0, 'uploads' => 0, 'groups' => 0, 'usage' => 0];
+        $done = ['entries' => 0, 'pairs' => 0, 'nonces' => 0, 'uploads' => 0, 'groups' => 0, 'usage' => 0, 'links' => 0];
         foreach ($db->rows('SELECT id,pid,app FROM sync_groups ORDER BY id') as $g) {
             if ($budget <= 0) break;
             $cut = $nowMs - self::settings($db, $g['pid'], $g['app'])['retention_days'] * 86400000;
@@ -660,6 +758,20 @@ final class SyncRelay
             $done['uploads']++;
         }
         if ($appExists !== null) {
+            // Links of deleted apps (contract 8.0): a deleted guest's devices become tombstones in the host's groups and its link
+            // goes; a link to a deleted host goes (the host's groups are deleted just below).
+            foreach ($db->rows('SELECT pid,app,host FROM sync_links ORDER BY pid,app') as $l) {
+                $guest = $appExists($l['pid'], $l['app']);
+                if ($guest && $appExists($l['pid'], $l['host'])) continue;
+                $db->atomic(function () use ($db, $l, $guest, $nowMs) {
+                    if (!$guest) {
+                        foreach ($db->rows('SELECT d.grp,d.device FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=? AND d.origin=? AND d.revoked=0',
+                            [$l['pid'], $l['host'], $l['app']]) as $d) self::tombstone($db, (int)$d['grp'], $d['device'], $nowMs);
+                    }
+                    $db->query('DELETE FROM sync_links WHERE pid=? AND app=?', [$l['pid'], $l['app']]);
+                });
+                $done['links'] = ($done['links'] ?? 0) + 1;
+            }
             foreach ($db->rows('SELECT DISTINCT pid,app FROM sync_groups ORDER BY pid,app') as $a) {
                 if ($appExists($a['pid'], $a['app'])) continue;
                 foreach ($db->rows('SELECT id FROM sync_groups WHERE pid=? AND app=?', [$a['pid'], $a['app']]) as $g) {

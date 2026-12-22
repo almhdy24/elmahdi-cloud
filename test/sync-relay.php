@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-// Sync relay, contract v1.0.0-rc.1 section 8: conformance vectors (request_signing.json, relay_cases.json, crypto.json envelope),
+// Sync relay, contract v1.0.0-rc.2 section 8: conformance vectors (request_signing.json, relay_cases.json, snapshot_parts.json, crypto.json envelope),
+// sync links between two apps of one environment (8.0), licence freshness (8.2.1), key delivery (6.7.1), rotation batches on unlink,
 // every route, negative cases (signature, replay, stale time, size, rate limit, kill switches, licence), cross-group and cross-app
 // access (IDOR), pairing races with real concurrent processes, retention and floor, purge, migrations, owner actions and scopes.
 // SQLite only, no network. Run: php test/sync-relay.php   (EC_ED25519=gmp|sodium forces a signature backend)
@@ -96,7 +97,11 @@ $S->licence=true;
 $S->limits=[];
 $S->onceCalls=0;
 $relay=function (array $o=[]) use ($db,$pid,$root,$S): SyncRelay {
-    return new SyncRelay($db,$pid,$o['app'] ?? 'books',['root'=>$root,'secret'=>'test-secret','flags'=>$o['flags'] ?? $S->flags,'licence'=>fn()=>$S->licence,
+    // As the gateway: the space comes from the link of the requesting app, never from the request.
+    $app=$o['app'] ?? 'books';
+    $space=SyncRelay::spaceOf($db,$o['pid'] ?? $pid,$app);
+    return new SyncRelay($db,$o['pid'] ?? $pid,$app,['root'=>$root,'secret'=>'test-secret','flags'=>$o['flags'] ?? $S->flags,'licence'=>fn()=>$S->licence,
+        'space'=>$space,'host_flags'=>$space===$app ? null : ($o['host_flags'] ?? $S->flags),
         'installation'=>$o['installation'] ?? str_repeat('a',64),'ip'=>'203.0.113.9','now'=>fn()=>$S->now,'limits'=>($o['limits'] ?? [])+$S->limits,
         'once'=>function (string $scope,array $in,callable $work) use ($S) { $S->onceCalls++; return $work(); }]);
 };
@@ -107,13 +112,15 @@ $call=function (?array $k,string $gid,string $part,array|string $body=[],array $
     $h=$o['headers'] ?? ($k ? sync_headers($k,$gid,$at,$raw,$o['ts'] ?? $S->now,$o['nonce'] ?? null) : []);
     return $relay($o)->handle($part,$at,$h,$raw);
 };
+// hello: re-confirms the licence and stamps the device (contract 8.2.1), as every client session starts.
+$hi=fn(array $k,string $gid,array $o=[])=>$call($k,$gid,'hello',['protocol'=>1,'min_protocol'=>1,'schema'=>1,'group'=>$gid,'device'=>$k['id'],'replica'=>sync_id(),'time_ms'=>$S->now],$o);
 
 // ---- request_signing.json -------------------------------------------------------------------------------------------
 $rs=sync_vector('request_signing.json');
 $vGroup=$rs['headers']['X-Sync-Group'];
 $db->query('INSERT INTO sync_groups(pid,app,gid,created) VALUES(?,?,?,?)',[$pid,'vectors',$vGroup,$S->now]);
 $vg=(int)$db->one('SELECT id FROM sync_groups WHERE app=?',['vectors'])['id'];
-$db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created) VALUES(?,?,?,?,1,?)',[$vg,$rs['headers']['X-Sync-Device'],new \App\Cloud\SyncBlob(hex2bin($rs['sign_public_hex'])),'windows',$S->now]);
+$db->query('INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created,licence_ms) VALUES(?,?,?,?,1,?,?)',[$vg,$rs['headers']['X-Sync-Device'],new \App\Cloud\SyncBlob(hex2bin($rs['sign_public_hex'])),'windows',$S->now,(int)$rs['headers']['X-Sync-Timestamp']]);
 $vh=array_change_key_case($rs['headers'],CASE_LOWER);
 $vcall=fn(array $h,string $body,int $now)=>(function () use ($S,$now,$call,$h,$body,$rs) { $S->now=$now; return $call(null,'','pull',$body,['app'=>'vectors','path'=>$rs['path'],'headers'=>$h]); })();
 $ts=(int)$rs['headers']['X-Sync-Timestamp'];
@@ -150,13 +157,20 @@ $steps=[
     'push tampered envelope'=>fn()=>$push($tampered),
     'push other envelope for the same position'=>fn()=>$push($other),
     'pull from cursor 0'=>fn()=>(function () use ($call,$carol,$G) { $r=$call($carol,$G,'pull',['cursor'=>0,'limit'=>100]); return ['count'=>count($r['batches'])]+$r; })(),
+    // rc.2 licence freshness: the clock moves by exactly 24 hours, so the stamps of the adds are just too old.
+    'carol pulls 24 hours after her last licence check'=>function () use ($call,$carol,$G,$S) { $S->now+=86400000; return $call($carol,$G,'pull',['cursor'=>0,'limit'=>10]); },
+    'carol says hello'=>fn()=>['vector'=>(array)$call($carol,$G,'hello',['protocol'=>1,'min_protocol'=>1,'schema'=>1,'group'=>$G,'device'=>$carol['id'],'replica'=>sync_id(),'time_ms'=>$S->now])['hello']['vector']],
+    'carol pulls after hello'=>fn()=>(function () use ($call,$carol,$G) { $r=$call($carol,$G,'pull',['cursor'=>0,'limit'=>10]); return ['count'=>count($r['batches'])]+$r; })(),
+    'alice lists devices 24 hours after her last licence check'=>fn()=>$call($alice,$G,'devices-list'),
     'revoke bob'=>fn()=>$call($alice,$G,'devices-revoke',['device'=>$bob['id']]),
     'revoked bob pulls'=>fn()=>$call($bob,$G,'pull',['cursor'=>0,'limit'=>100]),
-    'carol pulls from cursor 0 after retention'=>function () use ($call,$carol,$G,$S,$db) {
+    'carol says hello after retention'=>function () use ($call,$carol,$G,$S,$db) {
         $S->now+=31*86400000;
         SyncRelay::purge($db,$S->now);
-        return $call($carol,$G,'pull',['cursor'=>0,'limit'=>100]);
+        $call($carol,$G,'hello',['protocol'=>1,'min_protocol'=>1,'schema'=>1,'group'=>$G,'device'=>$carol['id'],'replica'=>sync_id(),'time_ms'=>$S->now]);
+        return [];
     },
+    'carol pulls from cursor 0 after retention'=>fn()=>$call($carol,$G,'pull',['cursor'=>0,'limit'=>100]),
 ];
 verify(count($steps)===count($cases),'one runner per case');
 foreach ($cases as $case) {
@@ -185,7 +199,7 @@ $created=$call($founder,$A,'group-create',['group'=>$A,'platform'=>'windows','si
 verify($created===[],'group/create');
 $st=$call($founder,$A,'status');
 verify(is_int($st['server_time_ms']) && $st['flags']===['min_protocol'=>1,'relay_enabled'=>true,'sync_enabled'=>true] && $st['limits']['batches_per_push']===50
-    && $st['limits']['envelope_bytes']===1048576 && $st['limits']['pull_limit']===200 && $st['limits']['retention_days']===30 && $st['limits']['pair_ttl_ms']===120000,'status');
+    && $st['limits']['envelope_bytes']===1048576 && $st['limits']['pull_limit']===200 && $st['limits']['retention_days']===30 && $st['limits']['pair_ttl_ms']===300000 && $st['limits']['licence_ms']===86400000,'status');
 verify($call($founder,$A,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($phone['pub'])])===[],'devices/add');
 verify($call($founder,$A,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($phone['pub'])])===[],'adding an admitted device again is a no-op');
 $list=$call($phone,$A,'devices-list')['devices'];
@@ -224,11 +238,11 @@ verify($ackOf($phone)===2,'ack never goes back and never beyond the head');
 verify(fails(fn()=>$call($phone,$A,'ack',['cursor'=>'x']),'invalid_cursor',422),'ack needs a number');
 // snapshot: one part
 $snap=sync_envelope($founder,$A,$R1,3,'s',random_bytes(3000));
-verify($call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u($snap),'cursor'=>3])===['complete'=>true,'received'=>1],'snapshot/put');
+verify($call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u($snap),'cursor'=>3])===['complete'=>true,'received'=>1,'missing'=>[],'kept'=>true],'snapshot/put');
 $g=$call($phone,$A,'snapshot-get');
 verify($g['snapshot']===SyncEnvelope::b64u($snap) && $g['cursor']===3 && $g['parts']===1 && $g['sha256']===hash('sha256',$snap),'snapshot/get');
 $older=sync_envelope($founder,$A,$R1,3,'s');
-$call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u($older),'cursor'=>2]);
+verify($call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u($older),'cursor'=>2])['kept']===false,'an older snapshot is not kept');
 verify($call($phone,$A,'snapshot-get')['snapshot']===SyncEnvelope::b64u($snap),'an older snapshot never replaces a newer one');
 verify(fails(fn()=>$call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u(sync_envelope($founder,$A,$R1,3,'b')),'cursor'=>3]),'bad_envelope',422),'batch type refused as snapshot');
 verify(fails(fn()=>$call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u(sync_envelope($phone,$A,$R2,3,'s')),'cursor'=>3]),'bad_envelope',422),'author must be the caller');
@@ -241,9 +255,9 @@ $big=sync_envelope($founder,$A,$R1,3,'s',random_bytes(48000));
 $chunks=str_split($big,16384);
 verify(count($chunks)===4,'four parts');
 $putPart=fn(int $i,?string $sha=null)=>$call($founder,$A,'snapshot-put',['snapshot'=>SyncEnvelope::b64u($chunks[$i]),'cursor'=>3,'part'=>$i,'parts'=>count($chunks),'sha256'=>$sha ?? hash('sha256',$big)]);
-verify($putPart(2)===['complete'=>false,'received'=>1] && $putPart(0)===['complete'=>false,'received'=>2] && $putPart(0)['received']===2,'parts in any order, retries are idempotent');
+verify($putPart(2)===['complete'=>false,'received'=>1,'missing'=>[0,1,3],'kept'=>false] && $putPart(0)===['complete'=>false,'received'=>2,'missing'=>[1,3],'kept'=>false] && $putPart(0)['received']===2,'parts in any order, retries are idempotent, missing parts listed');
 verify($putPart(3)['complete']===false,'not complete yet');
-verify($putPart(1)===['complete'=>true,'received'=>4],'last part completes and verifies');
+verify($putPart(1)===['complete'=>true,'received'=>4,'missing'=>[],'kept'=>true],'last part completes and verifies');
 verify(fails(fn()=>$call($phone,$A,'snapshot-get'),'too_large',413),'a multi-part snapshot is fetched by part');
 $joined='';
 for ($i=0;$i<count($chunks);$i++) { $got=$call($phone,$A,'snapshot-get',['part'=>$i]); verify($got['parts']===4 && $got['part']===$i && $got['cursor']===3,'part meta'); $joined.=SyncEnvelope::unb64u($got['snapshot']); }
@@ -349,8 +363,12 @@ verify(fails(fn()=>$call($founder,$A,'devices-add',['admin'=>false,'platform'=>'
 $f4=ed_key(random_bytes(32)); $g4=sync_id();
 verify(fails(fn()=>$call($f4,$g4,'group-create',['group'=>$g4,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($f4['pub'])]),'licence_required',402),'licence checked on group/create');
 verify(!$db->one('SELECT 1 FROM sync_groups WHERE gid=?',[$g4]),'no group without a licence');
-verify(is_array($call($phone,$A,'pull',['cursor'=>0])),'pull is not licence-gated (contract 11: create, add, hello)');
+verify(is_array($call($phone,$A,'pull',['cursor'=>0])),'a confirmation younger than 24 hours still serves data routes');
+$S->now+=86400000;
+verify(fails(fn()=>$call($phone,$A,'pull',['cursor'=>0]),'hello_required',428) && fails(fn()=>$call($phone,$A,'hello',$hello),'licence_required',402),'after 24 hours: hello, which refuses without a licence (contract 8.2.1)');
 $S->licence=true;
+$call($phone,$A,'hello',['time_ms'=>$S->now]+$hello);
+$call($founder,$A,'hello',['time_ms'=>$S->now,'device'=>$founder['id']]+$hello);
 echo "ok kill switches and licence\n";
 
 // ---- IDOR: devices of one group never reach another; apps are separate --------------------------------------------------
@@ -373,6 +391,215 @@ $call($founder,$A,'group-create',['group'=>$A,'platform'=>'windows','sign_pub'=>
 verify(count($call($founder,$A,'devices-list',[],['app'=>'vectors'])['devices'])===1 && count($call($founder,$A,'devices-list')['devices'])===4,'the same group id in two apps is two separate groups');
 echo "ok cross-group and cross-app access\n";
 
+// ---- snapshot_parts.json (contract 8.4.1) ------------------------------------------------------------------------------
+$sp=sync_vector('snapshot_parts.json');
+verify(hash('sha256',$sp['snapshot_utf8'])===$sp['sha256'] && implode('',array_map(fn($x)=>SyncEnvelope::unb64u($x),$sp['parts']))===$sp['snapshot_utf8'],'vector parts join to the snapshot');
+$PG=$sp['group'];
+$spOpt=['app'=>'parts'];
+$spPut=fn(int $i,int $cursor=1,?string $sha=null,?int $parts=null)=>$call($alice,$PG,'snapshot-put',['snapshot'=>$sp['parts'][$i],'cursor'=>$cursor,'part'=>$i,'parts'=>$parts ?? count($sp['parts']),'sha256'=>$sha ?? $sp['sha256']],$spOpt);
+$spGet=function (?int $part) use ($call,$bobVec,$PG,$spOpt) { $r=$call($bobVec,$PG,'snapshot-get',$part===null ? [] : ['part'=>$part],$spOpt); if ($r['snapshot']===null) return null; unset($r['snapshot']); return $r; };
+$spSteps=[
+    'create group (alice, windows)'=>fn()=>$call($alice,$PG,'group-create',['group'=>$PG,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($alice['pub'])],$spOpt),
+    'add bob android'=>fn()=>$call($alice,$PG,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($bobVec['pub'])],$spOpt),
+    'push valid envelope'=>fn()=>$call($alice,$PG,'push',['batches'=>[SyncEnvelope::b64u($valid)]],$spOpt)['accepted'],
+    'wanted before any snapshot'=>fn()=>$hi($alice,$PG,$spOpt)['snapshot_wanted'],
+    'put part 1 first'=>fn()=>$spPut(1),
+    'put part 1 again'=>fn()=>$spPut(1),
+    'put part 0 with another sha256 restarts the upload'=>fn()=>$spPut(0,1,str_repeat('0',64)),
+    'wanted after the upload'=>fn()=>$hi($alice,$PG,$spOpt)['snapshot_wanted'],
+    'get without part'=>fn()=>$spGet(null),
+    'get part 0'=>fn()=>$spGet(0),
+    'get part beyond the last'=>fn()=>$spGet(count($sp['parts'])),
+    'get part 0 still covers cursor 1'=>fn()=>$spGet(0),
+    'put all parts with a wrong sha256'=>function () use ($spPut,$sp) { $last=null; foreach (array_keys($sp['parts']) as $i) $last=$spPut($i,1,str_repeat('f',64)); return $last; },
+    'put too many parts'=>fn()=>$spPut(0,1,null,17),
+    'revoke alice, the author'=>fn()=>$call($alice,$PG,'devices-revoke',['device'=>$alice['id']],$spOpt),
+    'get after the author was unlinked'=>fn()=>$spGet(0),
+    'wanted after the author was unlinked'=>fn()=>$hi($bobVec,$PG,$spOpt)['snapshot_wanted'],
+];
+foreach (array_keys($sp['parts']) as $i) {
+    $spSteps['put part '.$i]=fn()=>$spPut($i);
+    $spSteps['upload again for cursor 0, part '.$i]=fn()=>$spPut($i,0);
+}
+$S->now=1738000000000;
+foreach ($sp['cases'] as $case) {
+    $run=$spSteps[$case['step']] ?? null;
+    verify($run!==null,'runner for '.$case['step']);
+    try {
+        $out=$run();
+        verify($case['ok']===true,$case['step'].' should fail');
+        if (array_key_exists('result',$case)) verify($out===$case['result'] || (is_array($out) && $out==$case['result']),$case['step'].' -> '.json_encode($out));
+        else verify($out===null || $out===[],$case['step'].' answers nothing / null -> '.json_encode($out));
+    } catch (Fault $e) {
+        verify($case['ok']===false && $e->getCode()===$case['status'] && $e->getMessage()===$case['code'],$case['step'].' -> '.$e->getMessage().' '.$e->getCode());
+        if (isset($case['details'])) verify($e->details==$case['details'],$case['step'].' details '.json_encode($e->details));
+    }
+}
+echo "ok snapshot_parts.json (",count($sp['cases'])," steps)\n";
+
+// ---- licence freshness (contract 8.2.1) -------------------------------------------------------------------------------
+$F=sync_id(); $fA=ed_key(random_bytes(32)); $fB=ed_key(random_bytes(32));
+$S->now=1739000000000;
+$call($fA,$F,'group-create',['group'=>$F,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($fA['pub'])]);
+$call($fA,$F,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($fB['pub'])]);
+$stamp=fn(array $k)=>(int)$db->one('SELECT licence_ms FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.gid=? AND d.device=?',[$F,$k['id']])['licence_ms'];
+verify($stamp($fA)===$S->now && $stamp($fB)===$S->now,'create and add stamp the founder, the admin and the new device');
+$S->now+=86400000-1;
+$fresh=['devices-list'=>[],'push'=>['batches'=>[]],'pull'=>['cursor'=>0],'ack'=>['cursor'=>0],'snapshot-get'=>[],'snapshot-put'=>['snapshot'=>SyncEnvelope::b64u(sync_envelope($fB,$F,sync_id(),1,'s')),'cursor'=>0]];
+foreach ($fresh as $part=>$b) {
+    if ($part==='snapshot-put') continue;   // valid only with a cursor below the head; its refusal is checked below
+    verify(!fails(fn()=>$call($fB,$F,$part,$b),'hello_required'),'just under 24 hours: '.$part.' is served');
+}
+$S->now+=1;
+foreach ($fresh as $part=>$b) verify(fails(fn()=>$call($fB,$F,$part,$b),'hello_required',428),'24 hours without hello: '.$part.' refused');
+$fk=array_keys($fresh); $ff=SyncRelay::FRESH; sort($fk); sort($ff);
+verify($ff===$fk,'every data route is gated, and only those');
+// Never blocked: status, key slot reads, unlink. A stale admin can still deliver keys and unlink with rotation batches.
+verify(isset($call($fB,$F,'status')['flags']) && $call($fB,$F,'keys-get')===['box'=>null],'status and key delivery are not gated');
+$h=$hi($fB,$F);
+verify($stamp($fB)===$S->now && $h['hello']['group']===$F,'hello re-confirms and stamps');
+verify(is_array($call($fB,$F,'pull',['cursor'=>0])),'after hello the data route works');
+$S->licence=false;
+$S->now+=86400000;
+verify(fails(fn()=>$call($fB,$F,'push',['batches'=>[]]),'hello_required',428) && fails(fn()=>$hi($fB,$F),'licence_required',402),'licence gone: hello refuses, data routes stay shut');
+verify($stamp($fB)===$S->now-86400000,'a refused hello does not stamp');
+verify($call($fB,$F,'devices-revoke',['device'=>$fB['id']])===[],'unlink works without a licence');
+$S->licence=true;
+echo "ok licence freshness\n";
+
+// ---- key delivery and rotation batches on unlink (contract 6.7, 6.7.1) ------------------------------------------------
+$K=sync_id(); $kA=ed_key(random_bytes(32)); $kB=ed_key(random_bytes(32)); $kC=ed_key(random_bytes(32)); $kR=sync_id();
+$call($kA,$K,'group-create',['group'=>$K,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($kA['pub'])]);
+foreach ([$kB,$kC] as $k) $call($kA,$K,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($k['pub'])]);
+$boxB=random_bytes(200);
+verify($call($kA,$K,'keys-put',['device'=>$kB['id'],'box'=>SyncEnvelope::b64u($boxB)])===[],'admin leaves a key delivery');
+verify($call($kB,$K,'keys-get')===['box'=>SyncEnvelope::b64u($boxB)] && $call($kC,$K,'keys-get')===['box'=>null],'only the target reads its slot');
+verify(fails(fn()=>$call($kB,$K,'keys-put',['device'=>$kC['id'],'box'=>'AAAA']),'not_admin',403),'a member cannot leave deliveries');
+verify(fails(fn()=>$call($kA,$K,'keys-put',['device'=>sync_id(),'box'=>'AAAA']),'unknown_device',404),'only for devices of the group');
+verify(fails(fn()=>$call($kA,$K,'keys-put',['device'=>$kB['id'],'box'=>SyncEnvelope::b64u(random_bytes(8193))]),'too_large',413),'deliveries are small');
+$S->now+=2*86400000;   // the admin's confirmation is stale: unlink and key delivery must still work
+$rot=sync_envelope($kA,$K,$kR,1);
+verify(fails(fn()=>$call($kB,$K,'devices-revoke',['device'=>$kC['id'],'batches'=>[SyncEnvelope::b64u($rot)]]),'not_admin',403),'a member cannot attach batches');
+verify(fails(fn()=>$call($kA,$K,'devices-revoke',['device'=>$kA['id'],'batches'=>[SyncEnvelope::b64u($rot)]]),'not_admin',403),'not when unlinking itself');
+verify(fails(fn()=>$call($kA,$K,'devices-revoke',['device'=>$kC['id'],'batches'=>array_fill(0,5,SyncEnvelope::b64u($rot))]),'too_large',413),'at most 4 batches');
+verify($call($kA,$K,'devices-revoke',['device'=>$kC['id'],'batches'=>[SyncEnvelope::b64u($rot),SyncEnvelope::b64u(sync_envelope($kC,$K,sync_id(),1))]])===['accepted'=>1,'duplicates'=>0,'rejected'=>['device_revoked']],
+    'stale admin unlinks C and the rotation batch is stored; C, revoked first, cannot sneak one in');
+verify($call($kA,$K,'keys-put',['device'=>$kB['id'],'box'=>SyncEnvelope::b64u('new keys')])===[] && $call($kB,$K,'keys-get')['box']===SyncEnvelope::b64u('new keys'),'stale admin replaces the delivery');
+verify(fails(fn()=>$call($kA,$K,'keys-put',['device'=>$kC['id'],'box'=>'AAAA']),'unknown_device',404),'no delivery for an unlinked device');
+$hi($kB,$K);
+verify(SyncEnvelope::b64u(SyncEnvelope::unb64u($call($kB,$K,'pull',['cursor'=>0])['batches'][0]))===SyncEnvelope::b64u($rot),'B receives the rotation batch');
+$call($kA,$K,'devices-revoke',['device'=>$kB['id']]);
+verify(!$db->one('SELECT 1 FROM sync_keys k JOIN sync_groups g ON g.id=k.grp WHERE g.gid=?',[$K]),'unlink drops the key slot');
+echo "ok key delivery and rotation batches\n";
+
+// ---- snapshot_wanted (contract 8.4) -----------------------------------------------------------------------------------
+$W=sync_id(); $wA=ed_key(random_bytes(32)); $wB=ed_key(random_bytes(32)); $wR=sync_id();
+$call($wA,$W,'group-create',['group'=>$W,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($wA['pub'])]);
+$call($wA,$W,'devices-add',['admin'=>true,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($wB['pub'])]);
+$call($wA,$W,'push',['batches'=>[SyncEnvelope::b64u(sync_envelope($wA,$W,$wR,1)),SyncEnvelope::b64u(sync_envelope($wA,$W,$wR,2))]]);
+verify($hi($wA,$W)['snapshot_wanted']===true,'wanted: none yet');
+$call($wB,$W,'snapshot-put',['snapshot'=>SyncEnvelope::b64u(sync_envelope($wB,$W,sync_id(),1,'s')),'cursor'=>2]);
+verify($hi($wA,$W)['snapshot_wanted']===false,'not wanted: fresh, active author, above the floor');
+$S->now+=86400001;
+verify($hi($wA,$W)['snapshot_wanted']===true,'wanted: older than a day');
+$hi($wB,$W);
+verify($call($wB,$W,'snapshot-put',['snapshot'=>SyncEnvelope::b64u(sync_envelope($wB,$W,sync_id(),2,'s')),'cursor'=>1])['kept']===false
+    && $hi($wA,$W)['snapshot_wanted']===true,'a lower cursor never replaces a newer snapshot, even a stale one');
+$call($wB,$W,'snapshot-put',['snapshot'=>SyncEnvelope::b64u(sync_envelope($wB,$W,sync_id(),3,'s')),'cursor'=>2]);
+verify($hi($wA,$W)['snapshot_wanted']===false,'refreshed with an equal cursor');
+$db->query('UPDATE sync_groups SET floor=3 WHERE gid=?',[$W]);   // at the floor (2) a snapshot is still usable; above it is not
+verify($hi($wA,$W)['snapshot_wanted']===true,'wanted: below the floor');
+$db->query('UPDATE sync_groups SET floor=0 WHERE gid=?',[$W]);
+$call($wA,$W,'devices-revoke',['device'=>$wB['id']]);
+verify($hi($wA,$W)['snapshot_wanted']===true && $call($wA,$W,'snapshot-get')===['snapshot'=>null,'cursor'=>null],'wanted: author unlinked, its snapshot gone');
+echo "ok snapshot_wanted\n";
+
+// ---- sync links: one space for two apps of one environment (contract 8.0) ------------------------------------------------
+$projects->handle('application',$base()+$appIn+['platform'=>'android','app'=>'droid','name'=>'Droid','client'=>'droid','scopes'=>['config.read','licenses.use','sync.use']]);
+$projects->handle('application',$base()+$appIn+['app'=>'win','name'=>'Win','client'=>'win','scopes'=>['config.read','licenses.use','sync.use']]);
+$projects->handle('application',$base()+$appIn+['app'=>'loner','name'=>'Loner','client'=>'loner','scopes'=>['config.read','sync.use']]);
+$projects->handle('create',['project'=>'shop','env'=>'dev','name'=>'Shop dev']);
+$devPid=$projects->find('shop','dev')['id'];
+$link=fn(string $app,?string $host,array $x=[])=>$projects->handle('sync-link',$base()+['app'=>$app,'host'=>$host]+$x);
+verify(fails(fn()=>$link('win','win'),'invalid_sync_link'),'no self link');
+verify(fails(fn()=>$link('win','nope'),'unknown_app',404),'host must be an app of this environment');
+// The guest may not have groups of its own: they would become unreachable.
+$Gw=sync_id(); $gw=ed_key(random_bytes(32));
+$call($gw,$Gw,'group-create',['group'=>$Gw,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($gw['pub'])],['app'=>'win']);
+verify(fails(fn()=>$link('win','droid'),'sync_link_in_use',409),'refused while the app has groups of its own');
+SyncRelay::deleteGroup($db,(int)$db->one('SELECT id FROM sync_groups WHERE gid=?',[$Gw])['id']);
+verify($link('win','droid')===['link'=>['host'=>'droid'],'revoked'=>0] && SyncRelay::spaceOf($db,$pid,'win')==='droid','win joins the space of droid');
+verify(fails(fn()=>$link('loner','win'),'invalid_sync_link') && fails(fn()=>$link('droid','loner'),'invalid_sync_link'),'no chains (a guest cannot host, a host cannot be a guest)');
+verify(SyncRelay::spaceOf($db,$devPid,'win')==='win' && SyncRelay::spaceOf($db,$pid,'loner')==='loner','other environments and unlinked apps keep their own space');
+// A Windows PC (app win) founds a group; an Android phone (app droid) joins it; pairing meets across the two apps.
+$L=sync_id(); $pc=ed_key(random_bytes(32)); $ph=ed_key(random_bytes(32)); $ph2=ed_key(random_bytes(32));
+$w=['app'=>'win']; $d=['app'=>'droid'];
+$call($pc,$L,'group-create',['group'=>$L,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($pc['pub'])],$w);
+verify($db->one('SELECT g.app,d.origin FROM sync_groups g JOIN sync_devices d ON d.grp=g.id WHERE g.gid=?',[$L])===['app'=>'droid','origin'=>'win'],'the group lives in the host space; the founder keeps its own app');
+$rvL=sync_id();
+$call(null,'','pair-post',['rendezvous'=>$rvL,'slot'=>'req','box'=>SyncEnvelope::b64u('join')],$d);
+verify($call(null,'','pair-get',['rendezvous'=>$rvL,'slot'=>'req'],$w)['box']===SyncEnvelope::b64u('join'),'a phone of droid and the PC of win meet at one rendezvous');
+$call(null,'','pair-post',['rendezvous'=>$rvL,'slot'=>'acc','box'=>SyncEnvelope::b64u('answer')],$w);
+verify(fails(fn()=>$call(null,'','pair-post',['rendezvous'=>$rvL,'slot'=>'acc','box'=>'AAAA'],$d),'pairing_slot_used',409)
+    && $call(null,'','pair-get',['rendezvous'=>$rvL,'slot'=>'acc'],$d)['box']===SyncEnvelope::b64u('answer'),'and back: the PC answers through win, the phone reads it through droid (one slot, write-once)');
+verify($call(null,'','pair-get',['rendezvous'=>$rvL,'slot'=>'req'],['app'=>'loner'])['box']===null && $call(null,'','pair-get',['rendezvous'=>$rvL,'slot'=>'req'],$w+['pid'=>$devPid])['box']===null,'unlinked apps and other environments never see the slot');
+$call($pc,$L,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($ph['pub'])],$w);
+$call($pc,$L,'devices-add',['admin'=>false,'platform'=>'android','sign_pub'=>SyncEnvelope::b64u($ph2['pub'])],$w);
+$hi($ph,$L,$d);
+verify($db->one('SELECT d.origin FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.gid=? AND d.device=?',[$L,$ph['id']])['origin']==='droid','an added device is bound to the app of its first request');
+$RL=sync_id(); $RP=sync_id();
+$call($pc,$L,'push',['batches'=>[SyncEnvelope::b64u(sync_envelope($pc,$L,$RL,1))]],$w);
+$call($ph,$L,'push',['batches'=>[SyncEnvelope::b64u(sync_envelope($ph,$L,$RP,1))]],$d);
+verify(count($call($ph,$L,'pull',['cursor'=>0],$d)['batches'])===2 && count($call($pc,$L,'pull',['cursor'=>0],$w)['batches'])===2,'two-way across the apps');
+// Each device only through its own app; unlinked apps, other environments: nothing.
+foreach (['pull'=>['cursor'=>0],'hello'=>['group'=>$L]+$hello,'devices-list'=>[],'status'=>[],'keys-get'=>[],'devices-revoke'=>['device'=>$ph['id']]] as $part=>$b) {
+    verify(fails(fn()=>$call($ph,$L,$part,$b,$w),'unknown_device',403),'the droid phone through win: '.$part);
+    verify(fails(fn()=>$call($pc,$L,$part,$b,$d),'unknown_device',403),'the win PC through droid: '.$part);
+    verify(fails(fn()=>$call($pc,$L,$part,$b,['app'=>'loner']),'unknown_device',403),'through an unlinked app: '.$part);
+    verify(fails(fn()=>$call($pc,$L,$part,$b,$w+['pid'=>$devPid]),'unknown_device',403),'through the same app of another environment: '.$part);
+}
+verify(fails(fn()=>$call($ph2,$L,'pull',['cursor'=>0],['app'=>'loner']),'unknown_device',403),'an unbound device cannot use an unlinked app either');
+// Kill switches: the device's own app OR the host.
+$off=['sync_enabled'=>false,'relay_enabled'=>true,'min_protocol'=>1];
+verify(fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$w+['flags'=>$off]),'sync_disabled',503),'own app switched off');
+verify(fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$w+['host_flags'=>$off]),'sync_disabled',503),'host switched off stops the guest');
+verify(fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$w+['host_flags'=>['relay_enabled'=>false]+$S->flags]),'relay_disabled',503)
+    && fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$w+['host_flags'=>['min_protocol'=>2]+$S->flags]),'protocol_mismatch',422),'host relay switch and minimum protocol');
+verify($call($pc,$L,'status',[],$w+['host_flags'=>$off])['flags']['sync_enabled']===false,'status reports the combined switches');
+verify(is_array($call($ph,$L,'pull',['cursor'=>0],$d+['flags'=>$S->flags])),'the host app itself is unaffected by a guest switch');
+// Storage: counted once, in the space, under the host's settings.
+$db->query('INSERT INTO sync_settings(pid,app,retention_days,group_quota_mb,app_quota_mb,updated) VALUES(?,?,30,16,16,0)',[$pid,'droid']);
+$db->query("UPDATE sync_groups SET used_bytes=16*1048576 WHERE gid=?",[$L]);
+verify($call($pc,$L,'push',['batches'=>[SyncEnvelope::b64u(sync_envelope($pc,$L,$RL,2))]],$w)['rejected']===['group_quota'],'the guest fills the host quota');
+$db->query("UPDATE sync_groups SET used_bytes=(SELECT coalesce(sum(size),0) FROM sync_entries e WHERE e.grp=sync_groups.id) WHERE gid=?",[$L]);
+$db->query("DELETE FROM sync_settings WHERE app='droid'");
+verify(fails(fn()=>$projects->handle('sync-settings',$base()+['app'=>'win','retention_days'=>7,'group_quota_mb'=>64,'app_quota_mb'=>128]),'sync_linked',409),'a guest has no settings of its own');
+$st=$projects->handle('sync-stats',['project'=>'shop','env'=>'prod','app'=>'win']);
+verify($st['link']['host']==='droid' && $st['link']['own_devices']===1 && $st['totals']['groups']===1 && $projects->handle('sync-stats',['project'=>'shop','env'=>'prod','app'=>'droid'])['link']['guests']===['win'],'stats show the space and the link');
+// Unlink while devices of the guest are active: refused, or done together with their unlink.
+try { $link('win',null); verify(false,'unlink refused'); } catch (Fault $e) { verify($e->getMessage()==='sync_link_in_use' && $e->details===['devices'=>1],'unlinking needs the owner to unlink its active devices'); }
+verify(SyncRelay::spaceOf($db,$pid,'win')==='droid','the refused unlink changed nothing');
+verify($link('win',null,['revoke_devices'=>true])===['link'=>['host'=>null],'revoked'=>1],'unlink with the devices of win');
+verify(fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$w),'unknown_device',403) && fails(fn()=>$call($pc,$L,'pull',['cursor'=>0],$d),'unknown_device',403),'the win PC lost access through every app');
+verify(is_array($call($ph,$L,'pull',['cursor'=>0],$d)),'the droid phone keeps syncing in its group');
+verify((int)$db->one('SELECT revoked FROM sync_devices WHERE device=?',[$pc['id']])['revoked']===1,'a tombstone stays');
+// Deleting apps: a deleted guest's devices become tombstones and its link goes; a deleted host takes its groups and links.
+$link('win','droid');
+$pc2=ed_key(random_bytes(32));
+$db->query('UPDATE sync_devices SET admin=1 WHERE device=?',[$ph['id']]);
+$call($ph,$L,'devices-revoke',['device'=>$ph2['id']],$d);
+$call($ph,$L,'devices-add',['admin'=>false,'platform'=>'windows','sign_pub'=>SyncEnvelope::b64u($pc2['pub'])],$d);
+$hi($pc2,$L,$w);
+$r=SyncRelay::purge($db,$S->now,fn(string $p,string $a)=>$a!=='win');
+verify($r['links']===1 && !$db->one("SELECT 1 FROM sync_links WHERE app='win'") && (int)$db->one('SELECT revoked FROM sync_devices WHERE device=?',[$pc2['id']])['revoked']===1
+    && $db->one('SELECT 1 FROM sync_groups WHERE gid=?',[$L]),'guest deleted: its devices are tombstones, the host group stays');
+$link('win','droid');
+$r=SyncRelay::purge($db,$S->now,fn(string $p,string $a)=>$a!=='droid');
+verify(!$db->one("SELECT 1 FROM sync_links WHERE host='droid'") && !$db->one('SELECT 1 FROM sync_groups WHERE gid=?',[$L]),'host deleted: its groups and the links to it go');
+verify(SyncRelay::spaceOf($db,$pid,'win')==='win','the guest is on its own again');
+verify((int)$control->one("SELECT count(*) n FROM audit WHERE pid=? AND action='sync-link'",[$pid])['n']===4,'every successful link change is audited, refusals are not');
+echo "ok sync links (space, origin, pairing, switches, storage, unlink, delete, IDOR)\n";
+
 // ---- pairing ------------------------------------------------------------------------------------------------------------
 $rv=sync_id();
 $box=random_bytes(300);
@@ -383,8 +610,10 @@ verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'acc'])===['box'=>nul
 $call(null,'','pair-post',['rendezvous'=>$rv,'slot'=>'acc','box'=>SyncEnvelope::b64u('answer')]);
 verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'acc'])['box']===SyncEnvelope::b64u('answer') && $call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'acc'])['box']===null,'the answer is read once');
 verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'req'],['app'=>'vectors'])['box']===null,'slots are per app');
-$S->now+=120001;
-verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'req'])['box']===null,'slots expire after 2 minutes');
+$S->now+=300000;
+verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'req'])['box']!==null,'a slot still lives 5 minutes after it was written (contract 6.5)');
+$S->now+=1;
+verify($call(null,'','pair-get',['rendezvous'=>$rv,'slot'=>'req'])['box']===null,'slots expire after 5 minutes');
 verify($call(null,'','pair-post',['rendezvous'=>$rv,'slot'=>'req','box'=>'AAAA'])===[],'an expired slot can be used again');
 verify(fails(fn()=>$call(null,'','pair-post',['rendezvous'=>'xyz','slot'=>'req','box'=>'AAAA']),'invalid_pairing',422)
     && fails(fn()=>$call(null,'','pair-post',['rendezvous'=>sync_id(),'slot'=>'other','box'=>'AAAA']),'invalid_pairing',422)
@@ -442,10 +671,12 @@ $call($fc,$C,'group-create',['group'=>$C,'platform'=>'windows','sign_pub'=>SyncE
 $old=[sync_envelope($fc,$C,$rc,1),sync_envelope($fc,$C,$rc,2)];
 $call($fc,$C,'push',['batches'=>array_map([SyncEnvelope::class,'b64u'],$old)]);
 $S->now+=20*86400000;
+$hi($fc,$C);
 $new=sync_envelope($fc,$C,$rc,3);
 $call($fc,$C,'push',['batches'=>[SyncEnvelope::b64u($new)]]);
 $S->now+=11*86400000;   // the first two are 31 days old, the third 11 days
 $purged=SyncRelay::purge($db,$S->now,fn()=>true);
+$hi($fc,$C);
 $gc=$db->one('SELECT floor,used_bytes,next_cursor FROM sync_groups WHERE gid=? AND app=?',[$C,'books']);
 verify($gc['floor']===2 && $gc['used_bytes']===strlen($new) && $gc['next_cursor']===4,'floor rises to the newest dropped cursor '.json_encode($gc));
 verify(fails(fn()=>$call($fc,$C,'pull',['cursor'=>0]),'cursor_expired',410) && fails(fn()=>$call($fc,$C,'pull',['cursor'=>1]),'cursor_expired',410),'below the floor: 410');
@@ -456,6 +687,7 @@ verify($call($fc,$C,'push',['batches'=>[SyncEnvelope::b64u($old[0])]])===['accep
 $db->query('INSERT INTO sync_settings(pid,app,retention_days,group_quota_mb,app_quota_mb,updated) VALUES(?,?,1,256,512,0)',[$pid,'books']);
 $S->now+=2*86400000;
 SyncRelay::purge($db,$S->now,fn()=>true);
+$hi($fc,$C);
 verify((int)$db->one('SELECT count(*) n FROM sync_entries e JOIN sync_groups g ON g.id=e.grp WHERE g.gid=? AND g.app=?',[$C,'books'])['n']===0,'the owner retention setting applies');
 $db->query('DELETE FROM sync_settings');
 $again=SyncRelay::purge($db,$S->now,fn()=>true);
@@ -463,11 +695,12 @@ verify($again['entries']===0 && $again['groups']===0,'purge is idempotent');
 // abandoned uploads, expired slots and nonces, orphan groups
 $db->query('INSERT INTO sync_uploads(grp,device,sha256,cursor,parts,size,started) VALUES(1,?,?,0,2,10,?)',[$fc['id'],str_repeat('0',64),$S->now-3600001]);
 $db->query("INSERT INTO sync_parts(upload,idx,body) VALUES(last_insert_rowid(),0,'x')");
-$db->query('INSERT INTO sync_pairs(pid,app,rendezvous,slot,box,at) VALUES(?,?,?,?,?,?)',[$pid,'books',sync_id(),'req','x',$S->now-120001]);
+$db->query('INSERT INTO sync_pairs(pid,app,rendezvous,slot,box,at) VALUES(?,?,?,?,?,?)',[$pid,'books',sync_id(),'req','x',$S->now-300001]);
+$db->query('INSERT INTO sync_pairs(pid,app,rendezvous,slot,box,at) VALUES(?,?,?,?,?,?)',[$pid,'books',$keepRv=sync_id(),'req','x',$S->now-299000]);
 $db->query('INSERT INTO sync_nonces(scope,device,nonce,at) VALUES(?,?,?,?)',['s','d','n',$S->now-600001]);
 $db->query('INSERT INTO sync_nonces(scope,device,nonce,at) VALUES(?,?,?,?)',['s','d','fresh',$S->now-1000]);
 $r=SyncRelay::purge($db,$S->now,fn()=>true);
-verify($r['uploads']===1 && $r['pairs']===1 && $r['nonces']>=1 && $db->one("SELECT 1 FROM sync_nonces WHERE nonce='fresh'") && !$db->one("SELECT 1 FROM sync_nonces WHERE nonce='n'"),'expired uploads, slots and nonces');
+verify($r['uploads']===1 && $r['pairs']===1 && $db->one('SELECT 1 FROM sync_pairs WHERE rendezvous=?',[$keepRv]) && $r['nonces']>=1 && $db->one("SELECT 1 FROM sync_nonces WHERE nonce='fresh'") && !$db->one("SELECT 1 FROM sync_nonces WHERE nonce='n'"),'expired uploads, slots and nonces');
 verify((int)$db->one('SELECT count(*) n FROM sync_parts')['n']===(int)$db->one('SELECT count(*) n FROM sync_parts p JOIN sync_uploads u ON u.id=p.upload')['n'],'no orphan parts');
 try { SyncRelay::purge($db,$S->now,function () { throw new RuntimeException('console down'); }); verify(false); } catch (RuntimeException) {}
 verify((int)$db->one("SELECT count(*) n FROM sync_groups WHERE app='vectors'")['n']===2,'no group is deleted when the console cannot answer');
@@ -488,7 +721,7 @@ verify($stats['switches']['effective']===['sync_enabled'=>false,'relay_enabled'=
 verify(fails(fn()=>$projects->handle('sync-settings',$base()+['app'=>'books','retention_days'=>0,'group_quota_mb'=>256,'app_quota_mb'=>512]),'invalid_limit'),'retention range');
 verify(fails(fn()=>$projects->handle('sync-settings',$base()+['app'=>'books','retention_days'=>30,'group_quota_mb'=>512,'app_quota_mb'=>256]),'invalid_sync_settings'),'app quota at least the group quota');
 verify(fails(fn()=>$projects->handle('sync-settings',['project'=>'shop','env'=>'prod','version'=>0,'app'=>'books','retention_days'=>7,'group_quota_mb'=>64,'app_quota_mb'=>128]),'stale',409),'stale version');
-$audits=fn()=>array_column($control->rows("SELECT action FROM audit WHERE pid=? AND action LIKE 'sync-%' ORDER BY id",[$pid]),'action');
+$audits=fn()=>array_column($control->rows("SELECT action FROM audit WHERE pid=? AND action LIKE 'sync-%' AND action<>'sync-link' ORDER BY id",[$pid]),'action');
 $out=$projects->handle('sync-settings',$base()+['app'=>'books','retention_days'=>7,'group_quota_mb'=>64,'app_quota_mb'=>128]);
 verify($out['settings']===['retention_days'=>7,'group_quota_mb'=>64,'app_quota_mb'=>128] && $audits()===['sync-settings'],'sync-settings saved and audited');
 // switches: a draft edit that is not published must stay unpublished
@@ -529,16 +762,16 @@ verify(array_slice($audits(),-1)===['sync-group-delete'],'delete audited');
 echo "ok owner actions\n";
 
 // ---- migrations -------------------------------------------------------------------------------------------------------
-verify($db->version()===SyncDb::latest() && SyncDb::latest()===1,'schema version');
+verify($db->version()===SyncDb::latest() && SyncDb::latest()===2,'schema version');
 $tables=array_column($db->rows("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"),'name');
 verify(!array_filter($tables,fn($t)=>!str_starts_with($t,'sync_')),'every table is prefixed sync_ '.json_encode($tables));
 $count=fn(SyncDb $d)=>(int)$d->one('SELECT count(*) n FROM sync_groups')['n'];
 $n=$count($db);
 $again=SyncDb::open($root);
-verify($again->version()===1 && $count($again)===$n,'opening again changes nothing');
+verify($again->version()===2 && $count($again)===$n,'opening again changes nothing');
 $fresh=sys_get_temp_dir().'/syncfresh'.bin2hex(random_bytes(4)).'/';mkdir($fresh,0700);
 $f=SyncDb::open($fresh);
-verify($f->version()===1 && $f->one('PRAGMA auto_vacuum')['auto_vacuum']===2 && (fileperms($fresh.'sync.sqlite')&0777)===0600,'fresh database: schema, incremental vacuum, mode 0600');
+verify($f->version()===2 && $f->one('PRAGMA auto_vacuum')['auto_vacuum']===2 && (fileperms($fresh.'sync.sqlite')&0777)===0600,'fresh database: schema, incremental vacuum, mode 0600');
 // An interrupted older file (tables half made, version 0) is completed, and its rows kept.
 $half=sys_get_temp_dir().'/synchalf'.bin2hex(random_bytes(4)).'/';mkdir($half,0700);
 $pdo=new PDO('sqlite:'.$half.'sync.sqlite');
@@ -546,11 +779,29 @@ $pdo->exec('CREATE TABLE sync_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
 $pdo->exec("INSERT INTO sync_meta VALUES('keep','me')");
 unset($pdo);
 $h2=SyncDb::open($half);
-verify($h2->version()===1 && $h2->meta('keep')==='me' && $h2->has('table','sync_entries'),'partial file completed without losing rows');
+verify($h2->version()===2 && $h2->meta('keep')==='me' && $h2->has('table','sync_entries'),'partial file completed without losing rows');
 // A copy of the current database (this run's data) migrates and still serves the relay.
 copy($root.'sync.sqlite',$fresh.'copy.sqlite');
 $copy=new SyncDb($fresh.'copy.sqlite');
-verify($copy->version()===1 && $count($copy)===$n,'copy of the current schema');
+verify($copy->version()===2 && $count($copy)===$n,'copy of the current schema');
+// Migration 2 on a version 1 file (rc.1 relay data): links and key tables added, origin = the group's app, stamps zero.
+$v1=sys_get_temp_dir().'/syncv1'.bin2hex(random_bytes(4)).'/';mkdir($v1,0700);
+$pdo=new PDO('sqlite:'.$v1.'sync.sqlite');
+$pdo->exec('CREATE TABLE sync_groups(id INTEGER PRIMARY KEY,pid TEXT NOT NULL,app TEXT NOT NULL,gid TEXT NOT NULL,created INTEGER NOT NULL,next_cursor INTEGER NOT NULL DEFAULT 1,floor INTEGER NOT NULL DEFAULT 0,used_bytes INTEGER NOT NULL DEFAULT 0,last_ms INTEGER NOT NULL DEFAULT 0,UNIQUE(pid,app,gid))');
+$pdo->exec('CREATE TABLE sync_devices(grp INTEGER NOT NULL,device TEXT NOT NULL,sign_pub BLOB NOT NULL,platform TEXT NOT NULL,admin INTEGER NOT NULL,revoked INTEGER NOT NULL DEFAULT 0,revoked_at INTEGER,ack_cursor INTEGER NOT NULL DEFAULT 0,last_seen_ms INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,PRIMARY KEY(grp,device))');
+$pdo->exec('CREATE TABLE sync_uploads(id INTEGER PRIMARY KEY,grp INTEGER NOT NULL,device TEXT NOT NULL,sha256 TEXT NOT NULL,cursor INTEGER NOT NULL,parts INTEGER NOT NULL,size INTEGER NOT NULL DEFAULT 0,started INTEGER NOT NULL,done INTEGER NOT NULL DEFAULT 0)');
+$pdo->exec("INSERT INTO sync_groups(id,pid,app,gid,created) VALUES(7,'p','waraqatak','".sync_id()."',1)");
+$pdo->exec("INSERT INTO sync_devices(grp,device,sign_pub,platform,admin,created) VALUES(7,'".sync_id()."',x'00','android',1,1)");
+$pdo->exec('PRAGMA user_version=1');
+unset($pdo);
+$m=SyncDb::open($v1);
+$dev=$m->one('SELECT origin,licence_ms FROM sync_devices');
+verify($m->version()===2 && $m->has('table','sync_links') && $m->has('table','sync_keys') && $dev===['origin'=>'waraqatak','licence_ms'=>0] && $m->hasColumn('sync_uploads','done_ms'),'version 1 file migrated: origin backfilled '.json_encode($dev));
+// Interrupted between versions (the file says 1 but the columns exist): the ALTERs are skipped, nothing fails.
+$m->query('PRAGMA user_version=1');
+unset($m);
+$m=SyncDb::open($v1);
+verify($m->version()===2 && $m->one('SELECT origin FROM sync_devices')['origin']==='waraqatak','re-running migration 2 is safe');
 verify($schema()===$schemaBefore,'the console database schema is never changed by sync');
 verify($db->check()==='ok','integrity');
 echo "ok migrations\n";

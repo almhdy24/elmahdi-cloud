@@ -45,6 +45,19 @@ final class SyncDb implements Db
             'CREATE TABLE IF NOT EXISTS sync_counters(bucket TEXT NOT NULL,day TEXT NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(bucket,day))',
             'CREATE TABLE IF NOT EXISTS sync_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)',
         ],
+        // Contract rc.2: sync links (one space for two apps of one environment), origin app and licence stamp per device,
+        // key deliveries. ALTER ... ADD COLUMN is skipped when the column exists (see migrate()), so a re-run is a no-op.
+        2 => [
+            'CREATE TABLE IF NOT EXISTS sync_links(pid TEXT NOT NULL,app TEXT NOT NULL,host TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(pid,app))',
+            'CREATE INDEX IF NOT EXISTS sync_links_host ON sync_links(pid,host)',
+            'CREATE TABLE IF NOT EXISTS sync_keys(grp INTEGER NOT NULL,device TEXT NOT NULL,box BLOB NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(grp,device))',
+            'ALTER TABLE sync_devices ADD COLUMN origin TEXT',
+            'ALTER TABLE sync_devices ADD COLUMN licence_ms INTEGER NOT NULL DEFAULT 0',
+            // When a snapshot was kept (snapshot_wanted after a day). Older kept snapshots count as stale (0): devices refresh them.
+            'ALTER TABLE sync_uploads ADD COLUMN done_ms INTEGER NOT NULL DEFAULT 0',
+            // Before links existed every device came through the app of its group.
+            'UPDATE sync_devices SET origin=(SELECT g.app FROM sync_groups g WHERE g.id=sync_devices.grp) WHERE origin IS NULL',
+        ],
     ];
 
     private PDO $db;
@@ -89,7 +102,10 @@ final class SyncDb implements Db
         foreach (self::MIGRATIONS as $n => $statements) {
             $this->atomic(function () use ($n, $statements) {
                 if ($this->version() >= $n) return;
-                foreach ($statements as $sql) $this->db->exec($sql);
+                foreach ($statements as $sql) {
+                    if (preg_match('/^ALTER TABLE (\w+) ADD COLUMN (\w+)/', $sql, $m) === 1 && $this->hasColumn($m[1], $m[2])) continue;
+                    $this->db->exec($sql);
+                }
                 $this->db->exec('PRAGMA user_version='.(int)$n);
             });
         }

@@ -27,7 +27,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `feedback/{send,attach,mine}` | POST (`mine` also GET) | `feedback.write` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; bug reports and ideas with up to 3 attachments. See `docs/FEEDBACK.md` |
 | `backup/{put,list,get,delete}` | POST (`list`, `get` also GET) | `backup.use` | public key plus `Authorization: Bearer` (auth service); per-account opaque backups, versions, quotas. See `docs/APP-BACKUP.md` |
 | `push/{register,unregister,topics,preferences}` | POST | `push.register` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; FCM tokens, topics and opt-out. See `docs/PUSH.md` |
-| `sync/{status,hello,push,pull,ack}`, `sync/group/create`, `sync/devices/{add,revoke,list}`, `sync/snapshot/{put,get}`, `sync/pair/{post,get}` | POST | `sync.use` | public key only; device-signed (`X-Sync-*`) except `pair/*`; Waraqatak sync relay, see `docs/SYNC_RELAY.md` |
+| `sync/{status,hello,push,pull,ack}`, `sync/group/create`, `sync/devices/{add,revoke,list}`, `sync/snapshot/{put,get}`, `sync/keys/{put,get}`, `sync/pair/{post,get}` | POST | `sync.use` | public key only; device-signed (`X-Sync-*`) except `pair/*`; Waraqatak sync relay, see `docs/SYNC_RELAY.md` |
 
 JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):
 
@@ -136,13 +136,29 @@ Details, limits and examples: `docs/FEEDBACK.md`, `docs/APP-BACKUP.md`.
 
 ## Sync relay
 
-Details, limits, switches, runbook and deploy steps: `docs/SYNC_RELAY.md`; contract readings: `docs/SYNC_RELAY_NOTES.md`.
+Contract `waraqatak-sync` v1.0.0-rc.2. Details, limits, switches, runbook and deploy steps: `docs/SYNC_RELAY.md`; how the 22
+rc.1 readings were resolved: `docs/SYNC_RELAY_NOTES.md`.
+
+- Sync space (rc.2): an app's groups live in its own space, or in its host's when the owner links it (`sync-link`). The space is
+  resolved from the app in the path; a request never names it. A device answers only through the app it was registered or
+  first seen through (otherwise `unknown_device` 403).
+- Licence freshness (rc.2): `devices/list`, `push`, `pull`, `ack`, `snapshot/put`, `snapshot/get` answer `hello_required` 428
+  when the device's last licence confirmation (group/create, devices/add, hello) is 24 hours old or older. `status`,
+  `devices/revoke`, `keys/*` and `pair/*` are never gated.
+- `hello` also answers `snapshot_wanted` (bool). `devices/revoke` accepts `batches[]` (at most 4, admin unlinking another device)
+  and then answers `accepted`, `duplicates`, `rejected[]`. `snapshot/put` answers `complete`, `received`, `missing[]`, `kept`.
+  `keys/put` `{device, box}` (admin, box at most 8 KiB), `keys/get` `{}` → `box` or null (own slot only).
 
 - Scope `sync.use` (public keys only; a server key holding it is `invalid_scope`). Turning it on for an app never changes keys already issued.
 - Headers: `X-Installation-Key` (licence), `X-Sync-Group`, `X-Sync-Device`, `X-Sync-Timestamp`, `X-Sync-Nonce`, `X-Sync-Signature` (allowed in CORS), `Idempotency-Key` on push.
-- Error codes: `sync_disabled` 503, `relay_disabled` 503, `protocol_mismatch` 422, `schema_mismatch` 422, `group_mismatch` 422, `invalid_group` 422, `clock_skew` 401, `bad_signature` 401, `replayed_request` 401, `unknown_device` 403, `device_revoked` 403 (409 on add), `not_admin` 403, `licence_required` 402, `group_exists` 409, `device_cap` 409, `group_quota` (per batch, 409 for snapshots), `cursor_expired` 410, `invalid_cursor` 422, `bad_envelope` 422, `invalid_pairing` 422, `pairing_slot_used` 409, `too_large` 413, `rate_limited` 429. Per batch in `rejected[]`: `bad_envelope`, `too_large`, `group_mismatch`, `unknown_device`, `device_revoked`, `bad_signature`, `equivocation`, `group_quota`.
-- Owner actions: `sync-stats` (no version), `sync-settings`, `sync-switches` (version; publishes the three Remote Config keys at once), `sync-group-delete` (version and owner password). Audit rows with the same names.
-- Storage: `writable/cloud/sync.sqlite`, created on first use. No change to the console database.
+- Error codes: `sync_disabled` 503, `relay_disabled` 503, `protocol_mismatch` 422, `schema_mismatch` 422, `group_mismatch` 422, `invalid_group` 422, `clock_skew` 401, `bad_signature` 401, `replayed_request` 401, `unknown_device` 403, `device_revoked` 403 (409 on add), `not_admin` 403, `licence_required` 402, `group_exists` 409, `device_cap` 409, `group_quota` (per batch, 409 for snapshots), `cursor_expired` 410, `invalid_cursor` 422, `bad_envelope` 422, `invalid_pairing` 422, `pairing_slot_used` 409, `too_large` 413, `hello_required` 428, `rate_limited` 429. Per batch in `rejected[]`: `bad_envelope`, `too_large`, `group_mismatch`, `unknown_device`, `device_revoked`, `bad_signature`, `equivocation`, `group_quota`.
+- Owner actions: `sync-stats` (no version; answers `link` `{host, guests[], own_devices}` and shows the space's groups), `sync-settings`
+  (`sync_linked` 409 on a linked app), `sync-switches` (version; publishes the three Remote Config keys at once), `sync-group-delete`
+  (version and owner password), `sync-link` `{app, host|null, revoke_devices?}` (version and owner password; `invalid_sync_link` 422 for
+  a self link or a chain, `unknown_app` 404, `sync_link_in_use` 409 while the app has its own groups, or, when unlinking, while
+  devices of the app are active in the host's groups unless `revoke_devices` is true; details `devices`). Audit rows with the same names.
+- Storage: `writable/cloud/sync.sqlite`, created on first use; migration 2 (rc.2) adds `sync_links`, `sync_keys` and three
+  columns, on the first sync request after deploy. No change to the console database.
 
 ## Trash (environments and projects)
 

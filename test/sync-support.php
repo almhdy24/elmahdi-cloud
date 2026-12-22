@@ -56,7 +56,8 @@ function sync_vector(string $name): array
     }
     $contract=getenv('WARAQATAK_SYNC') ?: (getenv('HOME').'/projects/waraqatak-sync');
     if (is_dir($contract.'/.git')) {
-        $tagged=shell_exec('git -C '.escapeshellarg($contract).' show v1.0.0-rc.1:conformance/'.escapeshellarg($name).' 2>/dev/null');
+        $ref=getenv('WARAQATAK_SYNC_REF') ?: 'v1.0.0-rc.2';
+        $tagged=shell_exec('git -C '.escapeshellarg($contract).' show '.escapeshellarg($ref.':conformance/'.$name).' 2>/dev/null');
         if (is_string($tagged) && $tagged!=='' && !hash_equals(hash('sha256',$tagged),hash_file('sha256',$file))) throw new RuntimeException('vector differs from the contract tag: '.$name);
     }
     return json_decode((string)file_get_contents($file),true,64,JSON_THROW_ON_ERROR);

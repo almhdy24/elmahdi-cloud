@@ -415,6 +415,7 @@ final class Gateway extends BaseController
      */
     private function sync(array $p,array $app,string $slug,string $part)
     {
+        $registry=$this->projects->platform();
         // Behind a proxy every client may share one address, so this is only an outer guard (contract 8.5).
         $this->limit('sync',3000);
         $path=(string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''),PHP_URL_PATH);
@@ -438,9 +439,20 @@ final class Gateway extends BaseController
         // Emergency brake for when the console cannot be reached: `sync.disabled = true` in .env stops every sync route (docs/SYNC_RELAY.md).
         if (in_array(env('sync.disabled'),[true,'true','1',1],true)) $flags['sync_enabled']=false;
         $db=SyncDb::open($this->projects->root);
+        // Sync space (contract 8.0): resolved here from the authenticated app, never from the request. A linked app also obeys
+        // its host's switches; a host that is archived, disabled or gone stops every linked app.
+        $space=SyncRelay::spaceOf($db,$p['id'],$slug);
+        $hostFlags=null;
+        if ($space!==$slug) {
+            try {
+                $hostFlags=SyncAdmin::effective($p['id'],$this->projects->published($p),$registry->app($p['id'],$space));
+            } catch (Fault) {
+                $hostFlags=['sync_enabled'=>false,'relay_enabled'=>false,'min_protocol'=>1];
+            }
+        }
         $relay=new SyncRelay($db,$p['id'],$slug,[
             'root'=>$this->projects->root,'secret'=>$this->auth['sign'],'installation'=>$key,'ip'=>$this->request->getIPAddress(),
-            'flags'=>$flags,
+            'flags'=>$flags,'space'=>$space,'host_flags'=>$hostFlags,
             // A server-confirmed licence or active trial of this installation (contract 11), from the existing licence service.
             'licence'=>fn()=>$key!=='' && in_array('licenses',$p['services'],true)
                 && (new Licensing($this->projects->db,$p,$this->auth['sign']))->access(null,$key,$fp,$slug)['active']===true,

@@ -12,10 +12,15 @@ namespace App\Cloud;
  *  sync-switches       sets sync_enabled, sync_relay_enabled, sync_min_protocol in the published config AND the draft in one step,
  *                      so the owner can stop sync at once without publishing unrelated draft edits (version-checked, audited)
  *  sync-group-delete   deletes one group's mailbox, devices and snapshots (owner password, version-checked, audited)
+ *  sync-link           sets or clears the app's sync link: it joins the sync space of a host app of the same environment
+ *                      (contract 8.0; owner password, version-checked, audited). No chains, no self link; refused while the app
+ *                      has groups of its own; unlinking while its devices are active in the host's groups needs revoke_devices.
+ *
+ * A linked app's page shows the space of its host (groups, quotas, retention); its own switches, usage and keys stay its own.
  */
 final class SyncAdmin
 {
-    public const ACTIONS = ['sync-stats', 'sync-settings', 'sync-switches', 'sync-group-delete'];
+    public const ACTIONS = ['sync-stats', 'sync-settings', 'sync-switches', 'sync-group-delete', 'sync-link'];
     /** Remote Config keys read by the apps and enforced by the relay (contract 11). Missing = off. */
     public const SWITCHES = ['sync_enabled' => 'boolean', 'sync_relay_enabled' => 'boolean', 'sync_min_protocol' => 'number'];
 
@@ -34,6 +39,7 @@ final class SyncAdmin
             'sync-settings' => $this->settings($app, $in),
             'sync-switches' => $this->switches($app, $in),
             'sync-group-delete' => $this->deleteGroup($app, $in),
+            'sync-link' => $this->link($app, $in),
         };
     }
 
@@ -62,8 +68,10 @@ final class SyncAdmin
     private function stats(array $app, string $published): array
     {
         $pid = $this->project['id'];
-        $slug = $app['slug'];
         $db = $this->sync();
+        $own = $app['slug'];
+        // Groups, totals and settings are the space's (the host's when linked); usage, keys and switches stay this app's.
+        $slug = SyncRelay::spaceOf($db, $pid, $own);
         $groups = $db->rows('SELECT g.id,g.gid,g.created,g.last_ms,g.next_cursor,g.floor,g.used_bytes,
             (SELECT count(*) FROM sync_devices d WHERE d.grp=g.id AND d.revoked=0) active,
             (SELECT count(*) FROM sync_devices d WHERE d.grp=g.id AND d.revoked=1) revoked,
@@ -72,13 +80,13 @@ final class SyncAdmin
             FROM sync_groups g WHERE g.pid=? AND g.app=? ORDER BY g.last_ms DESC,g.id DESC LIMIT 100', [$pid, $slug]);
         $t = $db->one('SELECT count(*) groups FROM sync_groups WHERE pid=? AND app=?', [$pid, $slug]);
         $d = $db->one('SELECT coalesce(sum(d.revoked=0),0) active,coalesce(sum(d.revoked=1),0) revoked FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=?', [$pid, $slug]);
-        $usage = $db->rows('SELECT day,requests,errors,bytes_in,bytes_out FROM sync_usage WHERE pid=? AND app=? AND day>=? ORDER BY day DESC', [$pid, $slug, gmdate('Y-m-d', time() - 13 * 86400)]);
+        $usage = $db->rows('SELECT day,requests,errors,bytes_in,bytes_out FROM sync_usage WHERE pid=? AND app=? AND day>=? ORDER BY day DESC', [$pid, $own, gmdate('Y-m-d', time() - 13 * 86400)]);
         $sum = static fn(array $rows, string $k) => array_sum(array_map(static fn($r) => (int)$r[$k], $rows));
         $week = array_filter($usage, static fn($r) => $r['day'] >= gmdate('Y-m-d', time() - 6 * 86400));
         $today = array_values(array_filter($usage, static fn($r) => $r['day'] === gmdate('Y-m-d')))[0] ?? ['requests' => 0, 'errors' => 0, 'bytes_in' => 0, 'bytes_out' => 0];
         $draft = (string)($this->db->one('SELECT draft FROM projects WHERE id=?', [$pid])['draft'] ?? '[]');
         $keys = 0;
-        foreach ($this->db->rows('SELECT k.scopes FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? AND a.app=? AND k.revoked IS NULL', [$pid, $slug]) as $k) {
+        foreach ($this->db->rows('SELECT k.scopes FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? AND a.app=? AND k.revoked IS NULL', [$pid, $own]) as $k) {
             if (in_array('sync.use', json_decode($k['scopes'], true) ?: [], true)) $keys++;
         }
         return [
@@ -94,6 +102,9 @@ final class SyncAdmin
                 'bytes' => (int)$g['used_bytes'] + (int)$g['snapshot'], 'entries' => (int)$g['entries'], 'head' => (int)$g['next_cursor'] - 1, 'floor' => (int)$g['floor'],
                 'snapshot' => $g['snapshot'] !== null, 'created' => intdiv((int)$g['created'], 1000), 'last' => intdiv((int)$g['last_ms'], 1000)], $groups),
             'last_purge' => ($p = $db->meta('last_purge_ms')) === null ? null : intdiv((int)$p, 1000),
+            'link' => ['host' => $slug === $own ? null : $slug,
+                'guests' => array_map(static fn($r) => $r['app'], $db->rows('SELECT app FROM sync_links WHERE pid=? AND host=? ORDER BY app', [$pid, $own])),
+                'own_devices' => (int)$db->one('SELECT count(*) n FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=? AND d.origin=? AND d.revoked=0', [$pid, $slug, $own])['n']],
             'crypto' => Ed25519::backend(),
         ];
     }
@@ -113,6 +124,8 @@ final class SyncAdmin
 
     private function settings(array $app, array $in): array
     {
+        // A linked app has no settings of its own: retention and quotas are the host's.
+        Fault::check(SyncRelay::spaceOf($this->sync(), $this->project['id'], $app['slug']) === $app['slug'], 'sync_linked', 409);
         $v = [];
         foreach (SyncRelay::SETTINGS as $k => [, $min, $max]) $v[$k] = Platform::number($in, $k, $min, $max);
         Fault::check($v['app_quota_mb'] >= $v['group_quota_mb'], 'invalid_sync_settings');
@@ -168,11 +181,55 @@ final class SyncAdmin
         $ref = $in['ref'] ?? null;
         Fault::check(is_int($ref) && $ref > 0, 'invalid_input');
         $db = $this->sync();
-        $this->audited($in, 'sync-group-delete', function () use ($db, $ref, $app) {
-            Fault::check($db->one('SELECT 1 FROM sync_groups WHERE id=? AND pid=? AND app=?', [$ref, $this->project['id'], $app['slug']]), 'not_found', 404);
+        $space = SyncRelay::spaceOf($db, $this->project['id'], $app['slug']);
+        $this->audited($in, 'sync-group-delete', function () use ($db, $ref, $space) {
+            Fault::check($db->one('SELECT 1 FROM sync_groups WHERE id=? AND pid=? AND app=?', [$ref, $this->project['id'], $space]), 'not_found', 404);
             SyncRelay::deleteGroup($db, $ref);
         });
         $db->shrink();
         return ['deleted' => true];
+    }
+
+    /**
+     * Sync link (contract 8.0). `host` = slug of an app of this project and environment, or null to unlink. Linking makes this
+     * app's devices join the host's groups; clients never choose it. Refused: self link, chains (the host is linked, or this app
+     * is a host), an app that still has groups of its own (`sync_link_in_use`: they would become unreachable). Unlinking (or
+     * moving) while this app's devices are active in the old host's groups needs `revoke_devices: true`, which unlinks
+     * (tombstones) exactly those devices in the same step; otherwise `sync_link_in_use` with their count.
+     */
+    private function link(array $app, array $in): array
+    {
+        $pid = $this->project['id'];
+        $slug = $app['slug'];
+        $host = $in['host'] ?? null;
+        Fault::check($host === null || is_string($host), 'invalid_input');
+        if ($host !== null) {
+            $host = Fault::slug($host);
+            Fault::check($host !== $slug, 'invalid_sync_link');
+            $this->platform->app($pid, $host, false);   // an app of this project and environment (unknown_app 404)
+        }
+        $revoke = ($in['revoke_devices'] ?? false) === true;
+        $db = $this->sync();
+        $revoked = $this->audited($in, 'sync-link', fn() => $db->atomic(function () use ($db, $pid, $slug, $host, $revoke) {
+            $current = $db->one('SELECT host FROM sync_links WHERE pid=? AND app=?', [$pid, $slug])['host'] ?? null;
+            if ($host !== null && $host !== $current) {
+                Fault::check(!$db->one('SELECT 1 FROM sync_links WHERE pid=? AND app=?', [$pid, $host]), 'invalid_sync_link');
+                Fault::check(!$db->one('SELECT 1 FROM sync_links WHERE pid=? AND host=?', [$pid, $slug]), 'invalid_sync_link');
+                Fault::check(!$db->one('SELECT 1 FROM sync_groups WHERE pid=? AND app=?', [$pid, $slug]), 'sync_link_in_use', 409);
+            }
+            $gone = 0;
+            if ($current !== null && $current !== $host) {
+                $devices = $db->rows('SELECT d.grp,d.device FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=? AND d.origin=? AND d.revoked=0',
+                    [$pid, $current, $slug]);
+                if ($devices !== [] && !$revoke) throw new Fault('sync_link_in_use', 409, ['devices' => count($devices)]);
+                foreach ($devices as $d) SyncRelay::tombstone($db, (int)$d['grp'], $d['device'], (int)floor(microtime(true) * 1000));
+                $gone = count($devices);
+            }
+            if ($host === null) $db->query('DELETE FROM sync_links WHERE pid=? AND app=?', [$pid, $slug]);
+            elseif ($host !== $current) $db->query('INSERT INTO sync_links(pid,app,host,created) VALUES(?,?,?,?) ON CONFLICT(pid,app) DO UPDATE SET host=excluded.host,created=excluded.created',
+                [$pid, $slug, $host, time()]);
+            return $gone;
+        }));
+        return ['link' => ['host' => $host], 'revoked' => $revoked];
     }
 }
