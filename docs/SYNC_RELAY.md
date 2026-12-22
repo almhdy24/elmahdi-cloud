@@ -163,8 +163,8 @@ the first 8 characters of group ids; no device ids, no names (the relay holds no
 |---|---|---|---|
 | PHP `sodium` (or `gmp`) | Ed25519 | not confirmed | `php preflight.php` prints it. Plesk PHP builds normally include sodium. Without either, every sync request is `unavailable` 503 and the Sync page says so |
 | `post_max_size` | at least 10M | 50M | none |
-| `memory_limit` | 128M is enough (largest push about 40 MB of PHP memory) | 128M | none |
-| `max_execution_time` | 30 s is enough (50 signatures: well under 1 s with sodium, about 0.6 s with GMP on a phone) | 30 | none |
+| `memory_limit` | 128M is enough (measured: a full 8 MiB push and a 6 MiB pull each peak about 17 MiB above the request body) | 128M | none |
+| `max_execution_time` | 30 s is enough (measured: a 50-envelope push takes about 1 s with GMP on a phone; sodium is much faster) | 30 | none |
 | nginx `client_max_body_size` | at least 10m | not visible from PHP | Plesk, api.almhdy24.com, Apache & nginx Settings, Additional nginx directives: `client_max_body_size 16m;` if the check below fails |
 | mod_fcgid `FcgidMaxRequestLen` (PHP runs as FastCGI) | at least 10485760 | not visible from PHP; the stock default is 128 KiB | Plesk normally sets it far higher; if the check below fails, raise it (Apache & nginx Settings, Additional Apache directives: `FcgidMaxRequestLen 16777216`) |
 | Apache `LimitRequestBody` | 0 or at least 10 MiB | none in the shipped `.htaccess` | none |
