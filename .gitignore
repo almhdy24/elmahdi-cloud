@@ -34,3 +34,7 @@ GoogleService-Info.plist
 **/node_modules/
 /api.almhdy24.com/private/
 /lab/data/
+
+# Sync interop harness (test only)
+/test/interop/driver/.dart_tool/
+/test/interop/waraqatak_sync/.dart_tool/

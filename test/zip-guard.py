@@ -14,7 +14,8 @@ t = Path(tempfile.mkdtemp())
 clean = t / 'clean.zip'; mk(clean, ['app/Cloud/Owner.php', 'app/Cloud/control-mysql.sql', 'public/index.php', 'writable/index.html', 'writable/cloud/index.html', 'writable/.htaccess', 'assets/index.js'])
 assert guard(clean).returncode == 0, guard(clean).stdout
 for bad in ['writable/cloud/owner.php', 'owner.php', 'x/.env', '.env.production', 'private/test/x', 'writable/cloud/control.sqlite', 'writable/logs/a.log',
-            'writable/cloud/p.backup', 'k/signing.pem', 'a/service-account-x.json', 'license-admin/.state.json', 'PRIVATE-credentials.txt', 'writable/cloud/data.bin']:
+            'writable/cloud/p.backup', 'k/signing.pem', 'a/service-account-x.json', 'license-admin/.state.json', 'PRIVATE-credentials.txt', 'writable/cloud/data.bin',
+            'test/interop/router.php', 'interop/ctl.php', 'waraqatak_sync/lib/waraqatak_sync.dart', 'x/bin/interop.dart', 'driver/pubspec.yaml', 'd/.dart_tool/x']:
     z = t / 'bad.zip'; mk(z, ['app/a.php', bad]); r = guard(z)
     assert r.returncode == 1 and bad in r.stdout, (bad, r.stdout)
 assert guard(t / 'missing.zip').returncode == 2

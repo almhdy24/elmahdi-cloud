@@ -1,0 +1,11 @@
+name: interop_driver
+description: Test only. Drives the real PHP sync relay with the real waraqatak_sync package. Never deployed.
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  http: ^1.2.0
+  waraqatak_sync:
+    path: ../waraqatak_sync

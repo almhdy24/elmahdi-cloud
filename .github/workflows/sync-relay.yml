@@ -36,6 +36,37 @@ jobs:
         run: php test/sync-gateway.php
       - name: Neighbouring suites
         run: for t in owner flags environments app-backup trial push feedback storage-budget idempotency budget app-lifecycle; do echo "== $t"; php test/$t.php || exit 1; done
+  interop:
+    # The real waraqatak_sync package (test/interop, vendored at contract rc.2) against the real relay under php -S with a
+    # temporary database and two linked apps. Test only: it never reaches a deploy zip (tools/zip-guard.py).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ed25519: [sodium, gmp]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: sodium, gmp, pdo_sqlite, sqlite3, intl, mbstring, fileinfo, openssl, curl
+          coverage: none
+          tools: composer:v2
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.7
+      - name: Install API dependencies
+        working-directory: api.almhdy24.com
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Driver dependencies
+        working-directory: test/interop/driver
+        run: dart pub get && dart analyze --fatal-infos
+      - name: Interop (${{ matrix.ed25519 }})
+        working-directory: test/interop/driver
+        run: dart run bin/interop.dart "$GITHUB_WORKSPACE" "$(mktemp -d)" ${{ matrix.ed25519 }}
+      - name: Zip guard refuses the harness
+        run: python3 test/zip-guard.py
   console:
     runs-on: ubuntu-latest
     defaults:

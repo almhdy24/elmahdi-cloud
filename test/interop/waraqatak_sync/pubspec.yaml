@@ -1,0 +1,16 @@
+name: waraqatak_sync
+description: Two-way sync engine for Waraqatak (Android and Windows). Pure Dart, no Flutter.
+version: 1.0.0-rc.2
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  crypto: ^3.0.3
+  cryptography: ^2.7.0
+  http: ^1.2.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
