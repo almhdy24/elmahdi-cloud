@@ -21,6 +21,10 @@ foreach (['trial','admin'] as $group) {
 foreach (['app-storage','storage','objects','ai','events','mail','crash'] as $service) {
     $routes->match(['post','options'],$appBase.'/'.$service,'Gateway::appClient/$1/$2/$3/'.$service);
 }
+// Sync relay (docs/SYNC_RELAY.md): sync/status, sync/hello, ... and two-segment routes sync/group/create, sync/devices/add, ...
+// The controller sees `group-create`, `devices-add`, ... and refuses any path that is not the canonical one.
+$routes->match(['post','options'],$appBase.'/sync/(:segment)','Gateway::appClient/$1/$2/$3/sync/$4');
+$routes->match(['post','options'],$appBase.'/sync/(:segment)/(:segment)','Gateway::appClient/$1/$2/$3/sync/$4-$5');
 $routes->get($appBase.'/files/(:segment)','Gateway::download/$1/$2/$4/$3');
 $routes->get($base.'/feedback-files/(:segment)/(:segment)','Gateway::feedbackFile/$1/$2/$3/$4');
 

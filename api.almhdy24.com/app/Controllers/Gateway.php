@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -58,7 +58,7 @@ final class Gateway extends BaseController
                 $e = new Fault('unavailable',503);
             }
             if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
-            if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
+            if ($e->getCode()===503) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 3) : 3));
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
         } finally {
@@ -72,7 +72,7 @@ final class Gateway extends BaseController
         if ($admin || $sent!=='') {
             Fault::check($origin!=='' && $sent===$origin,'origin',403);
             $this->response->setHeader('Access-Control-Allow-Origin',$origin)
-                ->setHeader('Access-Control-Allow-Headers','Content-Type, Idempotency-Key, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match')
+                ->setHeader('Access-Control-Allow-Headers','Content-Type, Idempotency-Key, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match, X-Sync-Group, X-Sync-Device, X-Sync-Timestamp, X-Sync-Nonce, X-Sync-Signature')
                 ->setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS')
                 ->setHeader('Access-Control-Expose-Headers','ETag, Retry-After, Idempotent-Replay')->setHeader('Access-Control-Max-Age','600');
             if ($admin) $this->response->setHeader('Access-Control-Allow-Credentials','true');
@@ -96,7 +96,7 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032];   // backup: a 5 MiB blob as base64 plus the envelope
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032,'sync'=>SyncRelay::BODY_LARGE];   // backup: a 5 MiB blob as base64 plus the envelope; sync: see SyncRelay::bodyLimit (push and snapshot/put only)
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
     public const FORM_LIMITS=['feedback'=>3211264,'backup'=>5373952];   // multipart bodies: 3 x 1 MiB, 5 MiB, plus framing
@@ -198,6 +198,7 @@ final class Gateway extends BaseController
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
+            if ($service==='sync') return $this->sync($p,$app,$slug,$part);
             $this->limit('public',120);
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
@@ -405,6 +406,63 @@ final class Gateway extends BaseController
             }
             return $out;
         });
+    }
+
+    /**
+     * Waraqatak sync relay (docs/SYNC_RELAY.md). The usual gateway checks run first: outer per-address guard, JSON and size,
+     * public key with the `sync.use` scope, web origin, daily request meter and app budget. SyncRelay then applies the kill
+     * switches, the device signature, group membership and the per-device and per-group limits. Bodies are never logged.
+     */
+    private function sync(array $p,array $app,string $slug,string $part)
+    {
+        // Behind a proxy every client may share one address, so this is only an outer guard (contract 8.5).
+        $this->limit('sync',3000);
+        $path=(string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''),PHP_URL_PATH);
+        Fault::check(in_array($part,SyncRelay::PARTS,true) && str_ends_with($path,'/sync/'.str_replace('-','/',$part)),'not_found',404);
+        Fault::check(strtolower(trim(explode(';',$this->request->getHeaderLine('Content-Type'))[0]))==='application/json','json_required',415);
+        $max=SyncRelay::bodyLimit($part);
+        Fault::check((int)$this->request->getHeaderLine('Content-Length')<=$max,'too_large',413);
+        $kind=$this->projects->authorize($p,$this->request->getHeaderLine('X-Project-Key'),'sync','sync.use',$app);
+        Fault::check($kind==='public','denied',403);
+        if ($app['platform']==='web') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
+        (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
+        Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
+        Fault::check(Ed25519::available(),'unavailable',503);
+        $body=(string)$this->request->getBody();
+        Fault::check(strlen($body)<=$max,'too_large',413);
+        $key=$this->request->getHeaderLine('X-Installation-Key');
+        $key=preg_match('/^[a-f0-9]{64}$/D',$key)===1 ? $key : '';
+        $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
+        $fp=preg_match('/^[a-f0-9]{64}$/D',$fp)===1 ? $fp : '';
+        $db=SyncDb::open($this->projects->root);
+        $relay=new SyncRelay($db,$p['id'],$slug,[
+            'root'=>$this->projects->root,'secret'=>$this->auth['sign'],'installation'=>$key,'ip'=>$this->request->getIPAddress(),
+            'flags'=>SyncAdmin::effective($p['id'],$this->projects->published($p),$app),
+            // A server-confirmed licence or active trial of this installation (contract 11), from the existing licence service.
+            'licence'=>fn()=>$key!=='' && in_array('licenses',$p['services'],true)
+                && (new Licensing($this->projects->db,$p,$this->auth['sign']))->access(null,$key,$fp,$slug)['active']===true,
+            'once'=>fn(string $scope,array $in,callable $work)=>$this->once($p['id'].'/'.$slug.'/'.$scope,'sync/push',$in,$work),
+        ]);
+        $headers=[];
+        foreach (['x-sync-group','x-sync-device','x-sync-timestamp','x-sync-nonce','x-sync-signature'] as $h) $headers[$h]=$this->request->getHeaderLine($h);
+        $failed=true;
+        try {
+            $out=$relay->handle($part,$path,$headers,$body);
+            $failed=false;
+            return $out;
+        } finally {
+            // Sizes and outcome only. Then, at most every 15 minutes, the bounded idempotent purge (no scheduler is needed).
+            try {
+                $db->usage($p['id'],$slug,strlen($body),$relay->bytesOut(),$failed);
+                $now=(int)floor(microtime(true)*1000);
+                if ($now-(int)($db->meta('last_purge_ms') ?? 0)>900000) {
+                    $db->meta('last_purge_ms',(string)$now);
+                    SyncRelay::purge($db,$now,fn(string $pid,string $slug)=>(bool)$this->projects->db->one('SELECT 1 FROM apps WHERE pid=? AND slug=?',[$pid,$slug]),2000);
+                }
+            } catch (\Throwable $e) {
+                log_message('error','Sync bookkeeping failed: {type}',['type'=>get_class($e)]);
+            }
+        }
     }
 
     /** Uploaded files of a multipart request, flattened. Every one must be a real upload; an error code refuses the call. */
