@@ -100,7 +100,7 @@ final class Projects
 
     public function authorize(array $p, string $key, string $service, string $scope, array $app): string
     {
-        $extra=in_array($service,['events','notices','ai','mail','crash','push','feedback','backup'],true);
+        $extra=in_array($service,['events','notices','ai','mail','crash','push','feedback','backup','sync'],true);
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
@@ -245,6 +245,10 @@ final class Projects
                 fn(array $app,string $area)=>$this->location($p,$app,$area),
                 fn(array $app,array $project)=>$this->storeFor($project,$app,'data'));
         }
+        if (in_array($action,SyncAdmin::ACTIONS,true)) {
+            $p=$this->find($project,$env);
+            return (new SyncAdmin($this->db,$p,$this->root,$this->platform()))->handle($action,$in,$this->published($p));
+        }
         if (in_array($action,AppBackup::ACTIONS,true)) {
             $p=$this->find($project,$env);
             return (new AppBackup($this->db,$p,fn(array $app)=>$this->storeFor($p,$app,'data')))->admin($action,$in,$this->platform());
@@ -366,7 +370,7 @@ final class Projects
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
                     && !array_diff($scopes,$bound['scopes'])
-                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register','feedback.write','backup.use'],$scopes)), 'invalid_scope');
+                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register','feedback.write','backup.use','sync.use'],$scopes)), 'invalid_scope');
                 Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
                 $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
                 $kid=bin2hex(random_bytes(8));
