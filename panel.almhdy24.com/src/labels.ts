@@ -5,7 +5,7 @@ export const L=(text:string)=>text
 /** Service and page names. */
 export const svc={
  overview:'Overview',apps:'Apps',config:'Remote Config',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',
- licenses:'Licenses',email:'Email',notifications:'Notifications',feedback:'Feedback',appbackups:'App data backups',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API keys',
+ licenses:'Licenses',email:'Email',notifications:'Notifications',feedback:'Feedback',appbackups:'App data backups',sync:'Sync',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API keys',
  usage:'Usage and disk',activity:'Activity and backups',settings:'Project settings',security:'Security and sessions',recovery:'Backups and history'
 } as const
 export const titles:Record<string,string>={...svc}
@@ -25,7 +25,8 @@ export const scopeInfo:Record<string,string>={
  'auth.start':'Register and sign in users','documents.read':'Read documents','documents.write':'Create, edit and delete documents',
  'licenses.use':'Redeem and check licenses','licenses.manage':'Manage licenses and trials from a server (server keys only)','files.read':'Read Local files','files.write':'Upload and delete Local files',
  'objects.read':'Read R2 files','objects.write':'Upload and delete R2 files','ai.use':'Call AI routes','mail.send':'Send email from a server (server keys only)','push.register':'Register devices and topics for push notifications',
- 'feedback.write':'Send feedback and bug reports, and read the replies','backup.use':'Back up and restore one signed-in user\'s app data (needs Authentication)'
+ 'feedback.write':'Send feedback and bug reports, and read the replies','backup.use':'Back up and restore one signed-in user\'s app data (needs Authentication)',
+ 'sync.use':'Sync a business\'s devices through the relay (public keys only; needs Licenses)'
 }
 
 /** Toast after a successful owner action. */
@@ -35,7 +36,7 @@ export const done:Record<string,string>={
  restore:'Backup restored. Resume the environment when you have checked it.',user:'User updated.',file:'File deleted permanently.',document:'Document updated.',
  collection:'Schema saved.',notify:'Message published.',withdraw:'Message withdrawn.',license:'License updated.',
  'license-policy':'License policy saved.','trial-settings':'Trial settings saved.','trial-reset':'Trial reset. The device or account can start a new one.',connector:'Provider saved.','email-settings':'Email settings saved.',
- 'ai-route':'Route saved.','disk-settings':'Quota saved.','storage-budget-settings':'Storage budget saved.','push-purge':'Push data removed.','backup-settings':'Backup settings saved.',
+ 'ai-route':'Route saved.','disk-settings':'Quota saved.','storage-budget-settings':'Storage budget saved.','push-purge':'Push data removed.','backup-settings':'Backup settings saved.','sync-settings':'Sync settings saved.','sync-switches':'Sync switches published.','sync-group-delete':'Sync group deleted.',
  trash:'Moved to Trash. Apps can no longer reach it.','trash-restore':'Restored from Trash.','trash-purge':'Deleted permanently.'
 }
 /** Audit log wording. */
@@ -46,7 +47,7 @@ export const actions:Record<string,string>={
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',
  withdraw:'Withdraw message','disk-settings':'Update disk quota','storage-budget-settings':'Update storage budget','owner-login':'Owner signed in','owner-login-failed':'Failed sign-in',
  trash:'Move to Trash','trash-restore':'Restore from Trash','trash-purge':'Delete permanently','trash-auto-purge':'Deleted automatically after 30 days in Trash','trash-purge-abandoned':'Deleted permanently (cloud files left in the bucket)',
- 'backup-download':'Download backup','push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','feedback-update':'Update feedback','feedback-reply':'Reply to feedback','feedback-delete':'Delete feedback','backup-settings':'Save app backup settings','backup-purge-user':'Remove a user\'s app backups','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
+ 'backup-download':'Download backup','push-send':'Send push message','push-continue':'Continue push send','push-cancel':'Cancel push send','push-purge':'Remove push devices or history','feedback-update':'Update feedback','feedback-reply':'Reply to feedback','feedback-delete':'Delete feedback','backup-settings':'Save app backup settings','backup-purge-user':'Remove a user\'s app backups','sync-settings':'Save sync settings','sync-switches':'Publish sync switches','sync-group-delete':'Delete a sync group','owner-logout':'Owner signed out','owner-logout-all':'Signed out everywhere','owner-disconnect-session':'Disconnected a session'
 }
 
 export const pageInfo:Record<string,{about:string;help:string}>={
@@ -60,6 +61,7 @@ export const pageInfo:Record<string,{about:string;help:string}>={
  notifications:{about:'In-app messages and push notifications.',help:'In-app messages are read from /notices (scope notices.read). Push messages go to devices through Firebase Cloud Messaging (scope push.register, provider in Providers).'},
  feedback:{about:'Bug reports, ideas and questions sent from your apps.',help:'Apps send feedback with the feedback.write scope. Each ticket has a status, tags and an internal note. A reply is public: the person sees it in the app, and gets an email only if they left an address and the app has email on.'},
  appbackups:{about:'Per-user cloud backup of an app\'s own data.',help:'Signed-in users store encrypted blobs made by the app (scope backup.use, needs Authentication). The server never reads them. Set size, versions kept and quotas per app. This is not the environment backup in Activity.'},
+ sync:{about:'Device sync relay for Waraqatak.',help:'Devices of one business exchange encrypted batches through the relay (scope sync.use, needs Licenses). The relay cannot read them. Here you see counts, sizes and truncated group ids, set retention and quotas, and switch sync off at once.'},
  email:{about:'Verification and reset emails from your apps.',help:'Each app has a provider, a per-minute rate limit and templates. Accepted means the provider took the request, not that it was delivered.'},
  analytics:{about:'Requests, events and crashes.',help:'Daily counts in UTC for the last 30 days.'},
  ai:{about:'Routes to AI models.',help:'Each route has a model and a price. The platform caps requests and cost per app. Zero means disabled.'},

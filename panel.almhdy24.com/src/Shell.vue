@@ -17,7 +17,7 @@ import ScopePicker from './components/ScopePicker.vue'
 import {theme,setTheme,type Theme} from './theme'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
- ['', 'overview'],['Build','config','auth','database','storage','appbackups','licenses'],
+ ['', 'overview'],['Build','config','auth','database','storage','appbackups','sync','licenses'],
  ['Engage','notifications','feedback','email','analytics','ai'],
  ['Manage','apps','keys','providers','activity','usage','settings']
 ]

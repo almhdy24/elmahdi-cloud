@@ -81,6 +81,20 @@ export const errors:Record<string,string>={
  invalid_backup:'The backup request is not valid. Check the name, version, checksum and payload.',backup_checksum:'The checksum does not match the data.',backup_too_large:'The backup is larger than the size allowed for this app.',
  version_conflict:'Another device saved a newer version. Read it before saving again.',backup_user_quota:'This user reached their backup quota.',backup_app_quota:'This app reached its total backup quota.',
  backup_names:'A user can keep at most 20 named backups.',backup_not_found:'That backup does not exist.',backup_disabled:'App backups are turned off for this app.',
- backup_corrupt:'The stored backup no longer matches its checksum.',invalid_backup_settings:'Each limit must fit the next: size per backup, then quota per user, then quota per app.'
+ backup_corrupt:'The stored backup no longer matches its checksum.',invalid_backup_settings:'Each limit must fit the next: size per backup, then quota per user, then quota per app.',
+ // sync relay (owner side)
+ flag_type_conflict:'A Remote Config key with this name already has another type. Fix or remove it in Remote Config, then try again.',
+ invalid_sync_settings:'The quota for the whole app must be at least the quota per group.',
+ // sync relay (seen by the apps; listed so a code shown anywhere in the console reads as a sentence)
+ sync_disabled:'Sync is switched off (sync_enabled). Turn it on in Sync.',relay_disabled:'Sync over the internet is switched off (sync_relay_enabled). Turn it on in Sync.',
+ protocol_mismatch:'The app and the relay speak different sync protocols. Update the app, or set the minimum protocol back to 1 in Sync.',
+ schema_mismatch:'The app uses another sync data version. Update the app.',clock_skew:'The device clock is wrong by more than 5 minutes. Fix the date and time on the device.',
+ bad_signature:'The device signature did not match. The request was refused.',replayed_request:'The same signed request was sent twice. The copy was refused.',
+ unknown_device:'This device is not linked to the sync group.',device_revoked:'This device was unlinked from its sync group.',not_admin:'Only an admin device of the group can do this.',
+ licence_required:'Sync needs an active licence or trial on the device.',invalid_group:'The sync group id is not valid.',group_mismatch:'The request belongs to another sync group.',
+ group_exists:'This sync group already exists.',group_quota:'The sync storage quota is full. Raise it in Sync, or lower the retention.',device_cap:'The sync group already has the maximum number of devices.',
+ invalid_cursor:'The sync position is not valid.',cursor_expired:'Older sync data was removed after the retention period. The device resyncs from the newest snapshot.',
+ bad_envelope:'A sync batch was not in the expected format and was refused.',invalid_pairing:'The device link request is not valid.',pairing_slot_used:'This device link code was already used. Show a new code.',
+ rate_limited:'Too many sync requests. Wait a minute and try again.'
 }
 for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,'$1')

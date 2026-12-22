@@ -19,7 +19,7 @@ const server=await createServer({root:join(here,'../../src'),configFile:join(her
 const load=p=>server.ssrLoadModule(p)
 const api=await load('/api.ts')
 const pagesMap={overview:'Overview',config:'Config',apps:'Apps',keys:'Keys',licenses:'Licenses',database:'Database',auth:'Resources',storage:'Resources',objects:'Resources',
- activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups'}
+ activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups',sync:'Sync'}
 const comps={}
 for(const [name,file] of Object.entries(pagesMap))comps[name]=(await load('/pages/'+file+'.vue')).default
 const Shell=(await load('/Shell.vue')).default
@@ -62,6 +62,25 @@ for(const fixture of fixtures){
  }
  try{check(fixture+' · activity?tab=backups',await render(comps.activity,'activity',fixture,{tab:'backups'}))}catch(e){fail(fixture+' backups: '+e.message)}
  try{check(fixture+' · shell',await render(Shell,'overview',fixture))}catch(e){fail(fixture+' shell: '+e.message)}
+}
+
+// Sync page with data loaded (fixtures have no app holding sync.use, so the loaded state is set up here).
+{
+ const syncMod=await load('/sync.ts')
+ const view=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const first=view.apps?.[0]
+ if(first){
+  first.scopes=[...(first.scopes||[]),'sync.use']
+  Object.assign(syncMod.syncState,{app:first.slug,loading:false,loaded:true,problem:'',scope:{app:true,keys:0},
+   switches:{effective:{sync_enabled:true,relay_enabled:false,min_protocol:null},published:{sync_enabled:{value:true,rules:1}}},
+   settings:{retention_days:30,group_quota_mb:256,app_quota_mb:512},totals:{groups:2,devices:3,revoked:1,bytes:5242880,requests_today:10,errors_today:1,requests_7d:70,errors_7d:2,bytes_in_7d:1048576,bytes_out_7d:2097152},
+   groups:[{ref:1,id:'c8c9cacb',devices:2,revoked:1,bytes:4194304,entries:12,head:12,floor:3,snapshot:true,created:1766102400,last:1766102400},{ref:2,id:'00ff00ff',devices:1,revoked:0,bytes:0,entries:0,head:0,floor:0,snapshot:false,created:1766102400,last:0}],
+   lastPurge:null,crypto:''})
+  const out=await renderObj(comps.sync,'sync',view)
+  check('sync loaded',out)
+  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off now','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
+  for(const full of ['c8c9cacbcccdcecfd0d1d2d3d4d5d6d7'])if(out.html.includes(full))fail('sync shows a full group id')
+ }
 }
 
 // Hostile data: a rich view mutated in every way the real API could (or a future one might) surprise the console
