@@ -1,0 +1,15 @@
+{
+  "description": "Contract 8.2. Verify signature over string_to_sign with the device sign_public_hex; reject skew > 300000 ms and a reused (device, nonce).",
+  "sign_public_hex": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+  "method": "POST",
+  "path": "/api/v1/projects/p/envs/e/apps/a/sync/pull",
+  "body_utf8": "{\"cursor\":0,\"limit\":100}",
+  "string_to_sign": "WQS1-REQ\nPOST\n/api/v1/projects/p/envs/e/apps/a/sync/pull\nc8c9cacbcccdcecfd0d1d2d3d4d5d6d7\n6c30a80e831c0bee93c01aafdb273174\n1735000000000\nBQYHCAkKCwwNDg8QERITFA\nb734a35f36460ecd306b636df99780af80e7f7f6aa369cde8aa62767d7744acb",
+  "headers": {
+    "X-Sync-Group": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+    "X-Sync-Device": "6c30a80e831c0bee93c01aafdb273174",
+    "X-Sync-Timestamp": "1735000000000",
+    "X-Sync-Nonce": "BQYHCAkKCwwNDg8QERITFA",
+    "X-Sync-Signature": "OXJBM4wGKKv_jKTnRd81dzUeqnGAmwkJ0mwzkpSizDJPkBeX5YDTEKGaoGW5_YGgLUX6YP72LZc-4vW_Y8hWBw"
+  }
+}
