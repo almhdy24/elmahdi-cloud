@@ -299,6 +299,11 @@ class RelayChannel implements SyncChannel {
   Future<(Map<String, String>, Map<String, int>)?> digest() async => null;
 }
 
+/// At most this many envelopes, and this many bytes of them, ride on an unlink request (its body limit is 64 KiB as base64
+/// JSON). Anything else goes with the next normal push.
+const int maxUnlinkBatches = 4;
+const int maxUnlinkBatchBytes = 40 * 1024;
+
 /// Unlinks [target] from an admin device over the relay (contract 6.7,
 /// 6.7.1): the roster revocation with a new group key, the relay revocation
 /// carrying the batches that hold the new-key wraps, then a key delivery for
@@ -306,13 +311,35 @@ class RelayChannel implements SyncChannel {
 /// confirmation, so unlinking a lost phone always works.
 Future<void> unlinkViaRelay(SyncEngine admin, RelayHttpClient c, String target) async {
   final replica = admin.replica!;
-  final before = (await admin.vector())[replica] ?? 0;
-  if (target != admin.deviceId) await admin.revokeDevice(target);
+  if (target == admin.deviceId) {
+    await c.revokeDevice(target);
+    return;
+  }
+  await admin.revokeDevice(target);
   await admin.seal();
-  final have = Map.of(await admin.vector())..[replica] = before;
-  final mine = await admin.batchesFor(have, limit: 50);
-  await c.revokeDevice(target, batches: mine.length > 4 ? mine.sublist(mine.length - 4) : mine);
-  if (target == admin.deviceId) return;
+  // The relay's vector is the highest sequence it holds per replica, so batches must reach it without a gap. Attach our own
+  // batches beyond what it holds only when all of them fit; otherwise none (the next session pushes them in order). When the
+  // relay refuses hello (a lapsed licence) nothing is attached: the key deliveries below still carry the new key.
+  var attach = <Uint8List>[];
+  try {
+    final h = await c.call(RelayRoutes.hello, {
+      'device': admin.deviceId,
+      'group': admin.group,
+      'min_protocol': minProtocolVersion,
+      'protocol': protocolVersion,
+      'replica': replica,
+      'schema': syncSchemaVersion,
+      'time_ms': c.nowMs(),
+    });
+    final held = (((h['hello'] as Map)['vector'] as Map)[replica] as int?) ?? 0;
+    final have = Map.of(await admin.vector())..[replica] = held;
+    final mine = await admin.batchesFor(have, limit: maxUnlinkBatches + 1);
+    final size = mine.fold<int>(0, (n, e) => n + e.length);
+    if (mine.length <= maxUnlinkBatches && size <= maxUnlinkBatchBytes) attach = mine;
+  } on SyncException {
+    attach = const [];
+  }
+  await c.revokeDevice(target, batches: attach);
   for (final d in (await admin.roster()).active) {
     if (d.id == admin.deviceId || d.id == target) continue;
     await c.keysPut(d.id, await admin.keyDeliveryFor(d.id));

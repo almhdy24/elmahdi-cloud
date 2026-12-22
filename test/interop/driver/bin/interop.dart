@@ -386,7 +386,9 @@ Future<void> scenario(String backend) async {
       () async {
     final c = b.client();
     RelayError? hit;
-    for (var i = 0; i < 700 && hit == null; i++) {
+    // Fixed one-minute windows of 600 per device: keep going until one window overflows (fast on CI, slower on a phone).
+    final until = DateTime.now().add(const Duration(minutes: 3));
+    for (var i = 0; i < 3000 && hit == null && DateTime.now().isBefore(until); i++) {
       try {
         await c.status();
       } on RelayError catch (e) {
@@ -399,11 +401,15 @@ Future<void> scenario(String backend) async {
 
   await step('key rotation and unlink: the PC unlinks phone B; phone A gets the new key; B is refused', () async {
     final epoch = pc.e.keyring.current.epoch;
+    final late = await pc.product(name: 'made just before the unlink');
     await unlinkViaRelay(pc.e, pc.client(), b.e.deviceId);
     check(pc.e.keyring.current.epoch == epoch + 1, 'the PC rotated');
-    await pc.sync();
-    await a.sync();
+    // Before any further PC session: the unlink request alone carried the PC's last change and the rotation, without a gap.
+    final ra = await a.sync();
+    check(ra.pending == 0, 'no batch held behind a gap');
+    check(a.store.db.rows['products']?.containsKey(late) == true, 'the change made right before the unlink arrived');
     check(a.e.keyring.current.epoch == epoch + 1, 'phone A uses the new key');
+    await pc.sync();
     check(await a.client().keysGet() != null, 'a key delivery waits for phone A');
     await expectCode(() => b.client().call(RelayRoutes.pull, {'cursor': 0}), 'device_revoked', status: 403);
     await expectCode(() => b.client().keysGet(), 'device_revoked', status: 403);
