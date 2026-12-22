@@ -1,0 +1,218 @@
+# Sync relay (Waraqatak device sync)
+
+Branch `feat/sync-relay`, built on `feat/storage-budget`. Implements the relay side of the Waraqatak sync contract, private repo
+`almhdy24/waraqatak-sync` tag `v1.0.0-rc.1` (commit `197170e`), section 8 plus the relay parts of 6.5, 6.7, 11 and 13.
+Where the contract was silent, ambiguous or in conflict with the task, the reading chosen is in `docs/SYNC_RELAY_NOTES.md`.
+Nothing is deployed.
+
+## What it is
+
+A mailbox per sync group. Devices of one business push sealed, signed batch envelopes; the relay checks each author's Ed25519
+signature against the key registered for the group, stores the bytes, and hands them out by cursor or by vector. It never
+decrypts and never inspects a payload: it reads only the clear envelope header (group, device, replica, sequence, epoch, key id,
+type) and sizes. One newest snapshot per group. Unsigned, short-lived pairing slots for linking a new device.
+
+## Routes
+
+All `POST`, JSON, under the app base `/api/v1/projects/{project}/envs/{env}/apps/{app}/`. Answers `{"ok":true,...}` or
+`{"ok":false,"code":...,"message_key":...}` (the gateway envelope; `details` only for safe context such as `retry_after`).
+
+| Route | Signed | Body | Result |
+|---|---|---|---|
+| `sync/status` | yes | `{}` | `server_time_ms`, `flags`, `limits` (answers even when switched off) |
+| `sync/group/create` | by the key in the body | `group`, `sign_pub`, `platform` | licence checked; `group_exists` 409 |
+| `sync/devices/add` | admin | `sign_pub`, `platform`, `admin` | licence checked; `device_cap` 409, re-adding an admitted device is a no-op, a revoked one `device_revoked` 409 |
+| `sync/devices/revoke` | admin or self | `device` | `unknown_device` 404 |
+| `sync/devices/list` | yes | `{}` | `devices[]`: `id platform admin revoked last_seen_ms` |
+| `sync/hello` | yes | `LocalHello` | `hello` (`PeerHello`: protocol, min_protocol, schema, group, time_ms, flags, vector, peer_id `relay`), `server_time_ms`; licence checked |
+| `sync/push` | yes | `batches[]` (base64url envelopes, at most 50 and 6 MiB) | `accepted`, `duplicates`, `rejected[]` (codes in input order); `Idempotency-Key` honoured |
+| `sync/pull` | yes | `cursor` + `limit` (1..200), or `have` + `limit` | `batches[]`, `next_cursor`, `more`; `410 cursor_expired` below the floor |
+| `sync/ack` | yes | `cursor` | moves the device's ack cursor forward only, never past the head |
+| `sync/snapshot/put` | yes | `snapshot`, `cursor` (one part) or also `part`, `parts`, `sha256` | `complete`, `received` |
+| `sync/snapshot/get` | yes | `{}` or `part` | `snapshot` (or null), `cursor`, `parts`, `bytes`, `sha256`, `part` |
+| `sync/pair/post` | no | `rendezvous`, `slot` (`req`/`acc`), `box` (at most 8 KiB) | write-once: `pairing_slot_used` 409 |
+| `sync/pair/get` | no | `rendezvous`, `slot` | `box` or null; `acc` is deleted when read |
+
+`sync/blobs/put|get` are reserved by the contract and answer 404. Two-segment routes are only reachable at their canonical
+path (`sync/group/create`, never `sync/group-create`).
+
+Headers: `X-Project-Key` (public key with `sync.use`), `X-Installation-Key` (64 hex, used for the licence check and limits),
+`X-Hardware-Fingerprint` (optional, passed to the licence service), `X-Sync-Group`, `X-Sync-Device`, `X-Sync-Timestamp` (ms),
+`X-Sync-Nonce` (16 bytes base64url), `X-Sync-Signature` = Ed25519 over
+
+```
+WQS1-REQ\nPOST\n<path as sent>\n<group>\n<device>\n<timestamp>\n<nonce>\n<sha256 hex of the body bytes>
+```
+
+## Order of checks (every request)
+
+1. Gateway: project and app (archived 410, unknown 404), CORS for web apps, outer per-address guard (3000 a minute; behind a
+   proxy all clients may share an address, so this is only a guard), canonical path, `application/json`, `Content-Length`
+   against the route's limit, public key holding `sync.use` (`denied` 403; server keys can never hold it), web origin, daily
+   request meter, app budget (1200 a minute), Ed25519 available (else `unavailable` 503).
+2. Kill switches (all routes except `status`): `sync_disabled` / `relay_disabled` 503 with `Retry-After: 3600`,
+   `protocol_mismatch` 422 when `sync_min_protocol` is above 1 or invalid.
+3. JSON body (`invalid_json` 400). Pairing routes stop here and apply their own limits.
+4. Device signature: headers well formed (`bad_signature` 401), timestamp within 5 minutes of the server (`clock_skew` 401),
+   group and device registered for **this app** (`unknown_device` 403, the same answer for an unknown group, so nothing is
+   learnt about which groups exist), signature (`bad_signature` 401), nonce not seen for this device in the last 10 minutes
+   (`replayed_request` 401; claimed atomically by a primary key).
+5. Membership: revoked device `device_revoked` 403. Then the per-device (600 a minute) and per-group (3000 a minute) limits,
+   keyed by the verified ids (`rate_limited` 429 with `Retry-After`).
+6. The route, which only ever touches rows of the group row found in step 4.
+
+## Storage
+
+A separate SQLite file, `writable/cloud/sync.sqlite` (mode 0600, created on the first sync request), not the MySQL console
+database and not the per-environment stores, because:
+
+* the mailbox can hold hundreds of MiB of opaque bytes, which must not bloat the console database or its phpMyAdmin exports;
+* an environment backup or restore must never rewind a sync group (the contract forbids rolling devices back);
+* no MySQL import is needed to deploy, and the same code runs on every host.
+
+Migrations are numbered (`PRAGMA user_version`), additive (`CREATE ... IF NOT EXISTS` only), each in one transaction, safe to
+run again or concurrently. Version 1:
+
+| Table | Holds | Keys and indexes |
+|---|---|---|
+| `sync_groups` | one row per (project, app, group id): `next_cursor`, `floor`, `used_bytes`, times | `UNIQUE(pid,app,gid)` |
+| `sync_devices` | id, Ed25519 public key, platform, admin, revoked, ack cursor, last seen | `PK(grp,device)` |
+| `sync_entries` | envelope bytes, cursor, replica, seq, author, SHA-256, size, time | `PK(grp,cursor)`, `UNIQUE(grp,replica,seq)`, `(grp,at)` |
+| `sync_uploads`, `sync_parts` | snapshot uploads (staging and kept) and their parts | `PK(upload,idx)`, `(grp,device)` |
+| `sync_snapshots` | the kept snapshot of each group | `PK(grp)` |
+| `sync_pairs` | pairing boxes | `PK(pid,app,rendezvous,slot)`, `(at)` |
+| `sync_nonces` | (scope, device, nonce, time) | `PK(scope,device,nonce)`, `(at)` |
+| `sync_settings` | retention days, quota per group, quota per app | `PK(pid,app)` |
+| `sync_usage` | per app and UTC day: requests, errors, bytes in and out | `PK(pid,app,day)` |
+| `sync_counters` | group creations per installation per day (bucket is an HMAC, never the key) | `PK(bucket,day)` |
+| `sync_meta` | `last_purge_ms` | |
+
+Pushes run all checks and signatures first, then insert in one `BEGIN IMMEDIATE` transaction that re-checks positions and
+quotas. Puts are idempotent by (replica, seq): same hash = `duplicates`, different hash = `equivocation`.
+The console database schema is not changed (tested).
+
+## Limits
+
+| Limit | Value | Where |
+|---|---|---|
+| Body, `push` and `snapshot/put` | 9 MiB (`SyncRelay::BODY_LARGE`) | only these two routes; every other gateway limit is unchanged |
+| Body, `pair/post` / other sync routes | 16 KiB / 64 KiB | |
+| Envelope | 1 MiB (`too_large` in `rejected`) | |
+| Push | 50 envelopes, 6 MiB decoded (`too_large` 413) | |
+| Pull | 200 per page, and at most 6 MiB per answer (then `more`) | the byte cap keeps PHP inside 128M |
+| Snapshot | 64 MiB in at most 16 parts of 4 MiB; one-part uploads up to the body limit | |
+| Group | 256 MiB of batches (owner setting 16..1024) → `group_quota` per batch | |
+| App | 512 MiB of batches and snapshots of all groups (owner setting 16..4096) → `group_quota` | |
+| Devices | 4 per group: 1 Windows, 3 Android | |
+| Retention | 30 days (owner setting 1..365) | |
+| Pairing | box 8 KiB, slot lives 2 minutes, 500 live slots per app, 20 writes a minute per rendezvous, 30 per installation (or address), 120 reads a minute per rendezvous | |
+| Rates | 600 a minute per device, 3000 per group, 10 new groups per installation a day, 500 groups per app | |
+
+## Switches (kill switches)
+
+Remote Config keys of the environment, read by the apps and enforced by the relay on every request: `sync_enabled` (bool),
+`sync_relay_enabled` (bool), `sync_min_protocol` (number). **A missing key is off.** They are resolved for the app as the
+gateway resolves config (app slug and the app's registered platform), so targeting rules apply.
+
+Console, Sync: **Edit switches** publishes the three keys in one step (a new config revision, also written into the draft;
+other draft edits stay unpublished; audited `sync-switches`). **Turn sync off now** is one confirm.
+
+### Runbook: stop sync fast
+
+1. Console, Sync, **Turn sync off now**. Every route except `status` answers `503 sync_disabled` from the next request on.
+   Devices keep working offline; nothing is deleted. Same button flow to turn it on again.
+2. Console unreachable: File Manager, API root, `.env`, add the line `sync.disabled = true`. Takes effect on the next request.
+   Remove the line to undo.
+3. Stop internet sync only (devices on the PC's Wi-Fi keep syncing over LAN): Edit switches, untick **Relay on**.
+4. One business only: Sync, the group row, **Delete group…** (owner password). Its mailbox, snapshot and devices are erased.
+
+## Licence
+
+A group needs a server-confirmed licence or active trial of the installation (`X-Installation-Key`), through the existing
+licence service (`Licensing::access`, the same as `licenses/check`). Checked at `group/create`, `devices/add` and on every
+`hello` (every session starts with `hello`), `licence_required` 402. The Licenses service must be on in the environment.
+On expiry or revocation the next `hello` answers 402 and the device stops syncing; nothing is deleted.
+
+## Purge
+
+`SyncRelay::purge()`, idempotent and bounded: batches older than the retention (floor raised to the newest dropped cursor),
+pairing slots after 2 minutes, nonces after 10 minutes, unfinished snapshot uploads after 1 hour, groups of apps that no longer
+exist (asked one by one from the console database; if it cannot answer, nothing is deleted), usage rows after 90 days, then
+`incremental_vacuum` gives space back.
+
+There is no scheduler in this platform, so the relay runs it itself, at most every 15 minutes, after a sync request. A Plesk
+Scheduled Task makes it independent of traffic (optional, daily is enough, safe any number of times):
+
+```
+php /home/almhdy24.com/api.almhdy24.com/sync-purge.php
+```
+
+Group delete (owner) and unlink (device) take effect immediately: unlink keeps only a tombstone (id, public key, revoked flag)
+so the device is refused and its batches stay refused; its unfinished uploads and any snapshot it authored are deleted.
+
+## Privacy and logging
+
+The relay logs nothing of a sync request except, for an `equivocation`, the first 8 characters of the group and replica ids.
+Bodies, envelope bytes, keys, nonces and signatures are never logged; tested by scanning the logs after the HTTP test.
+Metering records sizes and outcomes only (`sync_usage`, plus the gateway's request meter). The console shows counts, sizes and
+the first 8 characters of group ids; no device ids, no names (the relay holds none), no content.
+
+## Hosting settings
+
+| Setting | Needed | Status on the host (`AGENTS.md`) | Action |
+|---|---|---|---|
+| PHP `sodium` (or `gmp`) | Ed25519 | not confirmed | `php preflight.php` prints it. Plesk PHP builds normally include sodium. Without either, every sync request is `unavailable` 503 and the Sync page says so |
+| `post_max_size` | at least 10M | 50M | none |
+| `memory_limit` | 128M is enough (largest push about 40 MB of PHP memory) | 128M | none |
+| `max_execution_time` | 30 s is enough (50 signatures: well under 1 s with sodium, about 0.6 s with GMP on a phone) | 30 | none |
+| nginx `client_max_body_size` | at least 10m | not visible from PHP | Plesk, api.almhdy24.com, Apache & nginx Settings, Additional nginx directives: `client_max_body_size 16m;` if the check below fails |
+| mod_fcgid `FcgidMaxRequestLen` (PHP runs as FastCGI) | at least 10485760 | not visible from PHP; the stock default is 128 KiB | Plesk normally sets it far higher; if the check below fails, raise it (Apache & nginx Settings, Additional Apache directives: `FcgidMaxRequestLen 16777216`) |
+| Apache `LimitRequestBody` | 0 or at least 10 MiB | none in the shipped `.htaccess` | none |
+| Proxy in front | none | | limits key on verified device and group, not on the address |
+
+Check after deploying (no key, so nothing is stored; the gateway must answer its own JSON, not an HTML error page):
+
+```
+head -c 8800000 /dev/zero | tr '\0' ' ' > /tmp/big.json
+curl -s -o - -w ' %{http_code}\n' -H 'Content-Type: application/json' --data-binary @/tmp/big.json \
+  https://api.almhdy24.com/api/v1/projects/<project>/envs/<env>/apps/<app>/sync/push
+```
+
+Expected: `{"ok":false,"code":"denied",...} 403`. An HTML 413 or 500 means a web-server ceiling above must be raised.
+
+## Deploy checklist (do not deploy without the owner)
+
+1. Back up: `writable/cloud/` (owner.php, every `*.sqlite`), the MySQL console export, the current API and panel files.
+2. `sha256sum -c` both `.sha256` files, then `python3 tools/zip-guard.py <zip>` on both: `GUARD OK`.
+3. On the server: `php preflight.php` in the API root: the Ed25519 line must say AVAILABLE.
+4. Extract the API patch over the API root (keep `.env`, `writable/`). **No database migration to import**: `sync.sqlite` is
+   created on the first sync request. MySQL: nothing to run.
+5. Extract the panel zip into the panel root; hard-refresh the console.
+6. Smoke: `curl https://api.almhdy24.com/api/v1/health`; the body-size check above (403 `denied` JSON); Console, Sync shows
+   "No app uses sync yet"; any older app keeps working (Waraqatak licence check, config).
+7. Optional: Plesk Scheduled Task, daily, `php .../sync-purge.php`.
+
+### After deploying (owner)
+
+1. Project settings: Licenses on (already on for Waraqatak).
+2. Apps, Waraqatak app, Edit: tick `sync.use` (password). Existing keys do **not** gain it.
+3. API keys: issue a new **public** key for that app with `config.read`, `licenses.use`, `sync.use` (and whatever else the
+   current key has); ship it in the app build that has sync. Revoke the old key only after every user has updated.
+4. Sync page: Edit switches, Sync on, Relay on, minimum protocol 1, Save and publish.
+5. Test with two devices; then check the Sync page: one group, two devices, stored bytes. Delete the test group if it was a test.
+
+### Rollback
+
+Turn sync off (above). To remove the code, copy back the previous API and panel files; `sync.sqlite` can stay (nothing else
+reads it) or be deleted after a backup to erase all relay data. Revoke keys holding `sync.use` if the app must lose access.
+
+## Tests
+
+* `php test/sync-relay.php` (about 8 s on a phone): crypto vectors, `request_signing.json`, all 14 steps of
+  `relay_cases.json`, every route, push rules and quotas, signature, replay, stale time, rate limits, each kill switch,
+  licence, IDOR between groups and apps, pairing (write-once and read-once raced by six real processes each), retention, floor
+  and purge, owner actions, scopes, migrations (fresh, re-run, half-made file, copy of a live file, console schema unchanged).
+  `EC_ED25519=gmp|sodium` forces a signature backend; CI runs both.
+* `php test/sync-gateway.php`: the same API under `php -S` through `Gateway.php`: gateway order, the 13 paths, licence via a
+  real trial, published switches, `.env` brake, `Retry-After`, `Idempotency-Key`, metering, CORS, clean logs.
+* Vectors are copied in `test/fixtures/sync/` with their SHA-256 (see its README).

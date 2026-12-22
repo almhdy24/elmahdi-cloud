@@ -27,6 +27,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `feedback/{send,attach,mine}` | POST (`mine` also GET) | `feedback.write` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; bug reports and ideas with up to 3 attachments. See `docs/FEEDBACK.md` |
 | `backup/{put,list,get,delete}` | POST (`list`, `get` also GET) | `backup.use` | public key plus `Authorization: Bearer` (auth service); per-account opaque backups, versions, quotas. See `docs/APP-BACKUP.md` |
 | `push/{register,unregister,topics,preferences}` | POST | `push.register` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; FCM tokens, topics and opt-out. See `docs/PUSH.md` |
+| `sync/{status,hello,push,pull,ack}`, `sync/group/create`, `sync/devices/{add,revoke,list}`, `sync/snapshot/{put,get}`, `sync/pair/{post,get}` | POST | `sync.use` | public key only; device-signed (`X-Sync-*`) except `pair/*`; Waraqatak sync relay, see `docs/SYNC_RELAY.md` |
 
 JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gateway::BODY_LIMITS`, `413 too_large` when exceeded, checked against `Content-Length` before the body is read):
 
@@ -38,6 +39,8 @@ JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gate
 | `ai` | 40000 bytes (prompt at most 8000 characters) |
 | `push/*`, `feedback/*` | 16 KiB |
 | `backup/*` | 7 MiB (a 5 MiB blob as base64) |
+| `sync/push`, `sync/snapshot/put` | 9 MiB (6 MiB of envelopes as base64) |
+| `sync/pair/post` / other `sync/*` | 16 KiB / 64 KiB |
 | `database/*`, `storage`, `objects`, `app-storage`, `mail` | 96 KiB (a document is further limited to 12288 bytes) |
 | `owner/*` | 96 KiB |
 
@@ -130,6 +133,16 @@ Details, limits and examples: `docs/FEEDBACK.md`, `docs/APP-BACKUP.md`.
 - Headers: `X-Installation-Key` (feedback), `Authorization: Bearer` (backup, optional on feedback), `Idempotency-Key`. No new CORS header is needed.
 - New error codes: feedback: `invalid_feedback` 422, `message_too_long` 422, `invalid_contact` 422, `invalid_extra` 422, `invalid_attachment` 422, `attachment_limit` 409, `feedback_limit` 429, `feedback_not_found` 404, `invalid_labels` 422, `invalid_note` 422, `invalid_reply` 422. Backups: `invalid_backup` 422, `backup_checksum` 422, `backup_too_large` 413, `version_conflict` 409 (`details.current_version`), `backup_user_quota` 409, `backup_app_quota` 409, `backup_names` 409, `backup_not_found` 404, `backup_disabled` 403, `backup_corrupt` 500, `invalid_backup_settings` 422 (a missing account token is `401 unauthorized`). Both: `schema_outdated` 409 when the MySQL tables were not imported. Existing codes keep their meaning (`quota` 409, `too_large` 413, `unsupported_type` 415, `invalid_limit` 422, `stale` 409, `too_many` 429).
 - Schema: five new console tables (`feedback_tickets`, `feedback_replies`, `feedback_files`, `app_backup_settings`, `app_backups`), created on first use on SQLite and added to `control-mysql.sql` for MySQL. Bytes of attachments and backups are rows of the app's data store `files` table (subjects `fb:<ticket>`, `bk:<account>`), so quotas and Usage include them.
+
+## Sync relay
+
+Details, limits, switches, runbook and deploy steps: `docs/SYNC_RELAY.md`; contract readings: `docs/SYNC_RELAY_NOTES.md`.
+
+- Scope `sync.use` (public keys only; a server key holding it is `invalid_scope`). Turning it on for an app never changes keys already issued.
+- Headers: `X-Installation-Key` (licence), `X-Sync-Group`, `X-Sync-Device`, `X-Sync-Timestamp`, `X-Sync-Nonce`, `X-Sync-Signature` (allowed in CORS), `Idempotency-Key` on push.
+- Error codes: `sync_disabled` 503, `relay_disabled` 503, `protocol_mismatch` 422, `schema_mismatch` 422, `group_mismatch` 422, `invalid_group` 422, `clock_skew` 401, `bad_signature` 401, `replayed_request` 401, `unknown_device` 403, `device_revoked` 403 (409 on add), `not_admin` 403, `licence_required` 402, `group_exists` 409, `device_cap` 409, `group_quota` (per batch, 409 for snapshots), `cursor_expired` 410, `invalid_cursor` 422, `bad_envelope` 422, `invalid_pairing` 422, `pairing_slot_used` 409, `too_large` 413, `rate_limited` 429. Per batch in `rejected[]`: `bad_envelope`, `too_large`, `group_mismatch`, `unknown_device`, `device_revoked`, `bad_signature`, `equivocation`, `group_quota`.
+- Owner actions: `sync-stats` (no version), `sync-settings`, `sync-switches` (version; publishes the three Remote Config keys at once), `sync-group-delete` (version and owner password). Audit rows with the same names.
+- Storage: `writable/cloud/sync.sqlite`, created on first use. No change to the console database.
 
 ## Trash (environments and projects)
 
