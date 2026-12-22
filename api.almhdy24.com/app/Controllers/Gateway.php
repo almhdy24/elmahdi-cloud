@@ -434,10 +434,13 @@ final class Gateway extends BaseController
         $key=preg_match('/^[a-f0-9]{64}$/D',$key)===1 ? $key : '';
         $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
         $fp=preg_match('/^[a-f0-9]{64}$/D',$fp)===1 ? $fp : '';
+        $flags=SyncAdmin::effective($p['id'],$this->projects->published($p),$app);
+        // Emergency brake for when the console cannot be reached: `sync.disabled = true` in .env stops every sync route (docs/SYNC_RELAY.md).
+        if (in_array(env('sync.disabled'),[true,'true','1',1],true)) $flags['sync_enabled']=false;
         $db=SyncDb::open($this->projects->root);
         $relay=new SyncRelay($db,$p['id'],$slug,[
             'root'=>$this->projects->root,'secret'=>$this->auth['sign'],'installation'=>$key,'ip'=>$this->request->getIPAddress(),
-            'flags'=>SyncAdmin::effective($p['id'],$this->projects->published($p),$app),
+            'flags'=>$flags,
             // A server-confirmed licence or active trial of this installation (contract 11), from the existing licence service.
             'licence'=>fn()=>$key!=='' && in_array('licenses',$p['services'],true)
                 && (new Licensing($this->projects->db,$p,$this->auth['sign']))->access(null,$key,$fp,$slug)['active']===true,

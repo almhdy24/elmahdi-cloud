@@ -13,6 +13,7 @@ checkSetup(PHP_VERSION_ID>=80300,'PHP 8.3+');
 foreach (['intl','mbstring','fileinfo','pdo_sqlite','openssl'] as $ext) checkSetup(extension_loaded($ext),$ext);
 echo (extension_loaded('curl')?'AVAILABLE ':'UNAVAILABLE ').'cURL for remote providers'.PHP_EOL;
 echo (defined('CURLOPT_AWS_SIGV4')?'AVAILABLE ':'UNAVAILABLE ').'SigV4 for R2'.PHP_EOL;
+echo (function_exists('sodium_crypto_sign_verify_detached')?'AVAILABLE sodium':(extension_loaded('gmp')?'AVAILABLE gmp (slower)':'UNAVAILABLE')).' Ed25519 for the sync relay (sodium or gmp; without either every sync request is refused)'.PHP_EOL;
 checkSetup(is_file(__DIR__.'/vendor/autoload.php'),'Composer autoload');
 checkSetup(is_file(__DIR__.'/public/.htaccess'),'public rewrite file');
 if ($failed) exit(1);

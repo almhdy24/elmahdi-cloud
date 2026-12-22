@@ -159,6 +159,10 @@ try {
     foreach (glob("$tree/writable/logs/*") ?: [] as $f) $logs.=(string)file_get_contents($f);
     foreach ([$G,$founder['id'],$phone['id'],$R,$key,$inst,substr(SyncEnvelope::b64u($envs[1]),0,40),$rv] as $secretish) verify(!str_contains($logs,$secretish),'logs hold no ids, keys or bodies');
     verify(!str_contains($logs,'Cloud failure'),'no unexpected failure was logged: '.substr($logs,0,300));
+    // Emergency brake in .env: every route but status stops at once, without the console.
+    file_put_contents("$tree/.env","sync.disabled = true\n",FILE_APPEND);
+    [[$s,$j,$h]]=$signed($founder,$G,'devices/list',[]);
+    verify($s===503 && $j['code']==='sync_disabled' && $h['retry-after']==='3600','sync.disabled in .env stops sync');
     echo "ALL SYNC GATEWAY TESTS PASSED\n";
 } catch (Throwable $e) {
     $fails=1;
