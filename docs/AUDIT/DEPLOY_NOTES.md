@@ -29,6 +29,18 @@ Ordered steps (add them to section 4; the same zips contain the whole audit work
 
 Rollback: `app/Cloud/migrations/2026-12-22-storage-budget.rollback.mysql.sql` drops the two tables (apps with limits above 20 MiB fall back to 20 MiB; files stay). Turning the budget off in the console is enough in most cases.
 
+## Sync relay (branch `feat/sync-relay`, built on `feat/storage-budget`)
+
+Zips (checksums in `dist-zip/*.sha256`; the zips are not committed): `api-sync-patch-20261222-0350.zip` (86612 bytes, 31 files,
+**cumulative over `main`**: the audit fixes, the storage budget and the sync relay, so it is correct whether the server runs `main` or
+the storage-budget zips) and `panel-sync-20261222-0350.zip` (302411 bytes, the whole console). Deploy **only these two**; do not extract
+the older `api-audit-patch-*` or `panel-audit-*` after them.
+
+Ordered checklist, hosting settings, smoke checks, the steps after deploying (scope, new key, switches) and rollback:
+`docs/SYNC_RELAY.md` ("Deploy checklist"). If the storage-budget zips were never deployed, also do its step 2 above (MySQL import of
+`2026-12-22-storage-budget.mysql.sql`) and the app-lifecycle import in section 2. The sync relay itself needs **no** database import:
+it creates `writable/cloud/sync.sqlite` on first use. Sync stays off until the owner publishes the switches.
+
 ## 1. Back up first
 
 1. Copy the whole `writable/cloud/` folder off the host (`owner.php`, every `*.sqlite`, every `*.backup`). Console backups live in that folder, so they are not off-host until you copy them or use Activity > Backups > Download (section 7).

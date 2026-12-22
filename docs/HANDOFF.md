@@ -200,3 +200,21 @@ Owner manual checks: after deploying, run the curl block in step 8 of the guide,
 3. Reply with and without a contact address; with the Email provider off no mail must go out. Check the sender sees the reply with `CloudFeedback.mine()`.
 4. Re-import `control-mysql.sql` on the production database before first use (adds five tables, changes nothing else).
 5. In a test build encrypt a blob, `put` it from two devices with `expectedVersion` and confirm the second gets a conflict; delete the account and confirm the backups are gone (App data backups, Largest users).
+
+## Sync relay (branch `feat/sync-relay`, Claude Code, 22 Dec 2026)
+
+| Item | State |
+|---|---|
+| Relay, 13 routes of contract 8.3 (`waraqatak-sync` v1.0.0-rc.1) | done; `docs/SYNC_RELAY.md`, readings for rc.2 in `docs/SYNC_RELAY_NOTES.md` |
+| Scope `sync.use`, console Sync page, owner actions | done; existing keys unchanged |
+| Tests | `test/sync-relay.php`, `test/sync-gateway.php`, panel SSR test; CI workflow `.github/workflows/sync-relay.yml` |
+| Zips | `dist-zip/api-sync-patch-20261222-0350.zip`, `dist-zip/panel-sync-20261222-0350.zip` (guard OK) |
+| Deployed | no |
+
+### Manual checks for the owner: sync relay
+
+1. On the server: `php preflight.php` shows Ed25519 AVAILABLE (sodium or gmp).
+2. The body-size check in `docs/SYNC_RELAY.md` ("Hosting settings") answers JSON `denied` 403, not an HTML error.
+3. Console, Sync on a phone browser: switches card, groups table and the delete dialog (password) read well at 400 px.
+4. Two real devices (PC and phone) with a build that has sync and a key with `sync.use`: link, sync, unlink; then "Turn sync off now" stops both.
+
