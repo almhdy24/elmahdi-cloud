@@ -73,22 +73,23 @@ async function trash(password:string){
 }
 </script>
 <template>
-<div class="linkbar">
+<nav class="tabs" aria-label="Settings sections">
  <RouterLink :aria-current="route.query.tab!=='trash'?'page':undefined" :to="link('settings')">Settings</RouterLink>
  <RouterLink :aria-current="route.query.tab==='trash'?'page':undefined" :to="link('settings',{tab:'trash'})">Trash</RouterLink>
-</div>
+</nav>
 <TrashPanel v-if="route.query.tab==='trash'"/>
 <template v-else>
+<div class="settings-sections">
 <form id="settings" @submit.prevent="review">
  <label>Project name<input dir="auto" v-model.trim="f.name" required maxlength="90"></label>
  <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
  <h2>Services</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
  <label>Local file storage quota (MiB)<input type="number" min="1" :max="quotaMax" v-model.number="f.quota" required aria-describedby="quota-why"><small id="quota-why">{{whyEnvMax(data.storage_budget)}}</small></label>
- <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
+ <button class="primary" :disabled="busy||!dirty">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>
-<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h">Alerts</h2>
+<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h" tabindex="-1">Owner alerts</h2>
  <p class="hint">Get an email when an app starts refusing requests: when it reaches its daily limit, or when 500 requests a day are refused because too many came from one address. At most once a day per app and reason. Sent with the project's Resend provider, or SMTP from the server's .env.</p>
  <form class="tools" @submit.prevent="saveAlerts"><label>Alert email<input type="email" v-model.trim="alertEmail" maxlength="254" autocomplete="email" placeholder="Empty: no alerts"></label><button class="primary" :disabled="busy||alertEmail===(data.alerts?.email??'')">Save alert email</button></form>
 </section>
@@ -104,6 +105,7 @@ async function trash(password:string){
  <div class="row"><p>{{original.registration?'Registration is open. Closing it does not affect existing users.':'Opening it lets anyone create a user when Authentication is on.'}}</p>
  <button :disabled="busy||dirty" @click="mode='registration'">{{original.registration?'Close registration':'Open registration'}}</button></div>
 </section>
+</div>
 <Dialog v-if="mode" title="Review changes" :submit="save" :confirm="verb" :tone="dangerous?'danger':'default'" :typed="isProd&&dangerous?typedFor():undefined" @close="mode=undefined">
  <ul><li v-for="row in changes" :key="row">{{row}}</li></ul>
  <p v-if="pausing" class="warning">Apps will not be able to reach any service.</p>
@@ -111,7 +113,7 @@ async function trash(password:string){
  <p v-if="dataOff" class="warning">Apps lose access to the data of disabled services. The data is kept.</p>
 </Dialog>
 <Dialog v-if="trashing" :title="trashing==='project'?'Move project to Trash?':'Move environment to Trash?'" tone="danger" confirm="Move to Trash" password :typed="trashTyped" :submit="trash" @close="trashing=undefined">
- <p>{{trashing==='project'?'Every environment of this project':'This environment'}} stops answering apps immediately: keys, sign-in, push, licenses and scheduled work stop. Nothing is deleted for 30 days. Restore it from Project settings, Trash, or delete it permanently there.</p>
+ <p>{{trashing==='project'?'Every environment of this project':'This environment'}} stops answering apps immediately: keys, sign-in, push, licenses and scheduled work stop. Nothing is deleted for 30 days. Restore it from Environment settings, Trash, or delete it permanently there.</p>
  <p class="hint">A name in Trash stays reserved and still counts toward the limit of 12 environments until it is deleted permanently.</p>
 </Dialog>
 </template>

@@ -9,10 +9,10 @@ const mb=(n:number)=>n.toLocaleString('en-US')+' MiB'
 
 /** One short line saying why the maximum is what it is. `own` is the limit the app already has (it does not count against itself). */
 export function whyMax(b:StorageBudget|null|undefined,max:number,own=0):string{
- if(!b||b.figures.reason==='legacy')return 'Up to '+mb(LEGACY_MAX)+' per app. Turn on the storage budget in Usage and disk to allow more.'
+ if(!b||b.figures.reason==='legacy')return 'Up to '+mb(LEGACY_MAX)+' per app. Turn on the storage budget in Hosting and disk to allow more.'
  const f=b.figures
- if(f.reason==='no_quota')return 'The budget is on but no hosting quota is set, so the limit stays at '+mb(LEGACY_MAX)+'. Enter your quota in Usage and disk.'
- if(f.reason==='no_measurement')return 'The budget is on but disk use was never measured and no reserve is set, so the limit stays at '+mb(LEGACY_MAX)+'. Press Measure now in Usage and disk.'
+ if(f.reason==='no_quota')return 'The budget is on but no hosting quota is set, so the limit stays at '+mb(LEGACY_MAX)+'. Enter your quota in Hosting and disk.'
+ if(f.reason==='no_measurement')return 'The budget is on but disk use was never measured and no reserve is set, so the limit stays at '+mb(LEGACY_MAX)+'. Press Measure now in Hosting and disk.'
  const others=Math.max(0,f.granted_mb-own)
  return 'Up to '+mb(max)+': quota '+mb(f.quota_mb??0)+' minus '+mb(f.reserve_mb??0)+' reserved, times '+f.share_pct+'% = '+mb(f.pool_mb??0)+' for app files, minus '+mb(others)+' already granted to other apps.'
 }
@@ -29,6 +29,6 @@ export const warningText:Record<string,string>={
  near_budget:'Almost the whole file budget is already granted to apps.',
  backups_headroom:'If every Local limit is used and backups reach their full size, the disk could pass your quota. Keep large or growing files on Cloudflare R2.',
  free_low:'Free space on the server disk is under your safety margin, so uploads are refused.'}
-export const localHint='Local files share the hosting disk with the database and backups, so keep them small: large or growing files belong on Cloudflare R2. There is no automatic fallback if an upload fails. Local files also count against the environment quota (Project settings) and this limit.'
+export const localHint='Local files share the hosting disk with the database and backups, so keep them small: large or growing files belong on Cloudflare R2. There is no automatic fallback if an upload fails. Local files also count against the environment quota (Environment settings) and this limit.'
 /** Largest value a field may take without changing a limit the app already has. */
 export const fieldMax=(computed:number,current:number)=>Math.max(Number.isFinite(computed)?computed:LEGACY_MAX,Number.isFinite(current)?current:0)

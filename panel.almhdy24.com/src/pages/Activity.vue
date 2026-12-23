@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Diagnostics from '../components/Diagnostics.vue'
+import PageAction from "../components/PageAction.vue"
 import {computed,ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {p,data,date,formatBytes,change,link,typedFor,isProd,run,downloadBackup,inform,request,ctx,busy,type BackupCounts,type View} from '../api'
@@ -33,26 +35,28 @@ async function submit(password:string){
 }
 </script>
 <template>
-<div class="linkbar">
+<nav class="tabs" aria-label="Activity sections">
  <RouterLink :aria-current="!route.query.tab?'page':undefined" :to="link('activity')">Audit log</RouterLink>
  <RouterLink :aria-current="route.query.tab==='sessions'?'page':undefined" :to="link('activity',{tab:'sessions'})">Sessions</RouterLink>
  <RouterLink :aria-current="route.query.tab==='backups'?'page':undefined" :to="link('activity',{tab:'backups'})">Backups</RouterLink>
-</div>
+ <RouterLink :aria-current="route.query.tab==='diagnostics'?'page':undefined" :to="link('activity',{tab:'diagnostics'})">Diagnostics</RouterLink>
+</nav>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
+<Diagnostics v-else-if="route.query.tab==='diagnostics'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">
-<p class="hint">Create backup copies every data store of this environment: the shared store and each app that keeps its data private. Each copy holds that store's accounts, documents, Local files and app backups. Project settings, licenses, keys and R2 files are not included.</p>
+<p class="hint">Create backup copies every data store of this environment: the shared store and each app that keeps its data private. Each copy holds that store's accounts, documents, Local files and app backups. Environment settings, licenses, keys and R2 files are not included.</p>
 <div v-for="set in data.backup_sets" :key="set.app||'shared'" class="backup-set">
  <h3><bdi>{{set.app?set.name:'Shared store'}}</bdi><small v-if="set.app"> · app <bdi>{{set.app}}</bdi></small></h3>
  <p class="hint">Now: {{counts(set.live)}}</p>
  <ul v-if="set.backups.length" class="plain"><li v-for="(b,i) in set.backups" :key="b.digest">{{i?'Older backup':'Latest backup'}} · {{date(b.created)}} · <bdi>{{formatBytes(b.bytes)}}</bdi> · {{counts(b)}}<strong v-if="empty(b)&&!empty(set.live)" class="danger"> · Empty</strong>
   <CopyValue :value="b.digest" label="Copy digest"/>
   <button @click="pick(set.app,b.digest,'download')">Download</button>
-  <button :disabled="!!p.enabled" :title="p.enabled?'Pause the environment in Project settings first':undefined" @click="pick(set.app,b.digest,'restore')">Restore</button></li></ul>
+  <button :disabled="!!p.enabled" :title="p.enabled?'Pause the environment in Environment settings first':undefined" @click="pick(set.app,b.digest,'restore')">Restore</button></li></ul>
  <p v-else :class="{danger:!empty(set.live)}">{{empty(set.live)?'No backup yet. This store is empty.':'No backup yet, and this store holds data.'}}</p>
 </div>
 <p v-if="!data.backup_sets.length">No backups yet. Create a backup to protect this environment.</p>
-<div class="tools"><button @click="op='backup'" class="primary">Create backup</button></div>
-<small v-if="data.backup_sets.some(x=>x.backups.length) && p.enabled">Pause the environment in <RouterLink :to="link('settings')">Project settings</RouterLink> before you restore.</small>
+<PageAction><button @click="op='backup'" class="primary">Create backup</button></PageAction>
+<small v-if="data.backup_sets.some(x=>x.backups.length) && p.enabled">Pause the environment in <RouterLink :to="link('settings')">Environment settings</RouterLink> before you restore.</small>
 
 <Dialog v-if="op" :title="downloading?'Download backup?':restoring?'Restore backup?':'Create backup?'"
  :description="downloading?'The file holds the accounts, documents and Local files of '+chosenName+', including any personal data your users stored. Keep it somewhere private. Its SHA-256 is checked after the download.':restoring?(chosen?'Backup from '+date(chosen.created)+' ('+formatBytes(chosen.bytes)+', '+counts(chosen)+'). ':'')+'This replaces the data of '+chosenName+' only and ends its user sessions. Other stores are not touched. The current data is saved first as prerestore.backup (one slot, overwritten by the next restore).':'Backs up the shared store and every app with private data. The last 3 backups of each store are kept. A fourth deletes the oldest.'"

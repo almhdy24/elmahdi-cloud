@@ -7,8 +7,6 @@ import '@fontsource/roboto/latin-400.css'
 import '@fontsource/roboto/latin-500.css'
 import {applyTheme} from './theme'
 import './style.css'
-import './ui.css'
-import './firebase.css'
 applyTheme()
 
 const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue')

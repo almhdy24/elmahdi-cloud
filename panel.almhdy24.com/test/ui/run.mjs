@@ -28,6 +28,17 @@ const rawEnglishError=/<p[^>]*role="alert"[^>]*>[^<]*[A-Za-z]{4,} [A-Za-z]{3,}/
 const fixtures=readdirSync(join(here,'fixtures')).filter(f=>f.endsWith('.json')).sort()
 let failures=0,cases=0
 function fail(msg){failures++;console.error('FAIL',msg)}
+// Explicit column semantics must survive heading changes.
+{
+ const Grid=(await load('/components/Grid.vue')).default
+ const props={headers:['Key','Result','Total','Reference'],columnTypes:['text','status','number','id'],cells:r=>r,secondary:['Reference'],density:'compact'}
+ const html=await renderToString(createSSRApp(Grid,{...props,rows:[['enabled','Active',12,'A123']]}))
+ cases++
+ if(!html.includes('data-density="compact"')||!html.includes('class="numeric"')||!html.includes('class="status"')||!html.includes('Copy Reference')||html.includes('Copy Key')||!html.includes('>Details</button>'))fail('typed grid columns and phone details')
+ const empty=await renderToString(createSSRApp(Grid,{...props,rows:[],filtered:true}))
+ cases++
+ if(!empty.includes('No matches')||empty.includes('<svg'))fail('compact filtered grid should contain a short text explanation')
+}
 async function render(component,name,fixture,query={}){
  return renderObj(component,name,JSON.parse(readFileSync(join(here,'fixtures',fixture),'utf8')),query)
 }
@@ -276,7 +287,7 @@ for(const fx of ['full.json','no-apps.json']){
  theme.setTheme('dark');if(store.get('cloud.theme')!=='dark'||theme.theme.value!=='dark')fail('theme.setTheme(dark) did not store or update')
  theme.setTheme('system');if(store.has('cloud.theme')||theme.theme.value!=='system')fail('theme.setTheme(system) did not clear the choice')
  const srcDir=join(here,'../../src'),css={}
- for(const f of ['style.css','ui.css','firebase.css'])css[f]=readFileSync(join(srcDir,f),'utf8')
+ for(const f of ['style.css'])css[f]=readFileSync(join(srcDir,f),'utf8')
  const vues=[];(function walk(d){for(const e of readdirSync(d,{withFileTypes:true})){const q=join(d,e.name);if(e.isDirectory())walk(q);else if(e.name.endsWith('.vue'))vues.push(q)}})(srcDir)
  const all=Object.values(css).join('\n')+vues.map(f=>readFileSync(f,'utf8')).join('\n')
  const declared=new Set([...all.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m=>m[1])),used=new Set([...all.matchAll(/var\((--[a-z0-9-]+)/g)].map(m=>m[1]))
@@ -287,12 +298,16 @@ for(const fx of ['full.json','no-apps.json']){
  const names=t=>new Set([...t.matchAll(/(--[a-z0-9-]+):/g)].map(m=>m[1]))
  cases++;if(!dark||!media)fail('dark theme blocks are missing in style.css')
  else{
-  const same=new Set(['--on-amber','--radius-card','--radius-control','--radius-pill','--radius-dialog','--elev','--brand','--brand-soft','--info','--info-soft','--info-ink','--on-accent'])
+  const same=new Set(['--type-title','--type-section','--type-body','--type-label','--type-small','--font-sans','--font-mono','--space-1','--space-2','--space-3','--space-4','--space-5','--space-6','--target','--radius','--radius-lg','--shadow','--on-amber','--radius-card','--radius-control','--radius-pill','--radius-dialog','--elev','--brand','--brand-soft','--info','--info-soft','--info-ink','--on-accent'])
   const d=names(dark),m=names(media)
   for(const n of names(light))if(!same.has(n)&&!['--on-accent'].includes(n)){if(!d.has(n))fail('dark block lacks '+n);if(!m.has(n))fail('prefers-color-scheme block lacks '+n)}
   for(const n of d)if(!m.has(n))fail('prefers-color-scheme block lacks '+n+' that data-theme=dark defines')
   for(const n of m)if(!d.has(n))fail('data-theme=dark lacks '+n+' that the media block defines')
  }
+ cases++
+ if(!css['style.css'].includes('.brand b{background:var(--brand)')||!light.includes('--brand:var(--accent)'))fail('EC monogram follows the console accent')
+ cases++
+ if(css['style.css'].split('\n').some(line=>line.includes('var(--amber')&&!/prod-band|data-env=prod|warn/.test(line)))fail('amber is reserved for production and warnings')
  // hard-coded colours may live only in :root token blocks
  cases++
  const strip=t=>t.replace(/:root[^{]*\{[^}]*\}/g,'').replace(/@media\s*\(prefers-color-scheme:dark\)\{\s*\}/g,'')
@@ -380,6 +395,7 @@ for(const fx of ['full.json','no-apps.json']){
  r=await renderObj(comps.providers,'providers',withPush(full));check('providers with FCM',r)
  ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('my-app-1a2b3')&&r.html.includes('Test'),'providers lists Firebase with its project and a Test button')
  r=await renderObj(comps.providers,'providers',withPush(full,{provider:false}));check('providers without FCM',r)
+ ok(r.html.includes('data-mobile="inline"')&&r.html.includes('mobile-empty'),'provider inventory marks empty timestamps for mobile')
  {const fcmRow=(r.html.match(/<tr\b(?:(?!<\/tr>)[\s\S])*Firebase Cloud Messaging(?:(?!<\/tr>)[\s\S])*<\/tr>/)||[''])[0]
  ok(fcmRow.includes('Not configured')&&!fcmRow.includes('>Test<'),'an unconfigured Firebase has no Test button')}
  // no app name as an example, scope and error wording
@@ -590,6 +606,9 @@ for(const fx of ['full.json','no-apps.json']){
  ok(labels.titles.appbackups==='App data backups'&&labels.svc.feedback==='Feedback','labels: names')
  r=await renderObj(Shell,'overview',full);check('shell with the new pages',r)
  ok(r.html.includes('data-nav="feedback"')&&r.html.includes('data-nav="appbackups"'),'both pages are in the navigation')
+ const order=[...r.html.matchAll(/data-nav="([^"]+)"/g)].map(m=>m[1])
+ ok(order.join(' ')==='overview apps keys config auth licenses database storage sync appbackups notifications email feedback providers ai analytics activity settings usage','sidebar follows the service groups')
+ ok(!r.html.includes('desktop-scope')&&r.html.includes('Owner alerts')&&r.html.includes('Sessions'),'global bar keeps owner shortcuts and leaves app scope to pages')
  const palette=await load('/components/CommandPalette.vue');ok(!!palette.default,'command palette loads')
  ok(Object.keys(labels.titles).includes('feedback')&&Object.keys(labels.titles).includes('appbackups'),'command palette lists the new pages (it reads titles)')
  const cc=await load('/cloudConfig.ts')
@@ -609,9 +628,12 @@ for(const fx of ['full.json','no-apps.json']){
  api.inform('Plain.');ok(api.toastAction.value===null,'a plain toast has no action')
  api.dismissToast()
  const ov=await renderObj(comps.overview,'overview',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')));check('overview round 8',ov)
- ok(/Cloudflare R2/.test(ov.html)&&!/>r2</.test(ov.html),'overview names providers')
+ ok(ov.html.includes('/providers')&&!ov.html.includes('Cloudflare R2'),'overview links to provider details')
+ ok(ov.html.includes('Environment services')&&!ov.html.includes('All systems operational')&&!ov.html.includes('Recent activity'),'overview reports service state without duplicating the audit log')
+ const diagnostics=await renderObj(comps.activity,'activity',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')),{tab:'diagnostics'})
+ ok(diagnostics.html.includes('Server checks')&&diagnostics.html.includes('Not checked'),'diagnostics do not claim server health without a result')
  ok(/2 collections/.test(ov.html),'overview pluralises collections')
- const dlg=readFileSync(join(here,'../../src/ui.css'),'utf8')
+ const dlg=readFileSync(join(here,'../../src/style.css'),'utf8')
  ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
 }
 }
@@ -673,9 +695,11 @@ for(const fx of ['full.json','no-apps.json']){
  const t=ov.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
  ok(!/All systems operational/.test(t)&&/Action required/.test(t),'an app at 100% is not green')
  ok(/Shop is at 1,000 of 1,000 requests today/.test(t)&&/GMT\+2, Khartoum/.test(t),'names the app and the reset time in Khartoum time: '+t.slice(t.indexOf('Shop is'),t.indexOf('Shop is')+200))
+ ok(t.indexOf('Shop is at')<t.indexOf('Half is at'),'critical app precedes warnings')
  ok(/Half is at 85 of 100 requests today/.test(t),'warning from 80%')
  ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
- ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the tile measures one app, not a sum over apps')
+ ok(/Requests 1,085/.test(t),'environment request total uses the same grouping as the app quota')
+ ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the summary measures one app, not a sum over apps')
 }
 // D10: key labels, last use and status.
 {
@@ -690,6 +714,7 @@ for(const fx of ['full.json','no-apps.json']){
  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
  ok(/Official 1\.6\.2/.test(t)&&/No label/.test(t)&&/<bdi dir="auto">تجربة<\/bdi>/.test(r.html),'labels shown, Arabic in bdi dir=auto')
  ok(/In use/.test(t)&&/Never used/.test(t)&&/Idle/.test(t)&&/Today/.test(t)&&/40 days ago/.test(t),'status and last use per key: '+t.slice(t.indexOf('Label'),t.indexOf('Label')+400))
+ ok(r.html.includes('data-mobile="summary"')&&r.html.includes('class="mobile-meta"')&&r.html.includes('Copy Key ID')&&r.html.includes('>Details</button>'),'key summary keeps copy and disclosure controls')
  ok(/Add label/.test(t)&&/Rename/.test(t),'label actions')
  delete raw.key_labels
  const old=await renderObj(comps.keys,'keys',raw);check('hostile keys before the migration (Arabic label)',old)
@@ -705,7 +730,7 @@ for(const fx of ['full.json','no-apps.json']){
  const r=await renderObj(Shell,'auth',raw)
  check('auth with private stores',r)
  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
- ok(/class="page-scope"/.test(r.html)&&/Data of/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
+ ok(/class="page-scope"/.test(r.html)&&/Data store/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
  ok(/Some apps keep their own users, not shown here/.test(t)&&/Own \(3\)/.test(t)&&/app=own/.test(r.html),'points to the app that holds the users')
  const d=await renderObj(Shell,'database',raw)
  ok(/Some apps keep their own documents/.test(d.html.replace(/<[^>]*>/g,' '))&&/\(5\)/.test(d.html),'database too')
@@ -726,9 +751,9 @@ for(const fx of ['full.json','no-apps.json']){
  {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.users=[]
   const r=await renderObj(comps.auth,'auth',raw);const t=r.html.replace(/<[^>]*>/g,' ')
   ok(/No users yet\./.test(t)&&!/latest 0 users/.test(t),'C5: no "latest 0 users"')}
- ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('firebase.css')),'C7: sticky page actions clear the phone navigation bar')
+ ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('style.css')),'C7: sticky page actions clear the phone navigation bar')
  {const o=src('pages/Overview.vue');ok(o.indexOf('id="att-title"')<o.indexOf('<InlineBanner v-if="singleEnv"'),'C9: Needs attention comes before the Add environment banner')}
- ok(/@media\(min-width:1024px\)\{\.block-btn\{inline-size:auto/.test(src('ui.css')),'C9: single buttons are not stretched on desktop')
+ ok(/@media\(min-width:1024px\)\{[^@]*\.block-btn\{inline-size:auto/.test(src('style.css')),'C9: single buttons are not stretched on desktop')
  ok(/<details[^>]*><summary>Connect your app: SDK snippets<\/summary><SdkSnippets\/><\/details>/.test(src('pages/Keys.vue')),'C8: Keys SDK snippets behind a disclosure')
  ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
  {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.logs=[{id:9,action:'revoke:ab12cd34ef56ab78',created:1766400000}];raw.logs_more=true

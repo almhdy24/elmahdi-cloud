@@ -25,6 +25,20 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Cleanup 1 | align Analytics comparisons and keep Current together | local checks passed | this commit | Browser review pending. |
+| Cleanup 2 | stack Analytics funnel selectors on narrow phones | local checks passed | this commit | Browser review pending. |
+| Cleanup 3 | keep Remote Config publish feedback with the revision | local checks passed | this commit | Browser review pending. |
+| Cleanup 4 | align Settings sections and disable unchanged saves | local checks passed | this commit | Browser review pending. |
+| Cleanup 5 | show the active navigation group and reveal sidebar links | local checks passed | this commit | Browser review pending. |
+| Cleanup 6 | clarify Overview store scope and group counts | local checks passed | this commit | Browser review pending. |
+| Cleanup 7 | compact mobile key and provider rows | local checks passed | this commit | Browser review pending. |
+| Redesign 7 | use blue identity and reserve amber for production and warnings | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 6 | focus Overview on service state and urgent issues | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 5 | group services by workflow and localize app scope | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 4 | add typed grid columns and compact resource rows | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 3 | standardize form fields and action hierarchy | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 2 | place page actions beside titles and unify local tabs | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
+| Redesign 1 | consolidate console styles and design tokens | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | UI critical | Context changes, registration, sync defaults, push preview, Trash, app deletion, refresh errors and JSON validation | local checks passed | fix/ui-critical | vue-tsc and 3,156 SSR checks passed. Browser and phone verification pending. |
 | Docs | correct the SDK path and panel map and record verification gaps | local checks passed | this commit | Check all 19 pages, English errors and API telemetry fields against the guide. Passed repository-docs and reran SQLite scale-limits, meter-concurrency and quota-isolation. |
 | R2 | verify encrypted offsite downloads in a disposable restore drill | local checks passed | 77b94bc | Require an exact manifest, owner and console. Check sizes, hashes and SQLite integrity without importing MySQL. Local offsite and offsite-script passed with wrong key, missing file, substitution and corruption cases. |
@@ -269,3 +283,39 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 - [ ] Apps: Delete app on an active app (typed name on production); if the second step fails, the app stays archived with a clear message.
 - [ ] Break the network after a save: the page says it saved but could not refresh, and Retry works.
 - [ ] Config and Database: invalid JSON names the field and keeps your input.
+
+### Manual checks for the owner (ui/redesign, 24 Dec 2026)
+
+- [ ] Check long key labels, Copy, Details and menus on phones. Compare configured and unconfigured providers and desktop columns.
+- [ ] Switch stores on Overview and compare local usage, collection counts and grouped environment totals.
+- [ ] Open Keys and Storage objects with More closed. Directly load Analytics and resize to check the active sidebar link.
+- [ ] Check Settings widths, row separators and stacked phone actions. Edit and discard to check Save.
+- [ ] Check Publish and the revision summary before and after a draft edit.
+- [ ] Check all funnel prompts at 360px and the date filters in two columns.
+- [ ] Compare environments with and without activity. Check Current on one line, aligned numbers and zero budgets.
+
+Use disposable local data at 360px and 1366px. Repeat in light and dark, with both densities. Test a long Arabic name next to an LTR ID. Use a local environment named prod to inspect the warning. Cancel confirmations.
+
+| Page | Phone | Desktop |
+|---|---|---|
+| Sign in | Keyboard leaves Sign in reachable | Blue EC mark, focus order and error contrast |
+| Shell | Project and environment fit alongside search. Open More and the owner menu. | Check six sidebar groups, selected destination, search and theme changes. |
+| Overview | Critical issues first, setup collapses and service rows wrap | Compare scope changes, limits, service states and UTC totals with source pages |
+| Apps | Open Add app, verify wizard and row Details | Check header action, identity, row menu and density |
+| API keys | Filter, expand scopes and copy an ID | Check disabled actions, statuses and empty filter result |
+| Remote Config | Search and open Add value with keyboard up | Check Publish placement and disabled state on unchanged draft |
+| Authentication | Switch shared and private users | Check search and verification states |
+| Licenses | Swipe tabs and expand device details | Check Issue license, trials and Admin API selection |
+| Database | Select an app and open Add document | Check revision copy and editor sizing |
+| Storage | Switch Local and R2, check long filenames | Confirm Storage stays selected and scope applies to Local |
+| Sync | Scroll quota form and check sticky actions | Compare environment defaults and app overrides |
+| App data backups | Check long IDs and removal confirmation | Check user sizes and quota alignment |
+| Notifications | Switch In-app and Push and check preview | Verify Publish message only appears on the relevant tab |
+| Email | Check sender fields and delivery rows | Check limits and delivery status |
+| Feedback | Open a ticket, type a reply and return | Check filters and inbox/detail layout |
+| Providers | Open a setup dialog and cancel | Check provider names, status and focus return |
+| AI Gateway | Open Add route and inspect model fields | Check token, cost and error columns |
+| Analytics | Check filters, chart labels and table overflow | Compare numeric alignment in both densities |
+| Activity | Swipe through log, sessions, backups and Diagnostics | Check backup action, server checks and links to services |
+| Environment settings | Open Owner alerts and Trash, check save clearance | Review service changes and confirmation hierarchy |
+| Hosting and disk | Check category legend, quota controls and history | Compare bar segments with legend and confirm warning contrast |

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
@@ -22,7 +23,7 @@ const licApp=computed(()=>data.value.apps.find(a=>a.enabled&&a.scopes.includes('
 const appScope=computed(()=>data.value.apps.some(a=>a.scopes.includes('licenses.use')))
 const hasKey=computed(()=>data.value.keys.some(k=>!k.revoked&&k.kind==='public'&&parseList(k.scopes).includes('licenses.use')))
 const guideSteps=computed(()=>[
- {done:!!active.value,title:'Turn on Licenses',note:'Project settings, Services.',to:link('settings'),label:'Open settings'},
+ {done:!!active.value,title:'Turn on Licenses',note:'Environment settings, Services.',to:link('settings'),label:'Open settings'},
  {done:appScope.value,title:'Give an app the licenses.use scope',note:hasApp.value?'Edit the app and tick Redeem and check licenses.':'Register the app first.',to:link('apps',hasApp.value?{}:{intent:'register'}),label:hasApp.value?'Open apps':'Register app'},
  {done:hasKey.value,title:'Create a public key with licenses.use',note:'The key (ecp_) ships inside the app. It is shown once.',to:link('keys',{intent:'issue'}),label:'Create key'},
  {done:data.value.licenses.length>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:'',label:'Issue license'}
@@ -135,13 +136,13 @@ async function save(password:string){
 <details class="sdk-disclosure"><summary>Show the Dart code</summary><CodeSnippet lang="dart" label="Check or redeem a license" :code="sdkCode"/></details>
 <small>Combined (account + device) licenses pass both the installation key and <code>accessToken</code>. A client-side check can be bypassed by a modified app: also check on your server for anything that must stay protected.</small>
 </details></section>
-<div class="empty" v-if="!active&&tab==='licenses'">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink>, then follow the steps above.</div>
+<div class="empty" v-if="!active&&tab==='licenses'">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Environment settings</RouterLink>, then follow the steps above.</div>
 <template v-else-if="active">
 <template v-if="tab==='licenses'">
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="Name, license ID or user" aria-label="Search licenses" maxlength="80">
-<button>Search</button><button type="button" @click="op='policy'">License policy</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">Issue license</button></form>
+<button>Search</button><button type="button" @click="op='policy'">License policy</button><PageAction><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">Issue license</button></PageAction></form>
 <p class="hint">Licenses belong to the environment. The selected app decides which users you can bind.</p>
-<Grid :rows="data.licenses" :secondary="['Features','Devices']" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
+<Grid :rows="data.licenses" :secondary="['Features','Devices']" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="ui-btn-quiet" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
 <div v-if="ctx.offset||data.more" class="tools"><small v-if="data.licenses.length" role="status">Showing {{ctx.offset+1}} to {{ctx.offset+data.licenses.length}}</small><button v-if="ctx.offset" @click="search(ctx.offset-25)">Previous</button><button v-if="data.more" @click="search(ctx.offset+25)">Next</button></div>
 </template>
 <section v-if="tab==='trials'" class="ui-card guide" aria-labelledby="trial-h"><h2 id="trial-h">Free trials</h2>
@@ -180,7 +181,7 @@ async function save(password:string){
 <template v-if="op==='issue'">
 <fieldset class="mode-pick"><legend>What does the license belong to?</legend>
 <label class="check radio-card" v-for="(title,key) in names" :key="key"><input type="radio" name="mode" :value="key" v-model="f.mode" :disabled="key!=='device'&&!service('auth')" @change="f.mode==='device'&&(f.seats=1);f.mode==='account'&&(f.hardware='off')"><span>{{title}}<small>{{modeInfo[key]}}</small></span></label>
-<small v-if="!service('auth')">Turn on Authentication in Project settings to bind licenses to users.</small></fieldset>
+<small v-if="!service('auth')">Turn on Authentication in Environment settings to bind licenses to users.</small></fieldset>
 <label>License name<input required name="label" v-model.trim="f.label" maxlength="80" placeholder="Pro license"></label>
 <label v-if="f.mode!=='device'">User<select v-model="f.subject" name="subject"><option value="">First user who redeems the code</option><option v-for="u in data.users" :key="u.id" :value="u.id">{{u.email}} {{u.verified?'':' · unconfirmed'}}</option></select></label>
 <template v-if="f.mode!=='account'"><label>Hardware ID<select v-model="f.hardware" name="hardware"><option value="off">No fingerprint</option><option value="required">Bind on redeem</option><option value="pinned">Pinned fingerprint</option></select></label>

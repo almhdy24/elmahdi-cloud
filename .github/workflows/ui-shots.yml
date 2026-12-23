@@ -1,0 +1,53 @@
+# Console screenshots for visual review (Chromium runs here, never on the owner's phone). Uses a throwaway test installation
+# with seeded demo data; never contacts a deployed server. Download the "ui-shots" artifact from the run.
+name: ui-shots
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ui/**', 'ci/ui-screenshots']
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: sodium, pdo_sqlite, sqlite3, intl, mbstring, fileinfo, openssl, curl
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: API dependencies
+        working-directory: api.almhdy24.com
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Build the console
+        working-directory: panel.almhdy24.com
+        run: npm ci && npx vite build
+      - name: Throwaway installation with demo data
+        run: php tools/init.php test sandbox Sandbox && php tools/ui-seed.php
+      - name: Start API and console
+        run: |
+          (cd api.almhdy24.com && EC_PREVIEW=test env 'app.baseURL=http://127.0.0.1:8788/' 'app.forceGlobalSecureRequests=false' php -S 127.0.0.1:8788 -t public public/index.php > ../api.log 2>&1 &)
+          php -S 127.0.0.1:8787 -t panel.almhdy24.com/dist > panel.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8788/api/v1/health >/dev/null && curl -sf http://127.0.0.1:8787/ >/dev/null && break; sleep 1; done
+          echo "health: $(curl -s http://127.0.0.1:8788/api/v1/health)"; echo "ready: $(curl -s http://127.0.0.1:8788/api/v1/health/ready)"
+          curl -s -o /dev/null -w "owner/view without session: %{http_code}\n" -X POST -H 'X-Cloud-Console: 1' -H 'Origin: http://127.0.0.1:8787' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8788/api/v1/owner/view
+      - name: Playwright (CI only, outside the panel's dependencies)
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+      - name: Screenshots
+        run: PLAYWRIGHT_DIR=/tmp/pw node test/ui-shots.mjs shots && cat shots/problems.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: |
+            shots/
+            api.log
+          retention-days: 14

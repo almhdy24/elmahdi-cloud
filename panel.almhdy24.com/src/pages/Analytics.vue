@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {formatQty} from '../format'
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
 import Sheet from '../components/ui/Sheet.vue'
@@ -37,7 +38,10 @@ const days=computed(()=>grouped('day'))
 const apps=computed(()=>grouped('app').sort((a,b)=>b.requests-a.requests))
 const current=computed(()=>report.value.app||'All apps')
 const columns=['API requests','Events','AI requests','AI errors','Tokens in / out','AI cost (estimate)']
-const cells=(r:Metrics)=>[r.requests,r.events,r.ai,r.failures,(r.input??0)+' / '+(r.output??0),usd(r.cost)]
+const metricTypes=['text',...columns.map(()=>'number')] as ('text'|'number')[]
+// Only the selected environment exposes its apps' budgets.
+const budgetOff=computed(()=>data.value.apps.length>0&&data.value.apps.every(a=>a.ai_budget===0))
+const cells=(r:Metrics,off=false)=>[r.requests,r.events,r.ai,r.failures,(r.input??0)+' / '+(r.output??0),off&&r.cost===0?formatQty(0,0,'','blocked'):usd(r.cost)]
 async function apply(offset=0,event=''){
  await run(async()=>{
   const filter=offset===0&&!event?{from:from.value,to:to.value,app:app.value}:{from:report.value.from,to:report.value.to,app:report.value.app}
@@ -64,12 +68,12 @@ function range(length:number){
 <template v-if="ins"><h2>Active installations</h2>
 <p class="hint">Installations that sent at least one event with their installation key (<code>trackEvents(..., installationKey: ...)</code>). Counted once a day; only an HMAC of the key is stored.</p>
 <dl class="facts"><dt>Latest day</dt><dd>{{activeTotals.latest?activeTotals.latest.active+' active ('+activeTotals.latest.day+')':'No data yet'}}</dd><dt>New in this period</dt><dd>{{activeTotals.new}}</dd></dl>
-<Grid :rows="ins.active" :headers="['Day','Active','New']" :cells="r=>[r.day,r.active,r.new]" empty="No installation sent events with its key in this period."/></template>
+<Grid :column-types="['text','number','number']" :rows="ins.active" :headers="['Day','Active','New']" :cells="r=>[r.day,r.active,r.new]" empty="No installation sent events with its key in this period."/></template>
 <h2>Usage by app</h2>
-<Grid :headers="['App',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="No activity in this period. Check that the app uses a valid key."/>
+<Grid :column-types="metricTypes" :headers="['App',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="No activity in this period. Check that the app uses a valid key."/>
 <small>Cost is an estimate from route prices and may include requests without confirmed usage.</small>
 <h2>Daily activity</h2>
-<Grid :headers="['Day',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="No active days in this period."/>
+<Grid :column-types="metricTypes" :headers="['Day',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="No active days in this period."/>
 <h2>Custom events</h2>
 <div class="tools"><input v-if="report.events.length" type="search" v-model.trim="search" placeholder="Search this page" aria-label="Search events"></div>
 <Grid :rows="report.events.filter(e=>String(e.name).includes(search.toLowerCase()))" :headers="ins?['Event','Count','Unique installations','Last seen']:['Event','Count','Last seen']" :cells="r=>ins?[r.name,r.total,uniques.get(r.name)??'—',r.latest]:[r.name,r.total,r.latest]" empty="No matching events. To send events, add the events.write scope and call track." inline v-slot="{row}">
@@ -80,7 +84,7 @@ function range(length:number){
 <Grid :rows="ins.retention" :headers="['First day','Installations','Day 1','Day 7']" :cells="r=>[r.day,r.size,pct(r.d1,r.size),pct(r.d7,r.size)]" empty="No new installations in this period."/>
 <h2>Funnel</h2>
 <p class="hint">Installations that did each step for the first time on or after the day of the previous step, starting in this period.</p>
-<form class="tools filters" @submit.prevent="runFunnel"><label v-for="(_,i) in funnel" :key="i">Step {{i+1}}<select v-model="funnel[i]"><option value="">{{i<2?'Choose an event':'None'}}</option><option v-for="e in report.events" :key="e.name" :value="e.name">{{e.name}}</option></select></label>
+<form class="tools filters funnel" @submit.prevent="runFunnel"><label v-for="(_,i) in funnel" :key="i">Step {{i+1}}<select v-model="funnel[i]"><option value="">{{i<2?'Choose an event':'None'}}</option><option v-for="e in report.events" :key="e.name" :value="e.name">{{e.name}}</option></select></label>
 <button type="button" v-if="funnel.length<5" @click="funnel.push('')">Add step</button><button class="primary" :disabled="busy">Show funnel</button></form>
 <p v-if="funnelError" class="danger" role="alert">{{funnelError}}</p>
 <Grid v-if="steps.length" :rows="steps" :headers="['Step','Installations','Of first step','Of previous step']" :cells="r=>[r.name,r.count,r.ofFirst,r.ofPrevious]"/></template>
@@ -100,6 +104,6 @@ function range(length:number){
 <h3>By app version</h3><Grid :rows="ins.versions" :headers="['Version','Count']" :cells="r=>[r.version,r.count]" empty="No version was sent with this event."/></template></Dialog>
 <div v-if="report.offset||report.more" class="tools"><small v-if="report.rows.length" role="status">Showing {{report.offset+1}} to {{report.offset+report.rows.length}}</small><button v-if="report.offset" @click="from=report.from;to=report.to;app=report.app;apply(report.offset-50)">Previous</button><button v-if="report.more" @click="apply(report.offset+50)">Next</button></div>
 <h2>Compare environments</h2><p class="hint">Total of all apps in the project for this period.</p>
-<Grid :rows="report.environments" :headers="['Environment',...columns]" :cells="r=>[r.env,...cells(r)]" inline v-slot="{row}">
-<button v-if="row.env!==ctx.env" @click="choose(ctx.project,row.env)">Open</button><span v-else>Current</span></Grid>
+<Grid :column-types="metricTypes" :rows="report.environments" :headers="['Environment',...columns]" :cells="r=>[r.env,...cells(r,r.env===ctx.env&&budgetOff)]" inline v-slot="{row}">
+<button v-if="row.env!==ctx.env" @click="choose(ctx.project,row.env)">Open</button><span v-else class="action-label">Current</span></Grid>
 </div></template>

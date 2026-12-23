@@ -69,7 +69,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
 </section>
 <template v-else>
  <InlineBanner tone="info">The relay forwards encrypted batches between the devices of one business. It cannot read them: it sees only group and device ids, sizes and times. A device needs a public key with <code>sync.use</code>; turning the scope on in Apps never changes keys you already issued.</InlineBanner>
- <InlineBanner v-if="!licensesOn" tone="warn">Licenses are off in this environment, so no device can create or join a sync group (the relay checks the license or trial of the installation). Turn Licenses on in Project settings.</InlineBanner>
+ <InlineBanner v-if="!licensesOn" tone="warn">Licenses are off in this environment, so no device can create or join a sync group (the relay checks the license or trial of the installation). Turn Licenses on in Environment settings.</InlineBanner>
  <label v-if="apps.length>1">App<select v-model="app" aria-label="App"><option v-for="a in apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
  <p v-if="ss.problem" class="warning" role="alert">{{ss.problem}} <button type="button" @click="loadSync(app)">Retry</button></p>
  <div v-if="!ss.loaded&&!ss.problem" class="page-skeleton"><Skeleton :lines="3" height="48px"/></div>
@@ -130,7 +130,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
    <label>Quota per group (MiB)<input v-model.number="form.group_quota_mb" type="number" :min="ss.ranges.group_quota_mb[1]" :max="ss.ranges.group_quota_mb[2]" step="1" required>
     <small class="hint">Batches above it are refused with <code>group_quota</code>.</small></label>
    <label>Quota for the whole app (MiB)<input v-model.number="form.app_quota_mb" type="number" :min="ss.ranges.app_quota_mb[1]" :max="ss.ranges.app_quota_mb[2]" step="1" required>
-    <small class="hint">Batches and snapshots of every group. Keep it well inside your hosting quota (Usage and disk).</small></label>
+    <small class="hint">Batches and snapshots of every group. Keep it well inside your hosting quota (Hosting and disk).</small></label>
    <p v-if="problem" class="danger" role="alert">{{problem}}</p>
    <div class="actions"><button class="primary" :disabled="busy||!!problem||!dirty">Save settings</button><button type="button" :disabled="!dirty" @click="fill">Discard changes</button></div>
    </fieldset>
