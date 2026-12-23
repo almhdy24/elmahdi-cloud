@@ -31,7 +31,7 @@ verify(!str_contains(file_get_contents($root.'owner.php'),$p[1]),'plain password
 verify(decoct(fileperms($root.'owner.php')&0777)==='640' && !glob($root.'owner.php.*'),'mode 640, no temp file left');
 $db=Control::open($root);
 // On a MySQL console the tool does not touch the database: it prints the two SQL lines for phpMyAdmin instead.
-if (Control::configured()!==null) verify(str_contains($out,'DELETE FROM sessions;') && str_contains($out,'UPDATE owner SET step=-1;'),'MySQL: prints the SQL for phpMyAdmin');
+if (Control::configured()!==null) verify(str_contains($out,'DELETE FROM sessions;') && str_contains($out,'UPDATE owner SET step=-1;'),'MySQL: prints the SQL for phpMyAdmin: '.$out);
 else verify($db->one('SELECT count(*) n FROM sessions')['n']===0 && $db->one('SELECT step FROM owner')['step']===-1,'every session ended, step reset');
 verify(!glob($root.'rate-*'),'rate-limit counters cleared');
 // Password only: the authenticator seed stays.

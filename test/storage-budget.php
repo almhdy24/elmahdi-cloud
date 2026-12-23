@@ -124,7 +124,7 @@ if (App\Cloud\Control::configured()===null) {
 }
 
 // ---- 3. uploads: limits above 20 MiB, the data-store ceiling, the safety margin ------------------------------------------------------
-$budget->save($pid,['version'=>0,'enabled'=>true,'quota_mb'=>2048,'reserve_mb'=>200,'share_pct'=>67,'margin_mb'=>100]);
+$budget->save($pid,['version'=>$budget->settings()['version'],'enabled'=>true,'quota_mb'=>2048,'reserve_mb'=>200,'share_pct'=>67,'margin_mb'=>100]);
 $settings(100);
 $save('alpha',['local_mb'=>45]);
 StorageBudget::apply($control);
