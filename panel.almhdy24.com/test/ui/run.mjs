@@ -811,6 +811,21 @@ for(const fx of ['full.json','no-apps.json']){
  api.ctx.project='another'
  expect(!s.syncState.loaded&&!b.backupState.loaded&&!p.pushState.messages.length,'clear previous project')
 }
+// Functional regressions
+async function setupPage(component,props={}){
+ let state
+ const wrapped={...component,setup(p,c){state=component.setup({...p,...props},c);return state}}
+ await renderObj(wrapped,'apps',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')))
+ return state
+}
+{
+ const Wizard=(await load('/components/AddAppWizard.vue')).default
+ const w=await setupPage(Wizard,{preset:{step:3,form:{platform:'server',name:'Srv',app:'srv-app',client:'srv-app',scopes:['mail.send']}}})
+ const calls=[]
+ globalThis.fetch=async url=>{calls.push(url.split('/').pop());return reply(200,{ok:true,selected:{project:'demo',env:'test'}})()}
+ await w.register()
+ cases++;if(w.step.value!==4||w.key.value||calls.join()!=='application,view')fail('server-only registration must finish and refresh without a key')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

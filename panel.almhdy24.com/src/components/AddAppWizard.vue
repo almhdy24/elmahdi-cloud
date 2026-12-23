@@ -31,10 +31,10 @@ async function register(){
   daily:1000,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0,local_mb:5,allowed_backends:backends,default_storage:backends[0]??null}
  const r=await run(()=>request<{secret?:string}>('application',{...ctx,version:view.value?.selected.version,...body,password:password.value})).catch(()=>undefined) as {secret?:string}|undefined
  password.value=''
- if(!r?.secret)return
- key.value=r.secret
- await refresh()
+ if(!r)return
+ key.value=r.secret||''
  step.value=4
+ await refresh()
 }
 function close(){
  if(busy.value)return
