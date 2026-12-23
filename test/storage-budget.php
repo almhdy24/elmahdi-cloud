@@ -130,6 +130,7 @@ $alpha=$projects->platform()->app($pid,'alpha');
 StorageBudget::$freeProbe=fn()=>10*1024*MIB;
 $blob=str_repeat('x',5*MIB);
 for ($i=0;$i<9;$i++) Data::put($store,'u1','f'.$i,'','application/octet-stream',$blob,100,$alpha);
+clearstatcache();   // PHP 8.3 may keep the size seen before the writes (C16)
 $size=filesize($store->path);
 verify($size>40*MIB,'a data store grew past the old 40 MiB ceiling ('.round($size/MIB).' MiB)');
 verify(refused(fn()=>Data::put($store,'u1','x','','application/octet-stream',$blob,100,$alpha),'quota'),'the 46th MiB is refused by the app limit (45)');
