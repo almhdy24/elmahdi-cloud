@@ -28,6 +28,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | Cleanup 1 | align Analytics comparisons and keep Current together | local checks passed | this commit | Browser review pending. |
 | Cleanup 2 | stack Analytics funnel selectors on narrow phones | local checks passed | this commit | Browser review pending. |
 | Cleanup 3 | keep Remote Config publish feedback with the revision | local checks passed | this commit | Browser review pending. |
+| Cleanup 4 | align Settings sections and disable unchanged saves | local checks passed | this commit | Browser review pending. |
 | Redesign 7 | use blue identity and reserve amber for production and warnings | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 6 | focus Overview on service state and urgent issues | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 5 | group services by workflow and localize app scope | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
@@ -282,6 +283,7 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 
 ### Manual checks for the owner (ui/redesign, 24 Dec 2026)
 
+- [ ] Check Settings widths, row separators and stacked phone actions. Edit and discard to check Save.
 - [ ] Check Publish and the revision summary before and after a draft edit.
 - [ ] Check all funnel prompts at 360px and the date filters in two columns.
 - [ ] Compare environments with and without activity. Check Current on one line, aligned numbers and zero budgets.

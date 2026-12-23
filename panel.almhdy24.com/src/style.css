@@ -100,7 +100,9 @@ aside>*,nav{flex-shrink:0}
 .analytics td{font-variant-numeric:tabular-nums}
 .danger-action{background:var(--danger);color:var(--surface);border-color:var(--danger)}
 .danger-zone h2{margin-block-start:0}
-.danger-zone .row{margin-block:var(--space-3) 0}
+.danger-zone .row{display:grid;grid-template-columns:minmax(0,1fr) auto;margin-block:0;padding-block:var(--space-3)}
+.danger-zone .row+.row{border-block-start:1px solid var(--line)}
+.danger-zone .row p{margin:0;overflow-wrap:anywhere}
 #env.env{display:inline-block;padding:3px var(--space-2);border-radius:6px;font-weight:500;background:var(--line);color:inherit}
 .prod-band+aside{inset-block-start:38px}
 .refresh-bar{position:sticky;inset-block-start:0;block-size:3px;z-index:2;background:var(--line);overflow:hidden;margin-block-end:-3px}
@@ -481,13 +483,17 @@ nav.tabs a[aria-current=page]{font-weight:500;color:var(--accent);border:0}
 .surface{padding:var(--space-4);min-inline-size:0;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .scope-picker{padding:10px var(--space-3);margin-block:18px 10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .scroll{overflow:auto;margin-block:0 14px;max-block-size:none;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
-#settings{max-inline-size:740px;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
+.settings-sections{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);max-inline-size:740px}
+.settings-sections .tools{align-items:end;padding-block:0}
+.settings-sections .tools>button{margin-inline-start:0}
+.settings-sections .tools label{margin-block:0;min-inline-size:0}
+#settings{min-inline-size:0;padding:var(--space-4);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .empty{padding:var(--space-6) 10px;text-align:center;padding-block:28px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .status-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;margin-block-end:var(--space-3);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .snippet-box{margin:var(--space-2) 0;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none}
 .ui-card{min-inline-size:0;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none;padding:var(--space-5)}
 .ui-card-title{font-size:var(--type-section);line-height:24px;font-weight:500;margin-block:0 var(--space-3)}
-.danger-zone{padding:var(--space-4);margin-block-start:28px;max-inline-size:740px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none;border-color:var(--danger)}
+.danger-zone{padding:var(--space-4);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:none;border-color:var(--danger)}
 .ui-card[data-tone=danger]{border-color:var(--danger)}
 .ui-card[data-tone=warn]{border-color:var(--warn-line)}
 .login-box{max-inline-size:100%;padding:clamp(20px,5vw,36px);background:var(--surface);border:1px solid var(--outline);box-shadow:none;border-radius:var(--radius-dialog)}
@@ -754,7 +760,7 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
  .workspace>.scroll tbody{border:0}
  .scroll td button{min-block-size:44px}
  .tools input[type=search]{max-inline-size:100%}
- .danger-zone .row{align-items:start;flex-direction:column}
+ .danger-zone .row{grid-template-columns:minmax(0,1fr);justify-items:start}
  .workspace>.scroll tr{border-radius:0;border:0;border-block-end:1px solid var(--line);background:var(--surface);padding:var(--space-2) var(--space-3);margin:0;box-shadow:none}
  .workspace>.scroll{border:none;background:var(--surface);border-radius:var(--radius-control);box-shadow:var(--elev);overflow:hidden}
  .scroll td::before{content:attr(data-label);color:var(--muted);text-align:start;flex-shrink:0;font-size:var(--type-small);min-inline-size:70px}
