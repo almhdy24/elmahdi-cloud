@@ -13,25 +13,29 @@ const sections=['overview','apps','keys','config','licenses','auth','database','
 const dark=new Set(['overview','apps','keys','settings'])
 const browser=await chromium.launch()
 const problems=[]
+// Sign in once: a one-time code is accepted only once (replay protection), so every pass reuses this session.
+const first=await browser.newContext({viewport:{width:1366,height:900}})
+const signin=await first.newPage()
+const failed=[];signin.on('requestfailed',r=>failed.push(r.method()+' '+r.url()+' '+(r.failure()?.errorText||'')))
+signin.on('console',m=>{if(m.type()==='error')failed.push('console: '+m.text().slice(0,300))})
+await signin.goto('http://127.0.0.1:8787/')
+await signin.locator('[name="password"]').fill(login[2])
+await signin.locator('[name="otp"]').fill(otp())
+await signin.locator('#signin [type="submit"], #signin button.primary, #signin button').first().click()
+try{await signin.waitForURL(/#\/p\//,{timeout:20000})}
+catch(e){
+ await signin.screenshot({path:path.join(out,'login-failure.jpg'),fullPage:true,type:'jpeg',quality:60})
+ fs.writeFileSync(path.join(out,'login-failure.txt'),'url: '+signin.url()+'\n\n'+(await signin.locator('body').innerText()).slice(0,3000)+'\n\nfailed requests and console errors:\n'+failed.join('\n')+'\n')
+ throw e
+}
+const env=new URL(signin.url()).hash.split('/').slice(2,4).join('/')
+const session=await first.storageState()
+await first.close()
 for(const [name,viewport] of [['desktop',{width:1366,height:900}],['phone',{width:360,height:780}]]){
  for(const scheme of ['light','dark']){
-  const ctx=await browser.newContext({viewport,colorScheme:scheme,deviceScaleFactor:1})
+  const ctx=await browser.newContext({viewport,colorScheme:scheme,deviceScaleFactor:1,storageState:session})
   const page=await ctx.newPage()
   page.on('pageerror',e=>problems.push(name+'/'+scheme+': '+e.message))
-  const failed=[];page.on('requestfailed',r=>failed.push(r.method()+' '+r.url()+' '+(r.failure()?.errorText||'')))
-  page.on('console',m=>{if(m.type()==='error')failed.push('console: '+m.text().slice(0,300))})
-  await page.goto('http://127.0.0.1:8787/')
-  await page.locator('[name="password"]').fill(login[2])
-  await page.locator('[name="otp"]').fill(otp())
-  await page.locator('#signin [type="submit"], #signin button.primary, #signin button').first().click()
-  try{await page.waitForURL(/#\/p\//,{timeout:20000})}
-  catch(e){
-   // Leave evidence for the next attempt instead of a bare timeout.
-   await page.screenshot({path:path.join(out,'login-failure-'+name+'-'+scheme+'.jpg'),fullPage:true,type:'jpeg',quality:60})
-   fs.writeFileSync(path.join(out,'login-failure.txt'),'url: '+page.url()+'\n\n'+(await page.locator('body').innerText()).slice(0,3000)+'\n\nfailed requests and console errors:\n'+failed.join('\n')+'\n')
-   throw e
-  }
-  const env=new URL(page.url()).hash.split('/').slice(2,4).join('/')
   for(const s of sections){
    if(scheme==='dark'&&!dark.has(s))continue
    await page.goto('http://127.0.0.1:8787/#/p/'+env+'/'+s)
