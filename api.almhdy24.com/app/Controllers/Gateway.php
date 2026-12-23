@@ -18,6 +18,15 @@ final class Gateway extends BaseController
     public const SYNC_DAILY=100000;
     /** Unsigned pairing calls (pair/post, pair/get) per app per day, on `sync.pair`. A flood can only delay pairing. */
     public const SYNC_PAIR_DAILY=2000;
+    /**
+     * Requests per minute for one app across all its users (D2): 10 times its average rate, at least 1,200 (the old fixed value,
+     * so small apps are unchanged) and at most 20,000. An app allowed 1,000,000 a day gets about 6,900 a minute for peaks.
+     */
+    public static function appMinute(array $app): int
+    {
+        return max(1200, min(20000, intdiv((int)$app['daily'] * 10, 1440)));
+    }
+
     /** Sync requests per address and minute that may fail before the device signature is accepted. */
     public const SYNC_FAIL_PER_MINUTE=30;
 
@@ -256,7 +265,7 @@ final class Gateway extends BaseController
             // Licence checks, config and flags have a counter of their own, so other services can never lock them out (A2).
             if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
             else $meter->reserve('requests',$app['daily']);
-            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
             if ($service==='events') return $meter->events($in);
             if ($service==='crash') return (new Crashes($this->projects->db))->report($app,$in);
             if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
@@ -464,7 +473,7 @@ final class Gateway extends BaseController
         $meter=function (bool $signed) use ($app,$p,$slug,&$metered): void {
             $metered=true;
             (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
-            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
         };
         Fault::check(Ed25519::available(),'unavailable',503);
         $body=(string)$this->request->getBody();

@@ -6,6 +6,8 @@ namespace App\Cloud;
 /** Per-environment registry for registered Apps. */
 final class Platform
 {
+    /** Highest daily request allowance of one app (D1: about 20,000 installs need 60,000 to 100,000 a day, with headroom). */
+    public const DAILY_MAX = 1000000;
     public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','push.register','ai.use','mail.send','flags.read','feedback.write','backup.use','sync.use'];
     public const PLATFORMS=['android','ios','web','macos','windows','linux','server','other'];
 
@@ -149,7 +151,7 @@ final class Platform
             ai_budget=excluded.ai_budget,mail_daily=excluded.mail_daily',[
             $pid,$slug,Fault::text($in['name']??'',80),$in['platform'],Fault::text($in['client']??'',180,true),$origin,
             (int)$in['enabled'],json_encode(array_values(array_unique($scopes))),
-            self::number($in,'daily',1,100000),self::number($in,'storage_mb',0,10240),
+            self::number($in,'daily',1,self::DAILY_MAX),self::number($in,'storage_mb',0,10240),
             self::number($in,'ai_daily',0,5000),self::number($in,'ai_budget',0,100000000),
             self::number($in,'mail_daily',0,500),(int)$shareAuth,(int)$shareData]);
         StoragePolicy::save($this->db,$pid,$slug,$in);

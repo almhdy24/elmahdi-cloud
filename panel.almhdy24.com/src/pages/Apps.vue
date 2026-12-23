@@ -51,7 +51,7 @@ const computedMax=computed(()=>sb.value?(f.value.edit?(sb.value.apps[f.value.app
 const localMax=computed(()=>fieldMax(computedMax.value,ownLimit.value))
 const localWhy=computed(()=>whyMax(sb.value,computedMax.value,ownLimit.value))
 const localLeft=computed(()=>Math.max(0,localMax.value-(Number(f.value.local_mb)||0)))
-const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = disabled)',0,5000],['ai_budget','AI budget (µUSD, 0 = disabled)',0,100000000],['mail_daily','Emails (0 = disabled)',0,500]] as const
+const limits=[['daily','API requests',1,1000000],['ai_daily','AI requests (0 = disabled)',0,5000],['ai_budget','AI budget (µUSD, 0 = disabled)',0,100000000],['mail_daily','Emails (0 = disabled)',0,500]] as const
 </script>
 <template>
 <div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="wizard=true">Add app</button></div>
@@ -96,7 +96,7 @@ const limits=[['daily','API requests',1,100000],['ai_daily','AI requests (0 = di
 <option v-for="b in f.allowed_backends" :key="b" :value="b">{{b==='local'?'Local':'Cloudflare R2'}}</option></select></label>
 <small>{{localHint}} Cloudflare R2 needs a provider.</small><p v-for="w in (sb?.warnings||[]).filter(x=>x in warningText)" :key="w" class="warning" role="status">{{warningText[w]}}</p></fieldset>
 <Scopes :options="data.allowed_scopes.filter(s=>!storageScopes.includes(s))" :descriptions="scopeInfo" v-model="f.scopes"/>
-<h3 class="form-group">Daily limits</h3><p>Counted per day in UTC. 1,000,000 µUSD = 1 USD.</p>
+<h3 class="form-group">Daily limits</h3><p>Counted per day in UTC. 1,000,000 µUSD = 1 USD.</p><p class="hint">Sizing API requests: plan on about 10 calls per active user a day. An app with 20,000 installs needs roughly 60,000 to 100,000. Licenses, config and flags have their own allowance of the same size, and sync has its own, so they never use this one up. Up to 1,000,000.</p>
 <div class="split"><label v-for="[key,title,min,max] in limits" :key="key">{{title}}<input dir="ltr" type="number" :min="min" :max="max" required v-model.number="f[key]"></label></div>
 <small>{{f.edit?'Issue a new key for any scopes you add.':'The public key is shown once after you save.'}} The <code>mail.send</code> scope needs a server key.</small>
 </Dialog>
