@@ -50,6 +50,9 @@ try {
     $control->query('DROP TABLE key_meta');
     $fresh=new Projects($control,$root);
     verify($fresh->authorize($p,$plain,'config','config.read',$app)==='public','authorize works without key_meta');
+    verify(!$control->has('table','key_meta'),'an app request never creates key_meta (the console schema is not changed by app traffic)');
+    $fresh->handle('view',['project'=>'shop','env'=>'prod','section'=>'keys']);
+    verify($control->has('table','key_meta'),'the owner key list creates it');
     echo "PASS key labels and last use: listed, recorded hourly, renamed, kept on rotate, optional table\n";
 } finally {
     foreach (glob($root.'*') as $f) unlink($f);

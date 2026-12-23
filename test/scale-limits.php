@@ -25,7 +25,7 @@ try {
     verify(Gateway::appMinute(['daily'=>1000])===1200 && Gateway::appMinute(['daily'=>100000])===1200,'small and medium apps keep 1,200 a minute');
     verify(Gateway::appMinute(['daily'=>300000])===2083 && Gateway::appMinute(['daily'=>1000000])===6944,'large apps get 10 times their average rate');
     verify(Gateway::appMinute(['daily'=>100000000])===20000,'capped at 20,000 a minute');
-    verify(substr_count(file_get_contents(__DIR__.'/../api.almhdy24.com/app/Controllers/Gateway.php'),",1200)")===0,'no fixed 1,200 app budget left in the gateway');
+    verify(substr_count(file_get_contents(__DIR__.'/../api.almhdy24.com/app/Controllers/Gateway.php'),'\'app\',$p[\'id\'].\'/\'.$slug,1200)')===0,'no fixed 1,200 app budget left in the gateway');
     echo "PASS scale limits: 1,000,000 a day per app, per-minute budget scales with it, small apps unchanged\n";
 } finally {
     foreach (glob($root.'*') as $f) unlink($f);

@@ -14,9 +14,10 @@ final class KeyMeta
     /** last_used is rewritten at most this often, so a busy key costs one indexed read per request, not a write. */
     public const TOUCH_EVERY = 3600;
 
-    public static function ready(Db $db): bool
+    /** Owner actions create the table on SQLite; app requests never change the console schema ($create false). */
+    public static function ready(Db $db, bool $create = true): bool
     {
-        if ($db instanceof Store) $db->query('CREATE TABLE IF NOT EXISTS key_meta(kid TEXT PRIMARY KEY,label TEXT NOT NULL DEFAULT \'\',last_used INTEGER)');
+        if ($create && $db instanceof Store) $db->query('CREATE TABLE IF NOT EXISTS key_meta(kid TEXT PRIMARY KEY,label TEXT NOT NULL DEFAULT \'\',last_used INTEGER)');
         return $db->has('table', 'key_meta');
     }
 
@@ -31,7 +32,7 @@ final class KeyMeta
     public static function touch(Db $db, string $kid): void
     {
         try {
-            if (!self::ready($db)) return;
+            if (!self::ready($db, false)) return;
             $now = time();
             $row = $db->one('SELECT last_used FROM key_meta WHERE kid=?', [$kid]);
             if ($row && $row['last_used'] !== null && (int)$row['last_used'] > $now - self::TOUCH_EVERY) return;
