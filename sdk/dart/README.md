@@ -219,3 +219,25 @@ await backup.delete(name: 'settings', version: 1);         // or every version o
 ```
 
 `expectedVersion` (the version you last read, `0` for none) turns a lost update into `CloudError.isVersionConflict` with `currentVersion`; nothing is written. The server keeps the newest few versions per name (3 by default). Other typed errors: `isBackupTooLarge`, `isBackupQuota`, `isBackupDisabled`, `isBackupChecksum`, `isBackupNotAllowed`. A failed `put` never damages the previous version; retry a timeout with the same `idempotencyKey`. Deleting the account removes the backups.
+
+## Events with properties, and redeem retries (2.4.0)
+
+Additive; nothing existing changed. `track(['app_open'])` works as before.
+
+```dart
+final app = CloudApp.fromConfig(config, version: '1.6.2+38');
+await app.trackEvents([
+  const CloudEvent('app_open'),
+  const CloudEvent('purchase', {'plan': 'pro', 'trial': true}),
+], installationKey: installationKey);   // the same secret per installation as for licenses
+```
+
+At most 25 events per call and 5 flat properties each (string up to 64 characters, number or bool); bad names or properties
+throw `ArgumentError` before sending. The app version is sent when it is a dotted number with an optional `+build`. With the
+installation key the console shows daily active installations, unique installations per event, retention and funnels; the
+server stores only an HMAC of the key. **Properties need a server from 23 Dec 2026 (commit 4407532) or later**: an older
+server answers `invalid_event` (422) to an event with properties. Plain events are fine on any server.
+
+`CloudLicenses.redeem` is now safe to retry after a network error: it sends an `Idempotency-Key` derived from the code and the
+installation (or account), and on `invalid_invite` it checks the license before throwing, so a code this installation already
+redeemed is not reported as wrong. No change is needed in the app.
