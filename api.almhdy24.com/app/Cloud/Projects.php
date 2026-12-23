@@ -186,6 +186,16 @@ final class Projects
                 'backups'=>array_map(static fn($file)=>['created'=>filemtime($file),'digest'=>hash_file('sha256',$file)]+self::counts($file),$this->backups($s['path']))],
                 $this->dataStores($p+['id'=>$id]));
         } elseif (in_array($section,['database','auth','storage'],true)) {
+            if ($target===null) {
+                // B2: at shared scope, name the apps whose own store holds this kind of data, so an empty page is not mistaken
+                // for missing data. Accounts of an app that shares them live in the shared store and are not listed.
+                $out['private_stores']=[];
+                foreach (array_slice($this->dataStores($p+['id'=>$id]),1) as $s) {
+                    if ($section==='auth' && $s['share_auth']) continue;
+                    $c=self::counts($s['path'].'.sqlite');
+                    if ($c[$section==='auth'?'users':($section==='database'?'documents':'files')]>0) $out['private_stores'][]=['app'=>$s['app'],'name'=>$s['name'],'users'=>$c['users'],'documents'=>$c['documents'],'files'=>$c['files']];
+                }
+            }
             $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
             $out['bytes'] = filesize($store->path);
             if ($section==='database') {
@@ -216,9 +226,9 @@ final class Projects
     {
         $out=[['app'=>null,'name'=>'Shared','path'=>$this->root.$p['id']]];
         if (!$this->platform()->installed()) return $out;
-        foreach ($this->db->rows('SELECT slug,name FROM apps WHERE pid=? AND share_data=0 ORDER BY slug',[$p['id']]) as $app) {
+        foreach ($this->db->rows('SELECT slug,name,share_auth FROM apps WHERE pid=? AND share_data=0 ORDER BY slug',[$p['id']]) as $app) {
             $path=$this->root.$p['id'].'_'.$app['slug'];
-            if (is_file($path.'.sqlite')) $out[]=['app'=>$app['slug'],'name'=>$app['name'],'path'=>$path];
+            if (is_file($path.'.sqlite')) $out[]=['app'=>$app['slug'],'name'=>$app['name'],'path'=>$path,'share_auth'=>(bool)$app['share_auth']];
         }
         return $out;
     }

@@ -39,10 +39,11 @@ export interface View {
  licenses:License[];trial_settings:TrialSetting[];trials:Trial[];more:boolean;events:{label:string;action:string;created:number}[]
  collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string}|null;backups?:{created:number;bytes:number;digest:string}[];bytes:number;used:number
  backup_stores:BackupStore[];backup_sets:BackupSet[]
+ private_stores:{app:string;name:string;users:number;documents:number;files:number}[]
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','backup_stores','backup_sets','deliveries','mail_usage','email_settings','projects','apps'] as const
+const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','backup_stores','backup_sets','private_stores','deliveries','mail_usage','email_settings','projects','apps'] as const
 /** One data store of the environment: the shared store (app null) or an app that keeps its data private. */
 export type BackupStore={app:string|null;name:string;has_data:boolean;backup:{created:number;bytes:number}|null}
 export type BackupCounts={users:number;documents:number;files:number;bytes:number}

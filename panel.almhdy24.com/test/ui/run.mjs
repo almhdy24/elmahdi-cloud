@@ -692,6 +692,23 @@ for(const fx of ['full.json','no-apps.json']){
  const old=await renderObj(comps.keys,'keys',raw);check('hostile keys before the migration (Arabic label)',old)
  ok(!/Never used|Add label/.test(old.html),'without key_meta (MySQL before the migration) no status guess and no label action')
 }
+// B2: the data scope is chosen on the page (also on a phone), and data kept by an app is pointed to from the shared scope.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'own',name:'Own',share_auth:0,share_data:0},{...base,slug:'shared',name:'Shared app',share_auth:1,share_data:1}]
+ raw.users=[];raw.private_stores=[{app:'own',name:'Own',users:3,documents:5,files:0}]
+ const r=await renderObj(Shell,'auth',raw)
+ check('auth with private stores',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/class="page-scope"/.test(r.html)&&/Data of/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
+ ok(/Some apps keep their own users, not shown here/.test(t)&&/Own \(3\)/.test(t)&&/app=own/.test(r.html),'points to the app that holds the users')
+ const d=await renderObj(Shell,'database',raw)
+ ok(/Some apps keep their own documents/.test(d.html.replace(/<[^>]*>/g,' '))&&/\(5\)/.test(d.html),'database too')
+ const sel=await renderObj(Shell,'auth',raw,{},'own')
+ ok(!/Some apps keep their own/.test(sel.html)&&/Private to this app/.test(sel.html),'with an app selected: no pointer, scope explained')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
