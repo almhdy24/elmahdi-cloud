@@ -1,3 +1,4 @@
+import {featureContext} from './featureContext'
 // Push notifications: state and calls for the Push tab. Uses request() and refresh() from api.ts and adds nothing to its exports.
 import {reactive,ref} from 'vue'
 import {ctx,request,refresh,view,run,inform,UiError} from './api'
@@ -13,6 +14,7 @@ export interface Preview {audience:number;installations:number;opted_out:number;
 export const defaultLimits:PushLimits={title_bytes:160,body_bytes:1200,data_keys:20,data_bytes:1800,link_bytes:400,ttl_min:60,ttl_max:2419200,ttl_default:86400,max_audience:5000,chunk:200,sends_per_day:50,recipients_per_day:20000,tokens_per_installation:3,topics_per_installation:20}
 export const pushState=reactive<{limits:PushLimits;messages:PushMessage[];more:boolean;next:number|null;summary:DeviceSummary|null;preview:Preview|null;current:PushMessage|null;loading:boolean;problem:string}>({
  limits:{...defaultLimits},messages:[],more:false,next:null,summary:null,preview:null,current:null,loading:false,problem:''})
+export const pushContext=featureContext(pushState)
 export const bytes=(s:unknown)=>typeof s==='string'?new TextEncoder().encode(s).length:0
 export const newKey=()=>'ui-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('')
 const scoped=()=>({project:ctx.project||undefined,env:ctx.env||undefined})
@@ -36,52 +38,64 @@ export function audienceText(a:Audience|undefined|null):string{
 }
 
 export async function loadDevices(app:string,extra:object={}){
+ const current=pushContext.begin('devices',app)
  if(!app)return
  try{
   const r=await request<Record<string,unknown>>('push-devices',{...scoped(),app,...extra})
+  if(!current())return
   limits(r)
   pushState.summary={app,total:Number(r.total)||0,enabled:Number(r.enabled)||0,opted_out:Number(r.opted_out)||0,installations:Number(r.installations)||0,
    platforms:{...numbers(r.platforms)} as Record<string,number>,topics:list(r.topics),devices:list(r.devices),more:!!r.more}
   pushState.problem=''
- }catch(e){pushState.problem=e instanceof Error?e.message:'Could not load devices.'}
+ }catch(e){if(current())pushState.problem=e instanceof Error?e.message:'Could not load devices.'}
 }
 export async function loadMessages(app='',before?:number){
+ const current=pushContext.begin('messages',app)
  try{
   const r=await request<Record<string,unknown>>('push-list',{...scoped(),app:app||undefined,before,limit:10})
+  if(!current())return
   limits(r)
   const rows=list<PushMessage>(r.messages)
   pushState.messages=before?[...pushState.messages,...rows]:rows
   pushState.more=!!r.more;pushState.next=typeof r.next_before==='number'?r.next_before:null
   pushState.current=pushState.messages.find(m=>m.state==='sending')||null
   pushState.problem=''
- }catch(e){pushState.problem=e instanceof Error?e.message:'Could not load messages.'}
+ }catch(e){if(current())pushState.problem=e instanceof Error?e.message:'Could not load messages.'}
 }
 let previewSeq=0
 /** Live audience count. Safe to call on every keystroke: only the latest answer is kept. */
 export async function dryRun(app:string,audience:Audience){
+ const current=pushContext.begin('preview',app)
  const seq=++previewSeq
  if(!app){pushState.preview=null;return}
  try{
   const r=await request<Record<string,unknown>>('push-send',{...scoped(),app,audience,dry_run:true})
   if(seq!==previewSeq)return
+  if(!current())return
   limits(r)
   pushState.preview={audience:Number(r.audience)||0,installations:Number(r.installations)||0,opted_out:Number(r.opted_out)||0,allowed:!!r.allowed}
- }catch(e){if(seq===previewSeq){pushState.preview=null;pushState.problem=e instanceof Error?e.message:''}}
+ }catch(e){if(current()&&seq===previewSeq){pushState.preview=null;pushState.problem=e instanceof Error?e.message:''}}
 }
 
 /** Starts a send. The first chunk goes out in this call; while `more` is true the owner presses Continue. */
 export async function startSend(body:object){
+ const current=pushContext.capture()
  const r=await request<Record<string,unknown>>('push-send',{...scoped(),version:view.value?.selected.version,...body},{'Idempotency-Key':newKey()})
+ if(!current())return
  afterChunk(r)
  await refresh()   // the project version moved
  return pushState.current
 }
 export async function continueSend(id:string){
+ const current=pushContext.capture()
  const r=await request<Record<string,unknown>>('push-send',{...scoped(),version:view.value?.selected.version,message:id,continue:true},{'Idempotency-Key':newKey()})
+ if(!current())return
  afterChunk(r)
 }
 export async function cancelSend(id:string){
+ const current=pushContext.capture()
  const r=await request<Record<string,unknown>>('push-send',{...scoped(),version:view.value?.selected.version,message:id,cancel:true})
+ if(!current())return
  afterChunk(r)
 }
 function afterChunk(r:Record<string,unknown>){

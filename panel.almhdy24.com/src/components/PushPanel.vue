@@ -3,15 +3,17 @@ import {ref,reactive,computed,watch,onMounted,onBeforeUnmount} from 'vue'
 import {data,date,ctx,link,isProd,typedFor,run,change,formatPlatform,relTime,busy} from '../api'
 import Grid from './Grid.vue'
 import Dialog from './Dialog.vue'
-import {pushState,loadDevices,loadMessages,dryRun,startSend,continueSend,cancelSend,guarded,bytes,newKey,audienceText,stateWord,type Audience,type PushMessage,type PushDevice} from '../push'
+import {pushContext,pushState,loadDevices,loadMessages,dryRun,startSend,continueSend,cancelSend,guarded,bytes,newKey,audienceText,stateWord,type Audience,type PushMessage,type PushDevice} from '../push'
 // Push tab of Notifications: devices, composer with a live audience count, preview, confirm, history, clean-up.
 const pushApps=computed(()=>data.value.apps.filter(a=>a.enabled&&a.scopes.includes('push.register')))
 const fcmReady=computed(()=>data.value.providers.some(r=>r.service==='fcm'&&r.enabled))
 const app=ref(pushApps.value.find(a=>a.slug===ctx.target)?.slug||pushApps.value[0]?.slug||'')
 const appName=computed(()=>data.value.apps.find(a=>a.slug===app.value)?.name||app.value)
 const lim=computed(()=>pushState.limits)
-const aud=reactive({type:'all',topic:'',platform:'android',min:'',max:'',account:'',installation:''})
-const form=reactive({title:'',body:'',link:'',ttl:86400,priority:'normal',rows:[] as {k:string;v:string}[]})
+const newAudience=()=>({type:'all',topic:'',platform:'android',min:'',max:'',account:'',installation:''})
+const aud=reactive(newAudience())
+const newForm=()=>({title:'',body:'',link:'',ttl:86400,priority:'normal',rows:[] as {k:string;v:string}[]})
+const form=reactive(newForm())
 const audience=computed<Audience>(()=>{
  switch(aud.type){
   case 'topic':return {type:'topic',topic:aud.topic.trim()}
@@ -52,14 +54,21 @@ const confirmOpen=ref(false)
 let timer=0
 function refreshPreview(){clearTimeout(timer);timer=window.setTimeout(()=>{if(audienceReady.value)dryRun(app.value,audience.value);else pushState.preview=null},250)}
 watch([app,()=>JSON.stringify(audience.value)],refreshPreview)
-watch(app,a=>{page.value=0;loadDevices(a,filters());loadMessages(a)})
+watch(app,a=>{
+ pushContext.reset(a)
+ confirmOpen.value=false;clean.open=false;page.value=0;search.value='';platform.value=''
+ Object.assign(aud,newAudience());Object.assign(form,newForm())
+ loadDevices(a,filters());loadMessages(a)
+},{flush:'sync'})
 onMounted(()=>{if(app.value){loadDevices(app.value);loadMessages(app.value);refreshPreview()}})
-onBeforeUnmount(()=>clearTimeout(timer))
+onBeforeUnmount(()=>{clearTimeout(timer);pushContext.reset()})
 // Any audience beyond a single installation asks for the owner password again (the server enforces the same rule).
 const needsPassword=computed(()=>audience.value.type!=='installation')
 const send=(password:string)=>run(async()=>{
+ const current=pushContext.capture()
  await startSend({app:app.value,...(needsPassword.value?{password}:{}),audience:audience.value,title:form.title.trim(),body:form.body.trim(),...(form.link.trim()?{link:form.link.trim()}:{}),
   data:dataObject.value,ttl:form.ttl,priority:form.priority})
+ if(!current())return
  form.title='';form.body='';form.link='';form.rows=[]
  loadDevices(app.value,filters());dryRun(app.value,audience.value)
 })
@@ -77,7 +86,7 @@ function useAccount(d:PushDevice){if(d.account){aud.type='account';aud.account=d
 const clean=reactive({open:false,what:'stale',days:270})
 const cleanDays=computed(()=>clean.what==='history'?90:270)
 watch(()=>clean.what,()=>{clean.days=cleanDays.value})
-const purge=(password:string)=>change('push-purge',{app:app.value,what:clean.what,...(clean.what==='stale'||clean.what==='history'?{days:clean.days}:{}),password},{'Idempotency-Key':newKey()}).then(()=>{loadDevices(app.value,filters());loadMessages(app.value)})
+const purge=(password:string)=>{const current=pushContext.capture();return change('push-purge',{app:app.value,what:clean.what,...(clean.what==='stale'||clean.what==='history'?{days:clean.days}:{}),password},{'Idempotency-Key':newKey()}).then(()=>{if(current()){loadDevices(app.value,filters());loadMessages(app.value)}})}
 const typedAll=computed(()=>clean.what==='all'?typedFor():undefined)
 const ttlChoices=[[3600,'1 hour'],[86400,'1 day'],[604800,'7 days'],[2419200,'28 days']] as const
 </script>

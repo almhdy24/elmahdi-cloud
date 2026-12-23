@@ -1,3 +1,4 @@
+import {featureContext} from './featureContext'
 // Sync relay: state and calls for the Sync page. Owner actions sync-stats, sync-settings, sync-switches, sync-group-delete, sync-link (docs/SYNC_RELAY.md).
 // The relay holds sealed data it cannot read: the page shows counts, sizes and truncated group ids only.
 import {reactive} from 'vue'
@@ -21,6 +22,7 @@ export const syncState=reactive<{app:string;loading:boolean;loaded:boolean;probl
  app:'',loading:false,loaded:false,problem:'',scope:{app:false,keys:0},
  switches:{effective:{sync_enabled:false,relay_enabled:false,min_protocol:1},published:{}},settings:{...defaultSettings},ranges:{...defaultRanges},
  totals:{...emptyTotals},groups:[],lastPurge:null,crypto:'',link:{host:null,guests:[],ownDevices:0}})
+export const syncContext=featureContext(syncState)
 
 const record=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
 const num=(v:unknown,d=0)=>Number.isFinite(Number(v))?Number(v):d
@@ -38,11 +40,12 @@ export function settingsProblem(s:SyncSettings,r:SyncRanges):string{
 }
 
 export async function loadSync(app:string){
+ const current=syncContext.begin('stats',app)
  if(!app)return
  syncState.loading=true;syncState.problem='';syncState.app=app
  try{
   const r=record(await request('sync-stats',{...scoped(),app}))
-  if(syncState.app!==app)return
+  if(!current())return
   const sc=record(r.scope),sw=record(r.switches),eff=record(sw.effective),st=record(r.settings),t=record(r.totals)
   syncState.scope={app:sc.app===true,keys:num(sc.keys)}
   syncState.switches={effective:{sync_enabled:eff.sync_enabled===true,relay_enabled:eff.relay_enabled===true,min_protocol:eff.min_protocol===null?null:num(eff.min_protocol,1)},
@@ -58,8 +61,8 @@ export async function loadSync(app:string){
   const l=record(r.link)
   syncState.link={host:typeof l.host==='string'?l.host:null,guests:Array.isArray(l.guests)?l.guests.map(String):[],ownDevices:num(l.own_devices)}
   syncState.loaded=true
- }catch(e){syncState.problem=friendly(e)}
- finally{syncState.loading=false}
+ }catch(e){if(current())syncState.problem=friendly(e)}
+ finally{if(current())syncState.loading=false}
 }
 
 export function snippet(project:string,env:string,app:string):string{

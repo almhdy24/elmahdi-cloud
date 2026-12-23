@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,reactive,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,onMounted,reactive,ref,watch} from 'vue'
 import {data,ctx,date,link,change,busy,bytesText,relTime} from '../api'
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
@@ -8,14 +8,19 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
-import {syncState as ss,loadSync,settingsProblem,snippet,type SyncGroup} from '../sync'
+import {syncContext,syncState as ss,loadSync,settingsProblem,snippet,type SyncGroup} from '../sync'
 // Device sync relay for Waraqatak (contract v1.0.0-rc.2). The relay stores sealed batches it cannot read; this page shows counts,
 // sizes and truncated group ids only, and holds the three switches the apps and the relay both obey.
 const apps=computed(()=>data.value.apps.filter(a=>a.scopes.includes('sync.use')))
 const app=ref(apps.value.find(a=>a.slug===ctx.target)?.slug||apps.value[0]?.slug||'')
 const appName=computed(()=>data.value.apps.find(a=>a.slug===app.value)?.name||app.value)
 const licensesOn=computed(()=>data.value.selected.services.includes('licenses'))
-watch(app,a=>void loadSync(a))
+watch(app,a=>{editing.value='';target.value=null;void loadSync(a)},{flush:'sync'})
+onBeforeUnmount(()=>syncContext.reset())
+function reloadAfterSave(){
+ const current=syncContext.capture()
+ return ()=>{if(current())return loadSync(app.value)}
+}
 onMounted(()=>{if(app.value)void loadSync(app.value)})
 
 const sw=computed(()=>ss.switches.effective)
@@ -25,16 +30,16 @@ const switchForm=reactive({sync_enabled:false,sync_relay_enabled:false,sync_min_
 const editing=ref(''),target=ref<SyncGroup|null>(null)
 function openSwitches(){Object.assign(switchForm,{sync_enabled:sw.value.sync_enabled,sync_relay_enabled:sw.value.relay_enabled,sync_min_protocol:sw.value.min_protocol??1});editing.value='switches'}
 const minOk=computed(()=>Number.isInteger(switchForm.sync_min_protocol)&&switchForm.sync_min_protocol>=1&&switchForm.sync_min_protocol<=1000)
-const saveSwitches=()=>change('sync-switches',{app:app.value,...switchForm}).then(()=>loadSync(app.value))
-const stopNow=()=>change('sync-switches',{app:app.value,sync_enabled:false,sync_relay_enabled:sw.value.relay_enabled,sync_min_protocol:sw.value.min_protocol??1}).then(()=>loadSync(app.value))
+const saveSwitches=()=>change('sync-switches',{app:app.value,...switchForm}).then(reloadAfterSave())
+const stopNow=()=>change('sync-switches',{app:app.value,sync_enabled:false,sync_relay_enabled:sw.value.relay_enabled,sync_min_protocol:sw.value.min_protocol??1}).then(reloadAfterSave())
 
 const form=reactive({retention_days:30,group_quota_mb:256,app_quota_mb:512})
 function fill(){Object.assign(form,ss.settings)}
 watch(()=>ss.settings,fill,{deep:true})
 const problem=computed(()=>settingsProblem(form,ss.ranges))
 const dirty=computed(()=>form.retention_days!==ss.settings.retention_days||form.group_quota_mb!==ss.settings.group_quota_mb||form.app_quota_mb!==ss.settings.app_quota_mb)
-const saveSettings=()=>change('sync-settings',{app:app.value,...form}).then(()=>loadSync(app.value))
-const removeGroup=(pw:string)=>change('sync-group-delete',{app:app.value,ref:target.value!.ref,password:pw}).then(()=>{target.value=null;return loadSync(app.value)})
+const saveSettings=()=>change('sync-settings',{app:app.value,...form}).then(reloadAfterSave())
+const removeGroup=(pw:string)=>change('sync-group-delete',{app:app.value,ref:target.value!.ref,password:pw}).then(reloadAfterSave())
 const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 const onOff=(v:boolean)=>v?'On':'Off'
 // Sync link (contract 8.0): this app joins the groups of a host app of the same environment. The relay resolves it; apps never send it.
@@ -44,8 +49,8 @@ const hosts=computed(()=>apps.value.filter(a=>a.slug!==app.value))
 const linkForm=reactive({host:'',revoke:false})
 function openLink(){Object.assign(linkForm,{host:hosts.value[0]?.slug||'',revoke:false});editing.value='link'}
 function openUnlink(){linkForm.revoke=false;editing.value='unlink'}
-const saveLink=(pw:string)=>change('sync-link',{app:app.value,host:linkForm.host,password:pw}).then(()=>loadSync(app.value))
-const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke_devices:linkForm.revoke,password:pw}).then(()=>loadSync(app.value))
+const saveLink=(pw:string)=>change('sync-link',{app:app.value,host:linkForm.host,password:pw}).then(reloadAfterSave())
+const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke_devices:linkForm.revoke,password:pw}).then(reloadAfterSave())
 </script>
 <template>
 <section v-if="!apps.length" data-test="sync-noscope">

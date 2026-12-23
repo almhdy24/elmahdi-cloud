@@ -71,6 +71,7 @@ for(const fixture of fixtures){
  const first=view.apps?.[0]
  if(first){
   first.scopes=[...(first.scopes||[]),'sync.use']
+  Object.assign(api.ctx,{project:view.selected.project,env:view.selected.env,target:''})
   Object.assign(syncMod.syncState,{app:first.slug,loading:false,loaded:true,problem:'',scope:{app:true,keys:0},
    switches:{effective:{sync_enabled:true,relay_enabled:false,min_protocol:null},published:{sync_enabled:{value:true,rules:1}}},
    settings:{retention_days:30,group_quota_mb:256,app_quota_mb:512},totals:{groups:2,devices:3,revoked:1,bytes:5242880,requests_today:10,errors_today:1,requests_7d:70,errors_7d:2,bytes_in_7d:1048576,bytes_out_7d:2097152},
@@ -790,6 +791,25 @@ for(const fx of ['full.json','no-apps.json']){
  const keys=readFileSync(join(here,'../../src/pages/Keys.vue'),'utf8'),apiSrc2=readFileSync(join(here,'../../src/api.ts'),'utf8')
  ok(/if\(action\.value!=='issue'\)return change\(action\.value,\{password,key_id:id\.value\}\)/.test(keys),'rotate and revoke send only the key id')
  ok(apiSrc2.includes('app:key?.app||input.app||undefined}'),'the secret dialog prefers the key\'s own app')
+}
+{
+ const expect=(v,m)=>{cases++;if(!v)fail(m)}
+ const s=await load('/sync.ts'),b=await load('/appBackup.ts'),f=await load('/feedback.ts'),p=await load('/push.ts')
+ let release
+ const wait=new Promise(resolve=>release=resolve)
+ globalThis.fetch=async()=>{await wait;return reply(200,{ok:true,tickets:[{}],ticket:{id:'old'},messages:[{}],allowed:true})()}
+ const pending=[s.loadSync('same'),b.loadBackupStats('same'),f.loadTickets(),f.openTicket('old'),p.loadDevices('same'),p.loadMessages('same'),p.dryRun('same',{type:'all'})]
+ api.ctx.env='other'
+ release();await Promise.all(pending)
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!f.feedbackState.detail&&!f.feedbackState.tickets.length&&!p.pushState.summary&&!p.pushState.preview&&!p.pushState.messages.length,'ignore previous environment replies')
+ globalThis.fetch=reply(200,{ok:true,tickets:[{}],messages:[{}]})
+ await Promise.all([s.loadSync('same'),b.loadBackupStats('same'),f.loadTickets(),p.loadMessages('same')])
+ f.feedbackState.filters.app='next'
+ const next=[s.loadSync('next'),b.loadBackupStats('next'),p.loadMessages('next')]
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!f.feedbackState.tickets.length&&!p.pushState.messages.length,'clear previous app immediately')
+ await Promise.all(next)
+ api.ctx.project='another'
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!p.pushState.messages.length,'clear previous project')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
