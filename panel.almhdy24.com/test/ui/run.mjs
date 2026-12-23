@@ -395,6 +395,7 @@ for(const fx of ['full.json','no-apps.json']){
  r=await renderObj(comps.providers,'providers',withPush(full));check('providers with FCM',r)
  ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('my-app-1a2b3')&&r.html.includes('Test'),'providers lists Firebase with its project and a Test button')
  r=await renderObj(comps.providers,'providers',withPush(full,{provider:false}));check('providers without FCM',r)
+ ok(r.html.includes('data-mobile="inline"')&&r.html.includes('mobile-empty'),'provider inventory marks empty timestamps for mobile')
  {const fcmRow=(r.html.match(/<tr\b(?:(?!<\/tr>)[\s\S])*Firebase Cloud Messaging(?:(?!<\/tr>)[\s\S])*<\/tr>/)||[''])[0]
  ok(fcmRow.includes('Not configured')&&!fcmRow.includes('>Test<'),'an unconfigured Firebase has no Test button')}
  // no app name as an example, scope and error wording
@@ -713,6 +714,7 @@ for(const fx of ['full.json','no-apps.json']){
  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
  ok(/Official 1\.6\.2/.test(t)&&/No label/.test(t)&&/<bdi dir="auto">تجربة<\/bdi>/.test(r.html),'labels shown, Arabic in bdi dir=auto')
  ok(/In use/.test(t)&&/Never used/.test(t)&&/Idle/.test(t)&&/Today/.test(t)&&/40 days ago/.test(t),'status and last use per key: '+t.slice(t.indexOf('Label'),t.indexOf('Label')+400))
+ ok(r.html.includes('data-mobile="summary"')&&r.html.includes('class="mobile-meta"')&&r.html.includes('Copy Key ID')&&r.html.includes('>Details</button>'),'key summary keeps copy and disclosure controls')
  ok(/Add label/.test(t)&&/Rename/.test(t),'label actions')
  delete raw.key_labels
  const old=await renderObj(comps.keys,'keys',raw);check('hostile keys before the migration (Arabic label)',old)

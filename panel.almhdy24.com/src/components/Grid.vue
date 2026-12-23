@@ -6,6 +6,8 @@ type ColumnType = 'text'|'number'|'status'|'id'|'code'
 const props=defineProps<{
  rows:T[]; headers:string[]; empty?:string; cells:(row:T)=>unknown[]; inline?:boolean; secondary?:string[]
  columnTypes?:ColumnType[]; rowKey?:(row:T)=>string|number; rowLabel?:(row:T)=>string
+ // Compact phone layouts keep the same cells and controls as the desktop table.
+ mobileLayout?:'summary'|'inline'
  density?:'comfortable'|'compact'; filtered?:boolean
 }>()
 const rowId=(row:T,i:number)=>props.rowKey?.(row)??i
@@ -40,11 +42,12 @@ async function copy(text:unknown,key:number){
  try{await navigator.clipboard.writeText(String(text));copied.value=key;inform('Copied to clipboard.');setTimeout(()=>{if(copied.value===key)copied.value=-1},1500)}catch{copied.value=-1}
 }
 </script>
-<template><div class="scroll" :data-density="density" v-if="rows.length"><table><thead><tr><th v-for="(h,j) in headers" :class="{numeric:columns[j]==='number'}" :key="h" scope="col">{{h}}</th><th v-if="$slots.default" scope="col" aria-label="Actions"></th></tr></thead>
+<template><div class="scroll" :data-mobile="mobileLayout" :data-density="density" v-if="rows.length"><table><thead><tr><th v-for="(h,j) in headers" :class="{numeric:columns[j]==='number'}" :key="h" scope="col">{{h}}</th><th v-if="$slots.default" scope="col" aria-label="Actions"></th></tr></thead>
 <tbody><tr v-for="(row,i) in rows" :key="rowId(row,i)" :class="{expanded:expanded.has(rowId(row,i))}">
-<td v-for="(cell,j) in cells(row)" :key="j" :data-label="headers[j]" :class="{mono:columns[j]==='id'||columns[j]==='code',numeric:columns[j]==='number',secondary:secondary?.includes(headers[j])}">
+<td v-for="(cell,j) in cells(row)" :key="j" :data-label="headers[j]" :class="{'mobile-status':mobileLayout&&columns[j]==='status','mobile-empty':mobileLayout&&cell==='—',mono:columns[j]==='id'||columns[j]==='code',numeric:columns[j]==='number',secondary:secondary?.includes(headers[j])}">
 <bdi v-if="columns[j]==='status'&&tone(cell)" class="status" :data-tone="tone(cell)"><i class="status-dot" :data-tone="tone(cell)" aria-hidden="true"></i>{{cell}}</bdi>
-<bdi v-else dir="auto">{{cell??'—'}}</bdi><button v-if="columns[j]==='id'&&cell" type="button" class="copy-mini" :aria-label="'Copy '+headers[j]" @click="copy(cell,i*100+j)">{{copied===i*100+j?'Copied':'Copy'}}</button></td>
+<bdi v-else dir="auto">{{cell??'—'}}</bdi><button v-if="columns[j]==='id'&&cell" type="button" class="copy-mini" :aria-label="'Copy '+headers[j]" @click="copy(cell,i*100+j)">{{copied===i*100+j?'Copied':'Copy'}}</button>
+<small v-if="j===0&&$slots.mobileMeta" class="mobile-meta"><slot name="mobileMeta" :row="row"/></small></td>
 <td v-if="$slots.default||secondary?.length" data-label="" class="row-actions" :class="{'details-only':!$slots.default}">
 <button v-if="secondary?.length" class="row-details" type="button" :aria-expanded="expanded.has(rowId(row,i))" @click="toggle(rowId(row,i))">{{expanded.has(rowId(row,i))?'Hide details':'Details'}}</button>
 <template v-if="$slots.default"><slot v-if="inline" :row="row" :index="i"/><details v-else class="row-menu" @toggle="place" @keydown.esc="($event.currentTarget as HTMLDetailsElement).open=false"><summary :aria-label="rowLabel?.(row)?'Actions for '+rowLabel(row):'Row actions'" title="Row actions"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary><div @click="($event.currentTarget as HTMLElement).parentElement?.removeAttribute('open')"><slot :row="row" :index="i"/></div></details></template></td></tr></tbody></table></div>
