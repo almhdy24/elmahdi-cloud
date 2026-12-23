@@ -37,13 +37,25 @@ const ratio=(n:number,d:number)=>d?n*100/d:0
 const quota=computed(()=>p.value.quota*1048576)
 const local=computed(()=>ratio(data.value.used,quota.value))
 const pending=computed(()=>p.value.draft!==data.value.published)
+/** Today's use of each live app against its own daily allowance (limits are never added up across apps), plus its refusals. */
+const appLoad=computed(()=>data.value.apps.filter(a=>a.enabled).map(a=>{
+ const rows=data.value.usage.filter(r=>r.app===a.slug)
+ const count=(m:string)=>rows.reduce((n,r)=>n+(r.metric===m?Number(r.count)||0:0),0)
+ const refusedBy:Record<string,number>={}
+ for(const r of rows)if(String(r.metric).startsWith('refused.'))refusedBy[String(r.metric).slice(8)]=(refusedBy[String(r.metric).slice(8)]||0)+(Number(r.count)||0)
+ const used=count('requests')
+ return {slug:a.slug,name:a.name||a.slug,daily:a.daily,used,percent:a.daily?used*100/a.daily:0,refusedBy,refused:Object.values(refusedBy).reduce((n,v)=>n+v,0)}
+}))
+/** Daily counters reset at 00:00 UTC; shown in Khartoum time. */
+const resetAt=computed(()=>clock((Math.floor(Date.now()/86400000)+1)*86400000))
+const refusalText=(by:Record<string,number>)=>Object.entries(by).map(([c,n])=>(c==='daily_limit'?'daily limit':c==='too_many'?'too many from one address':c.replace(/_/g,' '))+' '+n).join(', ')
 const cards=computed(()=>{
  const sum=(metric:string,key:'count'|'failures'|'cost'='count')=>data.value.usage.reduce((n,r)=>n+(r.metric===metric?r[key]:0),0)
- const requests=sum('requests'),max=data.value.apps.reduce((n,a)=>n+a.daily,0)
+ const busiest=[...appLoad.value].sort((a,b)=>b.percent-a.percent)[0]
  const errors=sum('ai','failures')+sum('mail','failures')
  const cost=sum('ai','cost'),budget=data.value.apps.reduce((n,a)=>n+a.ai_budget,0)
  return [
-  {name:'API requests',value:formatQty(requests,max),percent:pctOf(requests,max)},
+  {name:'Busiest app today',app:busiest?.name,value:busiest?formatQty(busiest.used,busiest.daily)+' requests':'No apps',percent:busiest?pctOf(busiest.used,busiest.daily):null},
   {name:'AI and email errors',value:String(errors),percent:null as number|null},
   {name:'Local storage',value:qtyBytes(data.value.used,quota.value),percent:pctOf(data.value.used,quota.value)},
   {name:'AI cost (estimate)',value:formatQty(usd(cost),budget?usd(budget):0,'',data.value.apps.length?'blocked':'open'),percent:pctOf(cost,budget)}
@@ -56,13 +68,19 @@ const uncovered=computed(()=>{
  return {missing:due.filter(s=>!s.backup),old:due.filter(s=>s.backup&&Date.now()/1000-s.backup.created>604800)}
 })
 const attention=computed(()=>{
- const rows:{level:string;title:string;note:string;section:string;label:string}[]=[]
- const add=(level:string,title:string,note:string,section:string,label:string)=>rows.push({level,title,note,section,label})
+ // `who` (an app or store name, possibly Arabic) is rendered in its own <bdi> before the title.
+ const rows:{level:string;title:string;note:string;section:string;label:string;who?:string}[]=[]
+ const add=(level:string,title:string,note:string,section:string,label:string,who?:string)=>rows.push({level,title,note,section,label,who})
  if(!p.value.enabled)add('Critical','Environment is paused','Apps cannot reach any service.','settings','Project settings')
  const {missing,old}=uncovered.value
  const names=(l:BackupStore[])=>l.map(s=>s.app?s.name:'the shared store').join(', ')
- if(missing.length)add('Warning','No backup for '+names(missing),'Create a backup before changing data. It covers every store.','activity','Create backup')
- if(old.length)add('Warning','Backup is more than 7 days old for '+names(old),'Create a backup before changing data. It covers every store.','activity','Create backup')
+ if(missing.length)add('Warning',': no backup','Create a backup before changing data. It covers every store.','activity','Create backup',names(missing))
+ if(old.length)add('Warning',': backup is more than 7 days old','Create a backup before changing data. It covers every store.','activity','Create backup',names(old))
+ for(const a of appLoad.value){
+  if(a.percent>=80)add(a.percent>=100?'Critical':'Warning',' is at '+formatQty(a.used,a.daily)+' requests today',
+   (a.percent>=100?'Most calls from this app are refused (licenses, config and flags keep their own allowance)':'Calls will be refused at the limit')+' until '+resetAt.value+' ('+tzLabel+'). Raise its daily limit in Apps if this is normal use.','apps','Open Apps',a.name)
+  if(a.refused)add('Warning',' refused '+a.refused+' request'+(a.refused===1?'':'s')+' today',refusalText(a.refusedBy)+'.','analytics','Open Analytics',a.name)
+ }
  if(local.value>=80)add(local.value>=95?'Critical':'Warning','Local storage is at '+Math.round(local.value)+'%','Review files before you hit the limit.','storage','Open Storage')
  if(p.value.registration&&service('auth'))add('Info','Registration is open','Anyone can create a user account.','settings','Project settings')
  if(pending.value)add('Info','Unpublished draft','Apps do not see these changes yet.','config','Review')
@@ -88,7 +106,7 @@ const worst=computed(()=>attention.value.some(r=>r.level==='Critical')?'critical
 const heroText=computed(()=>({ok:'All systems operational',warn:'Operational with warnings',critical:'Action required'}[worst.value]))
 const today=computed(()=>{
  const sum=(m:string,k:'count'|'failures'='count')=>data.value.usage.reduce((n,r)=>n+(r.metric===m?r[k]:0),0)
- return {requests:sum('requests'),errors:sum('ai','failures')+sum('mail','failures')}
+ return {requests:sum('requests'),refused:appLoad.value.reduce((n,a)=>n+a.refused,0),errors:sum('ai','failures')+sum('mail','failures')}
 })
 const steps=computed(()=>[
  {done:p.value.services.length>0,title:'Turn on the services you need',note:'Turn on Licenses, plus Authentication for account licenses.',to:link('settings'),icon:'layers'},
@@ -105,15 +123,15 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 <section class="status-strip" :data-state="worst" aria-label="Environment status">
  <span class="dot" aria-hidden="true"></span><b class="state-word">{{heroText}}</b>
  <span class="strip-time">Last refreshed {{clock(lastRefresh)}} ({{tzLabel}})</span>
- <dl class="strip-stats"><div><dt>Requests</dt><dd>{{today.requests}}</dd></div><div><dt>Storage</dt><dd><span>{{formatBytes(data.used)}}</span></dd></div><div><dt>Errors</dt><dd>{{today.errors}}</dd></div></dl>
+ <dl class="strip-stats"><div><dt>Requests</dt><dd>{{today.requests}}</dd></div><div><dt>Storage</dt><dd><span>{{formatBytes(data.used)}}</span></dd></div><div><dt>Refused</dt><dd>{{today.refused}}</dd></div><div><dt>AI and email errors</dt><dd>{{today.errors}}</dd></div></dl>
 </section>
 <InlineBanner v-if="singleEnv" tone="info"><p>This project has one environment (<code>{{ctx.env}}</code>). Add a {{ctx.env==='prod'?'Test':'Production'}} environment to keep data and keys separate.</p>
  <template #action><button type="button" class="block-btn" @click="creating='env'">Add environment</button></template></InlineBanner>
 <section v-if="attention.length" class="ui-card" aria-labelledby="att-title">
  <h2 id="att-title" class="ui-card-title">Needs attention <span class="count-badge">{{attention.length}}</span></h2>
- <ul class="att-list"><li v-for="r in attention" :key="r.title" class="att" :data-tone="sevTone(r.level)">
+ <ul class="att-list"><li v-for="r in attention" :key="(r.who||'')+r.title" class="att" :data-tone="sevTone(r.level)">
   <span class="att-tile" aria-hidden="true"><Icon :name="sevIcon[r.level]" :size="22"/></span>
-  <div class="att-body"><b class="att-sev">{{r.level}}</b><span class="att-title">{{r.title}}</span><small>{{r.note}}</small></div>
+  <div class="att-body"><b class="att-sev">{{r.level}}</b><span class="att-title"><bdi v-if="r.who">{{r.who}}</bdi>{{r.title}}</span><small>{{r.note}}</small></div>
   <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:r.section==='notifications'?{tab:'push'}:{})">{{r.label}}</RouterLink>
  </li></ul>
 </section>
@@ -129,7 +147,7 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
 <h2 class="section-title">Today (UTC)</h2>
 <div class="tiles">
  <section v-for="r in cards" :key="r.name" class="tile">
-  <small>{{r.name}}</small><strong>{{r.value}}</strong><Meter v-if="r.percent!==null" :label="r.name" :percent="r.percent"/>
+  <small>{{r.name}}<template v-if="r.app">: <bdi>{{r.app}}</bdi></template></small><strong>{{r.value}}</strong><Meter v-if="r.percent!==null" :label="r.name" :percent="r.percent"/>
  </section>
 </div>
 <section class="ui-card" aria-labelledby="health-title"><h2 id="health-title" class="ui-card-title">Health</h2>

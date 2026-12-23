@@ -652,9 +652,27 @@ for(const fx of ['full.json','no-apps.json']){
  ovRaw.backup={created:now,bytes:10};ovRaw.backup_stores=[{app:null,name:'Shared',has_data:false,backup:{created:now,bytes:10}},
   {app:'alpha',name:'Alpha',has_data:true,backup:{created:now-8*86400,bytes:10}},{app:'beta',name:'Beta',has_data:true,backup:null},{app:'idle',name:'Idle',has_data:false,backup:null}]
  const ov=await renderObj(comps.overview,'overview',ovRaw);check('overview backups per store',ov)
- ok(/No backup for Beta/.test(ov.html)&&/more than 7 days old for Alpha/.test(ov.html)&&!/Idle/.test(ov.html),'overview names each uncovered app, not empty ones')
+ ok(/Beta<\/bdi>: no backup/.test(ov.html)&&/Alpha<\/bdi>: backup is more than 7 days old/.test(ov.html)&&!/Idle/.test(ov.html),'overview names each uncovered app, not empty ones')
  const src=readFileSync(join(here,'../../src/api.ts'),'utf8')
  ok(/digest,password,\.\.\.\(target\?\{target\}:\{\}\)/.test(src),'backup download sends the target')
+}
+// A3: an app at its own daily limit is Critical even when the sum over all apps looks small, with refusals and the reset time.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const day=new Date().toISOString().slice(0,10)
+ const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'shop',name:'Shop',enabled:1,daily:1000},{...base,slug:'big',name:'Big',enabled:1,daily:200000},{...base,slug:'half',name:'Half',enabled:1,daily:100}]
+ raw.usage=[{app:'shop',day,metric:'requests',count:1000,units_in:0,units_out:0,cost:0,failures:0},{app:'shop',day,metric:'refused.daily_limit',count:34,units_in:0,units_out:0,cost:0,failures:0},
+  {app:'half',day,metric:'requests',count:85,units_in:0,units_out:0,cost:0,failures:0}]
+ raw.backup_stores=[{app:null,name:'Shared',has_data:false,backup:{created:Math.floor(Date.now()/1000),bytes:1}}]
+ const ov=await renderObj(comps.overview,'overview',raw);check('overview app at its limit',ov)
+ const t=ov.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(!/All systems operational/.test(t)&&/Action required/.test(t),'an app at 100% is not green')
+ ok(/Shop is at 1,000 of 1,000 requests today/.test(t)&&/GMT\+2, Khartoum/.test(t),'names the app and the reset time in Khartoum time: '+t.slice(t.indexOf('Shop is'),t.indexOf('Shop is')+200))
+ ok(/Half is at 85 of 100 requests today/.test(t),'warning from 80%')
+ ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
+ ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the tile measures one app, not a sum over apps')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
