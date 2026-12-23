@@ -31,6 +31,7 @@ export const scopeInfo:Record<string,string>={
 
 /** Toast after a successful owner action. */
 export const done:Record<string,string>={
+ 'key-delete':'Key deleted.',
  'alert-settings':'Alert email saved.',
  'app-archive':'App archived. Its keys stopped working; restore brings them back.','app-restore':'App restored. Its keys work again.','app-delete':'App scheduled for deletion. It is erased after the retention period.','app-purge':'App erased permanently.','sync-link':'Sync link saved.','key-label':'Label saved.',
  draft:'Draft saved. Apps do not see it until you publish.',publish:'Published. Apps read it now.',rollback:'Rolled back. The previous revision is live.',
@@ -45,6 +46,7 @@ export const done:Record<string,string>={
 export const licenseEvents:Record<string,string>={issued:'Issued',invited:'Code issued',redeemed:'Redeemed',extend:'Extended',revoke:'Revoked',release:'Device released',cancel:'Code canceled'}
 /** Audit log wording. */
 export const actions:Record<string,string>={
+ 'key-delete':'Delete key',
  'provider-test':'Test provider',
  'alert-settings':'Change alert email',
  'app-archive':'Archive app','app-restore':'Restore app','app-delete':'Delete app','app-purge':'Erase app permanently','sync-link':'Change sync link','license-api':'License admin API',

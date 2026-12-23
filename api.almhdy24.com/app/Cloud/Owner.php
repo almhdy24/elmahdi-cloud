@@ -122,7 +122,7 @@ final class Owner
             return [];
         }
         if ($row['seen'] < $now-60) $this->db->query('UPDATE sessions SET seen=? WHERE digest=?', [$now,$digest]);
-        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge','trash','trash-purge','feedback-delete','backup-purge-user','sync-group-delete','sync-link','app-archive','app-restore','app-delete','app-purge','backup-download','provider-test'], true)) $this->password($in);
+        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge','trash','trash-purge','feedback-delete','backup-purge-user','sync-group-delete','sync-link','app-archive','app-restore','app-delete','app-purge','backup-download','provider-test','key-delete'], true)) $this->password($in);
         // A new push to more than one installation is outward facing and cannot be recalled: the password is asked again at send time.
         // Continuing or cancelling a send that was already authorized, a dry run (a count) and a test to one installation stay frictionless.
         if (self::pushNeedsPassword($action, $in)) $this->password($in);

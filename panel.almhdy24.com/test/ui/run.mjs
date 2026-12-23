@@ -765,6 +765,15 @@ for(const fx of ['full.json','no-apps.json']){
  ok((r.html.match(/>Test</g)||[]).length===2,'Test on R2 and Gemini, not on the disabled OpenAI or unconfigured Resend')
  ok(typeof (await load('/labels.ts')).actions['provider-test']==='string','audit label for provider tests')
 }
+// Delete is offered for revoked keys only (revoke is the archive step).
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));const app=raw.apps?.[0]?.slug||'demo'
+ raw.keys=[{id:'aaaa1111bbbb2222',app,kind:'public',scopes:'["config.read"]',created:1,revoked:null,label:'',last_used:null},
+  {id:'cccc3333dddd4444',app,kind:'public',scopes:'["config.read"]',created:1,revoked:2,label:'',last_used:null}]
+ const r=await renderObj(comps.keys,'keys',raw);check('keys delete',r)
+ ok((r.html.match(/>Delete</g)||[]).length===1 && (r.html.match(/>Revoke</g)||[]).length===1,'Delete on the revoked key only, Revoke on the active one')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

@@ -383,7 +383,7 @@ final class Projects
     private static function auditLabel(string $action,array $in): string
     {
         $field=match($action) {
-            'issue','application'=>'app','rotate','revoke','key-label'=>'key_id','collection'=>'name','document'=>'collection','user'=>'id',
+            'issue','application'=>'app','rotate','revoke','key-label','key-delete'=>'key_id','collection'=>'name','document'=>'collection','user'=>'id',
             'backup','restore'=>'target',default=>null};
         $item=$field!==null ? ($in[$field] ?? '') : '';
         return substr(is_string($item) && preg_match('/^[A-Za-z0-9_.-]{1,40}$/D',$item) ? $action.':'.$item : $action,0,64);
@@ -576,6 +576,15 @@ final class Projects
                 $label=isset($old) ? (KeyMeta::all($this->db,$id)[$old['id']]['label'] ?? '') : ($in['label'] ?? '');
                 if ($label!=='' && KeyMeta::ready($this->db)) KeyMeta::label($this->db,$kid,$label);
                 return ['secret'=>$secret];
+            case 'key-delete':
+                // Revoke is the archive step; only a revoked key can be deleted (rows and label go, the audit keeps a line).
+                $key=$this->db->one('SELECT id,revoked FROM keys WHERE pid=? AND id=?',[$id,Fault::text($in['key_id'] ?? '',16)]);
+                Fault::check((bool)$key,'unknown_key',404);
+                Fault::check($key['revoked']!==null,'key_active',409);
+                if ($this->db->has('table','key_meta')) $this->db->query('DELETE FROM key_meta WHERE kid=?',[$key['id']]);
+                $this->db->query('DELETE FROM app_keys WHERE kid=?',[$key['id']]);
+                $this->db->query('DELETE FROM keys WHERE pid=? AND id=?',[$id,$key['id']]);
+                break;
             case 'key-label':
                 $key=$this->db->one('SELECT id FROM keys WHERE pid=? AND id=?',[$id,Fault::text($in['key_id'] ?? '',16)]);
                 Fault::check((bool)$key,'unknown_key',404);
