@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| UI critical | Context changes, registration, sync defaults, push preview, Trash, app deletion, refresh errors and JSON validation | local checks passed | fix/ui-critical | vue-tsc and 3,156 SSR checks passed. Browser and phone verification pending. |
 | Docs | correct the SDK path and panel map and record verification gaps | local checks passed | this commit | Check all 19 pages, English errors and API telemetry fields against the guide. Passed repository-docs and reran SQLite scale-limits, meter-concurrency and quota-isolation. |
 | R2 | verify encrypted offsite downloads in a disposable restore drill | local checks passed | 77b94bc | Require an exact manifest, owner and console. Check sizes, hashes and SQLite integrity without importing MySQL. Local offsite and offsite-script passed with wrong key, missing file, substitution and corruption cases. |
 | R6 | persist targeted config with optional stale fallback in 2.5.0 | local checks passed | a9dd086 | Revalidate cached ETags and allow transport or 5xx fallback only within the chosen age. Defaults to zero. Offline dart analyze, app.dart and config_cache.dart passed. |
@@ -257,3 +258,14 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 - On disposable MariaDB, race final reservations, AI adjustments, core and ordinary requests and independent apps. Confirm named lock waits and timeout counts and check that unrelated metering progresses during a large backup.
 - On a real phone with a private config storage adapter, restart offline inside and beyond the stale window. Check maintenance and update behavior, then reconnect and revalidate.
 - In a disposable environment, inspect the two scheduled job receipts, elapsed purge time, staging disk headroom and recovery of a representative MySQL JSONL export. The offline file drill checks digests and SQLite integrity only.
+
+### Manual checks for the owner: UI fixes (fix/ui-critical, Codex, verified by Claude)
+
+- [ ] Switch app, environment and project quickly on a slow network: Sync, App backups, Feedback and Push never show the previous scope's data.
+- [ ] Register an app with server-only scopes: the wizard finishes without a public key.
+- [ ] Sync: edit the environment defaults with a targeting rule present; "Turn sync off now" says what it changes.
+- [ ] Push: change the audience during the preview; Send stays blocked until a fresh preview matches.
+- [ ] Trash the last environment, reload: Welcome offers Trash, and restoring works.
+- [ ] Apps: Delete app on an active app (typed name on production); if the second step fails, the app stays archived with a clear message.
+- [ ] Break the network after a save: the page says it saved but could not refresh, and Retry works.
+- [ ] Config and Database: invalid JSON names the field and keeps your input.

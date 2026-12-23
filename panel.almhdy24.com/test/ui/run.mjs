@@ -71,6 +71,7 @@ for(const fixture of fixtures){
  const first=view.apps?.[0]
  if(first){
   first.scopes=[...(first.scopes||[]),'sync.use']
+  Object.assign(api.ctx,{project:view.selected.project,env:view.selected.env,target:''})
   Object.assign(syncMod.syncState,{app:first.slug,loading:false,loaded:true,problem:'',scope:{app:true,keys:0},
    switches:{effective:{sync_enabled:true,relay_enabled:false,min_protocol:null},published:{sync_enabled:{value:true,rules:1}}},
    settings:{retention_days:30,group_quota_mb:256,app_quota_mb:512},totals:{groups:2,devices:3,revoked:1,bytes:5242880,requests_today:10,errors_today:1,requests_7d:70,errors_7d:2,bytes_in_7d:1048576,bytes_out_7d:2097152},
@@ -78,7 +79,7 @@ for(const fixture of fixtures){
    lastPurge:null,crypto:''})
   const out=await renderObj(comps.sync,'sync',view)
   check('sync loaded',out)
-  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off now','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
+  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off by default','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
   for(const full of ['c8c9cacbcccdcecfd0d1d2d3d4d5d6d7'])if(out.html.includes(full))fail('sync shows a full group id')
  }
 }
@@ -250,6 +251,7 @@ async function failure(fetcher,{signedIn=false}={}){
  const errors=[];const app=createSSRApp(Shell);app.use(router);app.config.errorHandler=e=>errors.push(e)
  const html=await renderToString(app)
  check('welcome shell',{html,errors})
+ cases++;if(!html.includes('id="trash-title"'))fail('Welcome must expose Trash without an environment')
  for(const needle of ['data-act="welcome-create"','Create your first project','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"my-app"/,'&quot;my-app&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
 }
 // Licenses guide: SDK names come from sdk/dart (CloudLicenses, check, redeem)
@@ -790,6 +792,120 @@ for(const fx of ['full.json','no-apps.json']){
  const keys=readFileSync(join(here,'../../src/pages/Keys.vue'),'utf8'),apiSrc2=readFileSync(join(here,'../../src/api.ts'),'utf8')
  ok(/if\(action\.value!=='issue'\)return change\(action\.value,\{password,key_id:id\.value\}\)/.test(keys),'rotate and revoke send only the key id')
  ok(apiSrc2.includes('app:key?.app||input.app||undefined}'),'the secret dialog prefers the key\'s own app')
+}
+{
+ const expect=(v,m)=>{cases++;if(!v)fail(m)}
+ const s=await load('/sync.ts'),b=await load('/appBackup.ts'),f=await load('/feedback.ts'),p=await load('/push.ts')
+ let release
+ const wait=new Promise(resolve=>release=resolve)
+ globalThis.fetch=async()=>{await wait;return reply(200,{ok:true,tickets:[{}],ticket:{id:'old'},messages:[{}],allowed:true})()}
+ const pending=[s.loadSync('same'),b.loadBackupStats('same'),f.loadTickets(),f.openTicket('old'),p.loadDevices('same'),p.loadMessages('same'),p.dryRun('same',{type:'all'})]
+ api.ctx.env='other'
+ release();await Promise.all(pending)
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!f.feedbackState.detail&&!f.feedbackState.tickets.length&&!p.pushState.summary&&!p.pushState.preview&&!p.pushState.messages.length,'ignore previous environment replies')
+ globalThis.fetch=reply(200,{ok:true,tickets:[{}],messages:[{}]})
+ await Promise.all([s.loadSync('same'),b.loadBackupStats('same'),f.loadTickets(),p.loadMessages('same')])
+ f.feedbackState.filters.app='next'
+ const next=[s.loadSync('next'),b.loadBackupStats('next'),p.loadMessages('next')]
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!f.feedbackState.tickets.length&&!p.pushState.messages.length,'clear previous app immediately')
+ await Promise.all(next)
+ api.ctx.project='another'
+ expect(!s.syncState.loaded&&!b.backupState.loaded&&!p.pushState.messages.length,'clear previous project')
+}
+// Functional regressions
+async function setupPage(component,props={}){
+ let state
+ const wrapped={...component,setup(p,c){state=component.setup({...p,...props},c);return state}}
+ await renderObj(wrapped,'apps',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')))
+ return state
+}
+{
+ const Wizard=(await load('/components/AddAppWizard.vue')).default
+ const w=await setupPage(Wizard,{preset:{step:3,form:{platform:'server',name:'Srv',app:'srv-app',client:'srv-app',scopes:['mail.send']}}})
+ const calls=[]
+ globalThis.fetch=async url=>{calls.push(url.split('/').pop());return reply(200,{ok:true,selected:{project:'demo',env:'test'}})()}
+ await w.register()
+ cases++;if(w.step.value!==4||w.key.value||calls.join()!=='application,view')fail('server-only registration must finish and refresh without a key')
+}
+{
+ const page=await setupPage(comps.sync)
+ const {syncState}=await load('/sync.ts')
+ syncState.switches={effective:{sync_enabled:false,relay_enabled:false,min_protocol:8},published:{sync_enabled:{value:true,rules:1},sync_relay_enabled:{value:true,rules:1},sync_min_protocol:{value:2,rules:1}}}
+ page.openSwitches()
+ cases++;if(!page.switchForm.sync_enabled||!page.switchForm.sync_relay_enabled||page.switchForm.sync_min_protocol!==2)fail('sync editor must use published defaults')
+ let sent
+ globalThis.fetch=async(url,opt)=>{if(url.endsWith('/sync-switches'))sent=JSON.parse(opt.body);return reply(200,{ok:true})()}
+ await page.stopNow()
+ cases++;if(sent?.sync_enabled!==false||!sent.sync_relay_enabled||sent.sync_min_protocol!==2)fail('stop must preserve published relay and protocol')
+}
+{
+ const push=await load('/push.ts')
+ const page=await setupPage((await load('/components/PushPanel.vue')).default)
+ globalThis.fetch=reply(200,{ok:true,allowed:true,audience:5})
+ await push.dryRun('one',{type:'all'})
+ cases++;if(!push.pushState.preview?.allowed)fail('fresh dry run missing')
+ let release
+ globalThis.fetch=()=>new Promise(resolve=>release=()=>resolve(reply(200,{ok:true,allowed:true})()))
+ const old=push.dryRun('one',{type:'all'})
+ page.confirmOpen.value=true
+ page.refreshPreview()
+ clearTimeout(page.timer)
+ cases++;if(push.pushState.preview||page.confirmOpen.value)fail('invalidate preview and confirmation before debounce')
+ release();await old
+ cases++;if(push.pushState.preview)fail('ignore superseded dry run')
+ let sends=0
+ globalThis.fetch=async()=>{sends++;return reply(200,{ok:true})()}
+ await page.send('').catch(()=>{})
+ cases++;if(sends)fail('send requires a current dry run')
+}
+{
+ const out=await render(comps.apps,'apps','full.json')
+ cases++;if(!out.html.includes('>Delete app<'))fail('active app delete action missing')
+ for(const failed of [false,true]){
+  const page=await setupPage(comps.apps)
+  api.ctx.env='prod'
+  page.life.value={mode:'delete',app:{name:'Example App',slug:'example'}}
+  const calls=[]
+  globalThis.fetch=async(url,opt)=>{
+   const action=url.split('/').pop()
+   calls.push([action,JSON.parse(opt.body)])
+   return failed&&action==='app-delete'?reply(409,{ok:false,code:'stale'})():reply(200,{ok:true})()
+  }
+  cases++;if(page.lifeTyped?.value!=='Example App')fail('production delete requires app name')
+  await page.runLife('test-password').catch(()=>{})
+  cases++;if(calls.map(c=>c[0]).join()!=='app-archive,app-delete,view'||calls[1][1].version!==calls[0][1].version+1||calls[1][1].confirm!=='example'||calls.slice(0,2).some(([,b])=>b.password!=='test-password'||b.app!=='example'))fail('archive then schedule with new version')
+  cases++;if(failed&&!/archived.*deletion/i.test(api.error.value))fail('partial deletion outcome missing')
+ }
+}
+{
+ await setupPage(comps.apps)
+ api.dismissToast()
+ const actions=[]
+ globalThis.fetch=async url=>{
+  const action=url.split('/').pop()
+  actions.push(action)
+  return action==='view'?reply(503,{ok:false})():reply(200,{ok:true})()
+ }
+ await api.change('draft',{draft:[]})
+ cases++;if(!api.error.value.includes('Saved, but the page could not be refreshed')||api.toast.value&&api.toastTone.value==='ok')fail('saved plus failed refresh needs persistent warning without success toast')
+ globalThis.fetch=async url=>{actions.push(url.split('/').pop());return reply(200,{ok:true})()}
+ await api.refresh()
+ cases++;if(api.error.value||actions.join()!=='draft,view,view')fail('retry must only repeat read')
+}
+{
+ const config=await setupPage(comps.config),db=await setupPage(comps.database)
+ let requests=0
+ globalThis.fetch=async()=>{requests++;return reply(200,{ok:true})()}
+ for(const field of ['Default','Targeting','Schema','Document']){
+  const isConfig=field==='Default'||field==='Targeting'
+  config.type.value='json';config.value.value='{}';config.rules.value='[]'
+  db.op.value=field==='Schema'?'schema':'edit'
+  const input=isConfig?(field==='Default'?config.value:config.rules):db.json
+  input.value='{broken'
+  api.error.value=''
+  await (isConfig?config.save():db.submit()).catch(()=>{})
+  cases++;if(!api.error.value.includes(field)||!api.error.value.includes('JSON')||input.value!=='{broken'||requests)fail(field+' JSON needs a visible field error and retained input')
+ }
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)

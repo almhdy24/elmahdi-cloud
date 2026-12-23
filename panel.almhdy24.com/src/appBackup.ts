@@ -1,3 +1,4 @@
+import {featureContext} from './featureContext'
 // App data backups: state and calls for the "App data backups" page. Owner actions backup-settings, backup-stats, backup-purge-user (docs/APP-BACKUP.md).
 import {reactive} from 'vue'
 import {ctx,request,inform,friendly} from './api'
@@ -9,6 +10,7 @@ export const hardCap=5*1048576
 export const defaultSettings:BackupSettings={enabled:true,max_bytes:1048576,versions:3,user_quota:5242880,app_quota:20971520}
 export const backupState=reactive<{app:string;settings:BackupSettings;stats:BackupStats;top:BackupTop[];loading:boolean;loaded:boolean;problem:string}>({
  app:'',settings:{...defaultSettings},stats:{backups:0,users:0,bytes:0,newest:null},top:[],loading:false,loaded:false,problem:''})
+export const backupContext=featureContext(backupState)
 
 const record=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
 const num=(v:unknown,d=0)=>Number.isFinite(Number(v))?Number(v):d
@@ -32,21 +34,24 @@ export function settingsProblem(s:BackupSettings):string{
 }
 
 export async function loadBackupStats(app:string){
+ const current=backupContext.begin('stats',app)
  if(!app)return
  backupState.loading=true;backupState.problem='';backupState.app=app
  try{
   const r=record(await request('backup-stats',{...scoped(),app}))
-  if(backupState.app!==app)return
+  if(!current())return
   backupState.settings=normalizeSettings(r.settings)
   const st=record(r.stats)
   backupState.stats={backups:num(st.backups),users:num(st.users),bytes:num(st.bytes),newest:st.newest?num(st.newest):null}
   backupState.top=(Array.isArray(r.top)?r.top:[]).map(x=>{const t=record(x);return {user:String(t.user??''),backups:num(t.backups),names:num(t.names),bytes:num(t.bytes),newest:num(t.newest)}})
   backupState.loaded=true
- }catch(e){backupState.problem=friendly(e)}
- finally{backupState.loading=false}
+ }catch(e){if(current())backupState.problem=friendly(e)}
+ finally{if(current())backupState.loading=false}
 }
 export async function purgeBackups(app:string,user:string,password:string){
+ const current=backupContext.capture()
  const r=record(await request('backup-purge-user',{...scoped(),app,user,password}))
+ if(!current())return
  inform('Removed '+num(r.removed)+' backup'+(num(r.removed)===1?'':'s')+'.')
  await loadBackupStats(app)
 }

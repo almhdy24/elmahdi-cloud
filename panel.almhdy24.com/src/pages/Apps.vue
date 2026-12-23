@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {link} from '../api'
+import {link,isProd,run,request,refresh,error,inform,friendly} from '../api'
 import Grid from '../components/Grid.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Dialog from '../components/Dialog.vue'
@@ -11,7 +11,7 @@ import {data,api,change,ctx,formatPlatform,scopeInfo,idProblem,type App} from '.
 import {whyMax,localHint,warningText,fieldMax,LEGACY_MAX} from '../storageBudget'
 const fresh=()=>({app:'',enabled:true,edit:false,name:'',client:'',platform:'android',origin:'',share_auth:false,share_data:false,scopes:['config.read','flags.read'],daily:1000,default_storage:null as string|null,allowed_backends:[] as string[],local_mb:5,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0})
 const f=ref(fresh()),editing=ref(false),info=ref<App>(),wizard=ref(false)
-// Archive, restore, delete, erase: one dialog. Deleting and erasing ask for the App ID again (typed) and the owner password.
+// Archived deletion and permanent erasure retain their App ID confirmation.
 const life=ref<{app:App;mode:'archive'|'restore'|'delete'|'purge'}>()
 const lifeText={archive:['Archive app','Archive','The app stops answering and its keys are revoked. Nothing is deleted. You can restore it.'],
  restore:['Restore app','Restore','The app answers again and the keys that the archive revoked work again.'],
@@ -20,8 +20,29 @@ const lifeText={archive:['Archive app','Archive','The app stops answering and it
 const when=(t?:number|null)=>t?new Date(t*1000).toLocaleString():''
 const canErase=(a:App)=>a.lifecycle?.state==='pending_delete'&&Number(a.lifecycle.purge_after)*1000<=Date.now()
 const statusOf=(a:App)=>a.lifecycle?.state==='archived'?'Archived':a.lifecycle?.state==='pending_delete'?'Deletion pending':a.enabled?'Active':'Disabled'
+const lifeTyped=computed(()=>{
+ const l=life.value
+ if(l?.mode==='delete'&&!l.app.lifecycle)return isProd.value?l.app.name.trim():undefined
+ return l?.mode==='delete'||l?.mode==='purge'?l.app.slug:undefined
+})
 function runLife(password:string){
  const l=life.value!
+ if(l.mode==='delete'&&!l.app.lifecycle)return run(async()=>{
+  const {project,env,version}=data.value.selected
+  const body={project,env,app:l.app.slug,password}
+  await request('app-archive',{...body,version})
+  try{
+   // AppLifecycle increments once. A concurrent edit must still produce a stale-version error.
+   await request('app-delete',{...body,version:version+1,confirm:l.app.slug})
+  }catch(e){
+   await refresh()
+   error.value='The app was archived. Deletion could not be confirmed. Check its status in Apps before retrying. '+friendly(e)
+   return
+  }
+  await refresh()
+  if(error.value)error.value='Deletion scheduled, but the page could not be refreshed. '+error.value
+  else inform('Deletion scheduled. You can restore the app for 7 days.')
+ })
  return change('app-'+l.mode,{app:l.app.slug,confirm:l.app.slug,password})
 }
 function edit(a?:App){
@@ -58,6 +79,7 @@ const limits=[['daily','API requests (0 = unlimited)',0,1000000],['ai_daily','AI
 <Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',statusOf(a)]" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
 <button @click="info=row">SDK setup</button><button v-if="!row.lifecycle" @click="edit(row)">Edit</button>
 <button v-if="!row.lifecycle" @click="life={app:row,mode:'archive'}">Archive</button>
+<button v-if="!row.lifecycle&&row.enabled" class="danger" @click="life={app:row,mode:'delete'}">Delete app</button>
 <button v-if="row.lifecycle" @click="life={app:row,mode:'restore'}">Restore</button>
 <button v-if="row.lifecycle?.state==='archived'" class="danger" @click="life={app:row,mode:'delete'}">Delete…</button>
 <button v-if="canErase(row)" class="danger" @click="life={app:row,mode:'purge'}">Erase…</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
@@ -66,11 +88,12 @@ const limits=[['daily','API requests (0 = unlimited)',0,1000000],['ai_daily','AI
 <p v-if="info.origin">Web origin · <bdi>{{info.origin}}</bdi></p>
 <pre>{{info.scopes.join('\n')}}</pre>
 <p class="hint">A config file can only be made while a public key is on screen. Rotate the key in <RouterLink :to="link('keys')">API keys</RouterLink> to get a new file.</p></Dialog>
-<Dialog v-if="life" :title="lifeText[life.mode][0]+' · '+life.app.name" :confirm="lifeText[life.mode][1]" :tone="life.mode==='delete'||life.mode==='purge'?'danger':'default'" :typed="life.mode==='delete'||life.mode==='purge'?life.app.slug:undefined" password :submit="runLife" @close="life=undefined">
-<p>{{lifeText[life.mode][2]}}</p>
+<Dialog v-if="life" :title="lifeText[life.mode][0]+' · '+life.app.name" :confirm="lifeText[life.mode][1]" :tone="life.mode==='delete'||life.mode==='purge'?'danger':'default'" :typed="lifeTyped" password :submit="runLife" @close="life=undefined">
+<p v-if="life.mode==='delete'&&!life.app.lifecycle">This archives the app immediately, revokes its keys and schedules deletion after 7 days. You can restore it during that time. If scheduling fails, the app stays archived.</p>
+<p v-else>{{lifeText[life.mode][2]}}</p>
 <p v-if="life.mode==='delete'&&life.app.lifecycle" class="hint">Before you erase: make a backup of this environment (Recovery) and export anything you need. Erasing is possible 7 days after this request.</p>
 <p v-if="life.mode==='purge'&&life.app.lifecycle?.purge_after" class="hint">Deletion was requested; erasing was possible from {{when(life.app.lifecycle.purge_after)}}.</p>
-<p v-if="life.mode==='delete'||life.mode==='purge'" class="hint">Type the App ID <code>{{life.app.slug}}</code> to confirm.</p>
+<p v-if="(life.mode==='delete'&&life.app.lifecycle)||life.mode==='purge'" class="hint">Type the App ID <code>{{life.app.slug}}</code> to confirm.</p>
 </Dialog>
 <AddAppWizard v-if="wizard" @close="wizard=false" @advanced="wizard=false;edit()"/>
 <Dialog v-if="editing" :confirm="f.edit?'Save changes':'Register app'"  :title="f.edit?'Edit app':'Register app'" password wide :submit="save" @close="editing=false">

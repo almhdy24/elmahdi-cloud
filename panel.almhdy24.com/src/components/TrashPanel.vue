@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import {useRoute,useRouter} from 'vue-router'
 import {ref,onMounted} from 'vue'
-import {request,run,refresh,inform,date,formatBytes,friendly,type TrashItem,type TrashList} from '../api'
+import {request,run,refreshAfterSave,inform,date,formatBytes,friendly,type TrashItem,type TrashList} from '../api'
 import Grid from './Grid.vue'
 import Dialog from './Dialog.vue'
 import CodeSnippet from './ui/CodeSnippet.vue'
+const route=useRoute(),router=useRouter()
 const alterSql='ALTER TABLE projects\n  ADD COLUMN trashed_at BIGINT NULL,\n  ADD COLUMN purge_after BIGINT NULL,\n  ADD COLUMN purge_started BIGINT NULL;'
 // `initial` lets the UI harness render the list without a request.
 const props=defineProps<{initial?:TrashList}>()
@@ -18,9 +20,12 @@ const key=(i:TrashItem)=>i.project+'/'+i.env
 const left=(i:TrashItem)=>i.days_left<=1?'Less than a day':i.days_left+' days'
 async function restore(i:TrashItem){
  try{
-  await run(()=>request('trash-restore',{project:i.project,env:i.env}))
-  await load();await refresh();inform('Restored. Apps can reach '+key(i)+' again.')
- }catch{/* run() showed the error */}
+  const params={project:i.project,env:i.env}
+  if(!await run(()=>request('trash-restore',params)))return
+  if(route.name==='welcome')await router.replace({name:'overview',params})
+  else{await load();if(!await refreshAfterSave())return}
+  inform('Restored. Apps can reach '+key(i)+' again.')
+ }catch(e){if(route.name==='welcome')loadError.value=friendly(e)}
 }
 async function purge(password:string){
  const i=target.value!

@@ -69,7 +69,7 @@ async function trash(password:string){
  const rest=data.value.projects.filter(x=>scope==='project'?x.project!==ctx.project:!(x.project===ctx.project&&x.env===ctx.env))
  trashing.value=undefined
  if(rest.length)await choose(rest[0].project,rest[0].env)
- else{view.value=undefined;await router.push({name:'welcome'})}
+ else{view.value=undefined;try{localStorage.removeItem('cloud.last')}catch{};await router.push({name:'welcome'})}
 }
 </script>
 <template>

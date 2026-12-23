@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue'
-import {api,ctx,data,p,view,run,refresh,request,error,sessionLost,idProblem,formatPlatform,scopeInfo,busy} from '../api'
+import {api,ctx,data,p,view,run,refreshAfterSave,request,error,sessionLost,idProblem,formatPlatform,scopeInfo,busy} from '../api'
 import {identityProblem,identityLabel,identityExample,missingServices,presets,SERVER_ONLY_SCOPES} from '../cloudConfig'
 import Scopes from './Scopes.vue'
 import ConfigFiles from './ConfigFiles.vue'
@@ -31,15 +31,15 @@ async function register(){
   daily:1000,storage_mb:10,ai_daily:0,ai_budget:0,mail_daily:0,local_mb:5,allowed_backends:backends,default_storage:backends[0]??null}
  const r=await run(()=>request<{secret?:string}>('application',{...ctx,version:view.value?.selected.version,...body,password:password.value})).catch(()=>undefined) as {secret?:string}|undefined
  password.value=''
- if(!r?.secret)return
- key.value=r.secret
- await refresh()
+ if(!r)return
+ key.value=r.secret||''
  step.value=4
+ await refreshAfterSave()
 }
 function close(){
  if(busy.value)return
  if(step.value===4&&f.value.platform!=='server'&&!ack.value)return
- key.value='';error.value='';emit('close')
+ key.value='';if(step.value!==4)error.value='';emit('close')
 }
 </script>
 <template>
@@ -69,6 +69,7 @@ function close(){
   <div class="actions"><button class="primary" :disabled="busy||!f.scopes.length">{{busy?'Working…':'Register app'}}</button><button type="button" :disabled="busy" @click="step=2">Back</button></div>
  </form>
  <section v-else><h3>{{f.name}} is registered</h3>
+  <p role="alert" class="error-text" v-if="error&&!sessionLost">{{error}} <ErrorChip/></p>
   <p v-if="f.platform==='server'">Create a server key for this app in API keys. Server keys are for your server only.</p>
   <template v-else>
    <p>This public key is shown once. Copy it now, or use the config file below.</p>

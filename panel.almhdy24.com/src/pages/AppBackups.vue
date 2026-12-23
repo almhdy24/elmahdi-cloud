@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,reactive,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,onMounted,reactive,ref,watch} from 'vue'
 import {data,ctx,date,link,change,busy,bytesText,relTime} from '../api'
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
@@ -8,7 +8,7 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
-import {backupState as bs,loadBackupStats,purgeBackups,settingsProblem,snippet,hardCap} from '../appBackup'
+import {backupContext,backupState as bs,loadBackupStats,purgeBackups,settingsProblem,snippet,hardCap} from '../appBackup'
 // Per-user cloud backup of an app's own data. The server stores opaque blobs made (and encrypted) by the app.
 const apps=computed(()=>data.value.apps.filter(a=>a.scopes.includes('backup.use')))
 const authOn=computed(()=>data.value.selected.services.includes('auth'))
@@ -20,10 +20,15 @@ const problem=computed(()=>settingsProblem(bytes.value))
 const dirty=computed(()=>{const s=bs.settings,b=bytes.value;return s.enabled!==b.enabled||s.max_bytes!==b.max_bytes||s.versions!==b.versions||s.user_quota!==b.user_quota||s.app_quota!==b.app_quota})
 function fill(){const s=bs.settings;Object.assign(form,{enabled:s.enabled,max_kib:s.max_bytes/1024,versions:s.versions,user_kib:s.user_quota/1024,app_kib:s.app_quota/1024})}
 watch(()=>bs.settings,fill,{deep:true})
-watch(app,a=>void loadBackupStats(a))
+watch(app,a=>{user.value='';void loadBackupStats(a)},{flush:'sync'})
+onBeforeUnmount(()=>backupContext.reset())
+function reloadAfterSave(){
+ const current=backupContext.capture()
+ return ()=>{if(current())return loadBackupStats(app.value)}
+}
 onMounted(()=>{if(app.value)void loadBackupStats(app.value)})
 const user=ref('')
-const save=()=>change('backup-settings',{app:app.value,...bytes.value}).then(()=>loadBackupStats(app.value))
+const save=()=>change('backup-settings',{app:app.value,...bytes.value}).then(reloadAfterSave())
 const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 </script>
 <template>

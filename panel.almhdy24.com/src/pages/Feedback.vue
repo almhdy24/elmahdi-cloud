@@ -7,7 +7,7 @@ import Badge from '../components/ui/Badge.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
-import {feedbackState as fb,loadTickets,openTicket,closeTicket,updateTicket,sendReply,deleteTicket,exportJson,fileUrl,sizeText,bytes,kinds,statuses,statusTone,kindWord,statusWord,snippet} from '../feedback'
+import {feedbackContext,feedbackState as fb,loadTickets,openTicket,closeTicket,updateTicket,sendReply,deleteTicket,exportJson,fileUrl,sizeText,bytes,kinds,statuses,statusTone,kindWord,statusWord,snippet} from '../feedback'
 // Inbox for feedback and bug reports. Tickets are read from the API on demand; nothing here is stored in the browser.
 const apps=computed(()=>data.value.apps.filter(a=>a.scopes.includes('feedback.write')))
 const noScope=computed(()=>apps.value.length===0)
@@ -19,7 +19,8 @@ let timer=0
 function search(){clearTimeout(timer);timer=window.setTimeout(()=>void loadTickets(),300)}
 function pick(id:string){fb.filters.status=id;void loadTickets()}
 const d=computed(()=>fb.detail)
-watch(d,t=>{
+watch(d,(t,previous)=>{
+ if(t?.id!==previous?.id){reply.value='';confirmDelete.value=false}
  if(!t)return
  status.value=t.status;tags.value=t.labels.join(', ');note.value=t.note||''
 })
@@ -47,6 +48,7 @@ async function download(){
  exportState.value=''
  try{
   const text=await exportJson()
+  if(!text)return
   const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
   const a=document.createElement('a')
   a.href=url;a.download='feedback-'+ctx.project+'-'+ctx.env+'.json';a.rel='noopener'
@@ -56,7 +58,7 @@ async function download(){
  }catch{exportState.value='The export failed. Try again.'}
 }
 onMounted(()=>{if(ctx.target&&!fb.filters.app)fb.filters.app=ctx.target;void loadTickets()})
-onBeforeUnmount(()=>{clearTimeout(timer);closeTicket()})
+onBeforeUnmount(()=>{clearTimeout(timer);feedbackContext.reset()})
 </script>
 <template>
 <section v-if="noScope" data-test="feedback-noscope">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,reactive,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,onMounted,reactive,ref,watch} from 'vue'
 import {data,ctx,date,link,change,busy,bytesText,relTime} from '../api'
 import Dialog from '../components/Dialog.vue'
 import Grid from '../components/Grid.vue'
@@ -8,14 +8,19 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Skeleton from '../components/ui/Skeleton.vue'
-import {syncState as ss,loadSync,settingsProblem,snippet,type SyncGroup} from '../sync'
+import {syncContext,syncState as ss,loadSync,settingsProblem,snippet,type SyncGroup} from '../sync'
 // Device sync relay for Waraqatak (contract v1.0.0-rc.2). The relay stores sealed batches it cannot read; this page shows counts,
 // sizes and truncated group ids only, and holds the three switches the apps and the relay both obey.
 const apps=computed(()=>data.value.apps.filter(a=>a.scopes.includes('sync.use')))
 const app=ref(apps.value.find(a=>a.slug===ctx.target)?.slug||apps.value[0]?.slug||'')
 const appName=computed(()=>data.value.apps.find(a=>a.slug===app.value)?.name||app.value)
 const licensesOn=computed(()=>data.value.selected.services.includes('licenses'))
-watch(app,a=>void loadSync(a))
+watch(app,a=>{editing.value='';target.value=null;void loadSync(a)},{flush:'sync'})
+onBeforeUnmount(()=>syncContext.reset())
+function reloadAfterSave(){
+ const current=syncContext.capture()
+ return ()=>{if(current())return loadSync(app.value)}
+}
 onMounted(()=>{if(app.value)void loadSync(app.value)})
 
 const sw=computed(()=>ss.switches.effective)
@@ -23,18 +28,28 @@ const live=computed(()=>sw.value.sync_enabled&&sw.value.relay_enabled&&sw.value.
 const overridden=computed(()=>Object.values(ss.switches.published).some(f=>f.rules>0))
 const switchForm=reactive({sync_enabled:false,sync_relay_enabled:false,sync_min_protocol:1})
 const editing=ref(''),target=ref<SyncGroup|null>(null)
-function openSwitches(){Object.assign(switchForm,{sync_enabled:sw.value.sync_enabled,sync_relay_enabled:sw.value.relay_enabled,sync_min_protocol:sw.value.min_protocol??1});editing.value='switches'}
+const defaults=computed(()=>{
+ const p=ss.switches.published
+ return {sync_enabled:p.sync_enabled?.value===true,sync_relay_enabled:p.sync_relay_enabled?.value===true,
+  sync_min_protocol:p.sync_min_protocol?Number(p.sync_min_protocol.value):1}
+})
+const canStop=computed(()=>{
+ const p=ss.switches.published,n=defaults.value.sync_min_protocol
+ return (!p.sync_relay_enabled||typeof p.sync_relay_enabled.value==='boolean')&&
+  (!p.sync_min_protocol||typeof p.sync_min_protocol.value==='number')&&Number.isInteger(n)&&n>=1&&n<=1000
+})
+function openSwitches(){Object.assign(switchForm,defaults.value);editing.value='switches'}
 const minOk=computed(()=>Number.isInteger(switchForm.sync_min_protocol)&&switchForm.sync_min_protocol>=1&&switchForm.sync_min_protocol<=1000)
-const saveSwitches=()=>change('sync-switches',{app:app.value,...switchForm}).then(()=>loadSync(app.value))
-const stopNow=()=>change('sync-switches',{app:app.value,sync_enabled:false,sync_relay_enabled:sw.value.relay_enabled,sync_min_protocol:sw.value.min_protocol??1}).then(()=>loadSync(app.value))
+const saveSwitches=()=>change('sync-switches',{app:app.value,...switchForm}).then(reloadAfterSave())
+const stopNow=()=>change('sync-switches',{app:app.value,...defaults.value,sync_enabled:false}).then(reloadAfterSave())
 
 const form=reactive({retention_days:30,group_quota_mb:256,app_quota_mb:512})
 function fill(){Object.assign(form,ss.settings)}
 watch(()=>ss.settings,fill,{deep:true})
 const problem=computed(()=>settingsProblem(form,ss.ranges))
 const dirty=computed(()=>form.retention_days!==ss.settings.retention_days||form.group_quota_mb!==ss.settings.group_quota_mb||form.app_quota_mb!==ss.settings.app_quota_mb)
-const saveSettings=()=>change('sync-settings',{app:app.value,...form}).then(()=>loadSync(app.value))
-const removeGroup=(pw:string)=>change('sync-group-delete',{app:app.value,ref:target.value!.ref,password:pw}).then(()=>{target.value=null;return loadSync(app.value)})
+const saveSettings=()=>change('sync-settings',{app:app.value,...form}).then(reloadAfterSave())
+const removeGroup=(pw:string)=>change('sync-group-delete',{app:app.value,ref:target.value!.ref,password:pw}).then(reloadAfterSave())
 const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 const onOff=(v:boolean)=>v?'On':'Off'
 // Sync link (contract 8.0): this app joins the groups of a host app of the same environment. The relay resolves it; apps never send it.
@@ -44,8 +59,8 @@ const hosts=computed(()=>apps.value.filter(a=>a.slug!==app.value))
 const linkForm=reactive({host:'',revoke:false})
 function openLink(){Object.assign(linkForm,{host:hosts.value[0]?.slug||'',revoke:false});editing.value='link'}
 function openUnlink(){linkForm.revoke=false;editing.value='unlink'}
-const saveLink=(pw:string)=>change('sync-link',{app:app.value,host:linkForm.host,password:pw}).then(()=>loadSync(app.value))
-const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke_devices:linkForm.revoke,password:pw}).then(()=>loadSync(app.value))
+const saveLink=(pw:string)=>change('sync-link',{app:app.value,host:linkForm.host,password:pw}).then(reloadAfterSave())
+const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke_devices:linkForm.revoke,password:pw}).then(reloadAfterSave())
 </script>
 <template>
 <section v-if="!apps.length" data-test="sync-noscope">
@@ -62,7 +77,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
   <InlineBanner v-if="!ss.crypto" tone="danger">This server cannot check signatures (PHP needs the sodium or gmp extension), so every sync request is refused. Turn one of them on in the hosting PHP settings.</InlineBanner>
   <InlineBanner v-if="ss.scope.keys===0" tone="warn">No active key of <bdi dir="auto">{{appName}}</bdi> holds <code>sync.use</code> yet. Issue a new public key in <RouterLink :to="link('keys')">API keys</RouterLink>.</InlineBanner>
 
-  <section class="ui-card" aria-labelledby="sy-sw"><h2 id="sy-sw" class="ui-card-title">Switches</h2>
+  <section class="ui-card" aria-labelledby="sy-sw"><h2 id="sy-sw" class="ui-card-title">Effective switches for <bdi dir="auto">{{appName}}</bdi></h2>
    <dl class="facts">
     <dt>Sync</dt><dd><Badge :tone="sw.sync_enabled?'ok':'warn'">{{onOff(sw.sync_enabled)}}</Badge> <code>sync_enabled</code></dd>
     <dt>Relay</dt><dd><Badge :tone="sw.relay_enabled?'ok':'warn'">{{onOff(sw.relay_enabled)}}</Badge> <code>sync_relay_enabled</code></dd>
@@ -72,8 +87,10 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
    <p class="hint">Remote Config keys of the whole environment: the apps read them and the relay enforces them on every request. A missing key means off. Saving here publishes these three keys at once; any other draft change stays unpublished.</p>
    <InlineBanner v-if="overridden" tone="warn">At least one of these keys has targeting rules in Remote Config. The state above is what this app gets after the rules.</InlineBanner>
    <InlineBanner v-if="sw.min_protocol!==null&&sw.min_protocol>1" tone="danger">This relay speaks protocol 1, so a minimum above 1 stops every sync request.</InlineBanner>
-   <div class="actions"><button type="button" class="primary" :disabled="busy" @click="openSwitches">Edit switches</button>
-    <button v-if="sw.sync_enabled" type="button" class="danger-action" :disabled="busy" @click="editing='stop'">Turn sync off now</button></div>
+   <p>Environment default for Sync is {{onOff(defaults.sync_enabled)}}. Targeting rules can override it.</p>
+   <p v-if="!canStop">Review the invalid relay or protocol default before publishing.</p>
+   <div class="actions"><button type="button" class="primary" :disabled="busy" @click="openSwitches">Edit environment defaults</button>
+    <button v-if="defaults.sync_enabled&&canStop" type="button" class="danger-action" :disabled="busy" @click="editing='stop'">Turn sync off by default</button></div>
   </section>
 
   <section class="ui-card" aria-labelledby="sy-link" data-test="sync-link"><h2 id="sy-link" class="ui-card-title">Sync link</h2>
@@ -124,15 +141,15 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
    <CodeSnippet :code="sample" lang="dart" label="Relay base"/></section>
  </template>
 </template>
-<Dialog v-if="editing==='switches'" title="Edit sync switches" confirm="Save and publish" :submit="saveSwitches" @close="editing=''">
- <label class="check"><input v-model="switchForm.sync_enabled" type="checkbox"><span>Sync on<small><code>sync_enabled</code>. Off stops sync everywhere: on the devices and on the relay.</small></span></label>
+<Dialog v-if="editing==='switches'" title="Edit sync defaults for this environment" confirm="Save and publish" :submit="saveSwitches" @close="editing=''">
+ <label class="check"><input v-model="switchForm.sync_enabled" type="checkbox"><span>Sync on<small><code>sync_enabled</code>. Off disables local and relay sync for apps using this default.</small></span></label>
  <label class="check"><input v-model="switchForm.sync_relay_enabled" type="checkbox"><span>Relay on<small><code>sync_relay_enabled</code>. Off stops sync over the internet; devices on the same Wi-Fi as the PC keep syncing.</small></span></label>
- <label>Minimum protocol<input v-model.number="switchForm.sync_min_protocol" type="number" min="1" max="1000" step="1" required><small class="hint">Keep 1. A higher value forces every app to update and stops this relay.</small></label>
+ <label>Minimum protocol<input v-model.number="switchForm.sync_min_protocol" type="number" min="1" max="1000" step="1" required><small class="hint">Keep 1. A higher value blocks this relay for apps using this default.</small></label>
  <p v-if="!minOk" class="danger" role="alert">Use a whole number from 1 to 1000.</p>
- <InlineBanner tone="info">Published at once for every app of this environment. Other draft changes stay unpublished.</InlineBanner>
+ <InlineBanner tone="info">Publishing replaces these three defaults in both the live configuration and the draft for this environment. Existing targeting rules can override them. Other draft changes stay unpublished.</InlineBanner>
 </Dialog>
-<Dialog v-if="editing==='stop'" title="Turn sync off now?" tone="danger" confirm="Turn sync off" :submit="stopNow" @close="editing=''"
- description="Devices stop syncing at once, through the relay and on the local network. Nothing is deleted: turning it on again continues where it stopped."/>
+<Dialog v-if="editing==='stop'" title="Turn sync off by default?" tone="danger" confirm="Publish defaults" :submit="stopNow" @close="editing=''"
+ description="This publishes Sync off for this environment using the published relay and minimum protocol defaults. All three defaults also replace their draft values. Targeting rules stay in place and can keep sync on for some apps. No data is deleted."/>
 <Dialog v-if="editing==='link'" title="Link sync to another app?" confirm="Link" password :submit="saveLink" @close="editing=''"
  description="Devices of this app will join the sync groups of the app you choose, in this environment only. Each app keeps its own key, license, switches and usage. This app must have no sync group of its own.">
  <label>Join the groups of<select v-model="linkForm.host" aria-label="Host app" required><option v-for="a in hosts" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
