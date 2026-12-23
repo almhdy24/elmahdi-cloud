@@ -241,5 +241,5 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 - [ ] Point an uptime monitor at `GET /api/v1/health/ready` (B5).
 - [ ] Off-host backups: follow docs/OFFSITE-BACKUP.md (key offline, R2 bucket and token, .env, daily Scheduled Task), then Run Now and decrypt one file with tools/offsite-decrypt.php.
 - [ ] Settings, Alerts: enter your email; with a Resend provider (or SMTP in .env) you get one email when an app hits its daily limit.
-- [ ] GitHub: push the branch and check that `.github/workflows/ci.yml` passes, including the MariaDB job (B8).
+- [x] GitHub: branch pushed; `ci.yml` green on run 51431769543 (SQLite and MariaDB 10.11 suites, console, license-admin, SDK). The repository was made public on 23 Dec 2026 (owner's decision) so Actions could run.
 - [ ] Waraqatak: re-vendor SDK 2.4.1 (commit 58d8081); ship events with properties only after this server is deployed.
