@@ -1,0 +1,107 @@
+# Every suite on every push (B8). Runs on GitHub's machines only; never contacts any deployed server.
+# Light by design: one PHP version, no browsers. The sync relay workflow (sync-relay.yml) keeps the interop and Ed25519 matrix.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  php-sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: sodium, pdo_sqlite, sqlite3, intl, mbstring, fileinfo, openssl, curl
+          coverage: none
+          tools: composer:v2
+      - name: Install API dependencies
+        working-directory: api.almhdy24.com
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint
+        run: for f in $(git ls-files 'api.almhdy24.com/app/*.php' 'api.almhdy24.com/*.php' 'test/*.php'); do php -l "$f" >/dev/null || exit 1; done
+      - name: All PHP suites (SQLite console database)
+        run: |
+          for f in test/*.php; do
+            case "$(basename "$f" .php)" in sync-support|licensing-fixture) continue;; esac
+            echo "== $f"; php "$f" || exit 1
+          done
+  php-mariadb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-root
+          MARIADB_DATABASE: cloud_ci
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Throw-away CI database only. Control::init drops and re-imports it for every suite.
+      database.default.hostname: 127.0.0.1
+      database.default.port: '3306'
+      database.default.database: cloud_ci
+      database.default.username: root
+      database.default.password: ci-only-root
+      EC_ALLOW_RESET: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: sodium, pdo_sqlite, pdo_mysql, sqlite3, intl, mbstring, fileinfo, openssl, curl
+          coverage: none
+          tools: composer:v2
+      - name: Install API dependencies
+        working-directory: api.almhdy24.com
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: All PHP suites (MariaDB console database)
+        # sync-relay holds one SQLite-only assertion (docs/AUDIT/REVIEW-2026-12-23.md, B8); it runs in php-sqlite.
+        run: |
+          for f in test/*.php; do
+            case "$(basename "$f" .php)" in sync-support|licensing-fixture|sync-relay) continue;; esac
+            echo "== $f"; php "$f" || exit 1
+          done
+  license-admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: license-admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check
+      - run: npm test
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: panel.almhdy24.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: node test/ui/run.mjs
+  sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/dart
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.7
+      - run: dart pub get
+      - run: dart analyze
