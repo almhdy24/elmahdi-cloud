@@ -726,6 +726,8 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('firebase.css')),'C7: sticky page actions clear the phone navigation bar')
  {const o=src('pages/Overview.vue');ok(o.indexOf('id="att-title"')<o.indexOf('<InlineBanner v-if="singleEnv"'),'C9: Needs attention comes before the Add environment banner')}
  ok(/@media\(min-width:1024px\)\{\.block-btn\{inline-size:auto/.test(src('ui.css')),'C9: single buttons are not stretched on desktop')
+ ok(/<details[^>]*><summary>Connect your app: SDK snippets<\/summary><SdkSnippets\/><\/details>/.test(src('pages/Keys.vue')),'C8: Keys SDK snippets behind a disclosure')
+ ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 await server.close()
