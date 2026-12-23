@@ -152,7 +152,7 @@ console.log(hostile+' hostile renders over '+variants.length+' variants')
  for(const [name,query] of [['storage',{}],['objects',{}],['usage',{}]]){
   const r=await renderObj(comps[name],name,zero,query,slug);cases++
   const text=r.html.replace(/<style[\s\S]*?<\/style>/g,'')
-  if(name!=='usage'&&!text.includes('Not allowed'))fail('zero quota on '+name+' is not shown as "not allowed"')
+  if(name!=='usage'&&!/\bOff\b/.test(text))fail('zero quota on '+name+' is not shown as "Off"')
   if(name!=='usage'&&/No limit/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
  }
 }
@@ -170,7 +170,7 @@ const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected
 eq(f.formatQty(20,0),'20 · No limit','no limit')
 eq(f.qtyBytes(20971520,0),'20 MiB · No limit','bytes no limit')
 eq(f.qtyBytes(20971520,1073741824),'20 MiB of 1 GiB','bytes with limit')
-eq(f.qtyBytes(0,0,'blocked'),'0 B · '+f.BLOCKED,'zero quota blocked');eq(f.formatQty(0,null,'','blocked'),'0 · No limit','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
+eq(f.qtyBytes(0,0,'blocked'),'Off','C5: zero quota, nothing used');eq(f.qtyBytes(1024,0,'blocked'),'1 KiB · Off (limit is 0)','C5: zero quota with usage');eq(f.formatQty('$0.000000',0,'','blocked'),'Off','C5: AI cost with no budget');eq(f.formatQty(0,null,'','blocked'),'0 · No limit','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
 eq(f.bytesText(NaN),'0 B','nan bytes')
 
 // request(): every failure shape ends as a readable English message, never a raw exception
@@ -720,6 +720,9 @@ for(const fx of ['full.json','no-apps.json']){
  ok(labels.licenseEvents.invited==='Code issued'&&labels.licenseEvents.extend==='Extended'&&/licenseEvents\[r\.action\]/.test(src('pages/Licenses.vue')),'C3: license events use license-admin wording')
  for(const f of ['messages.ts','sync.ts','pages/Sync.vue'])ok(!/(?<![A-Za-z_])[Ll]icences?(?![A-Za-z_])/.test(src(f)),'C4: UI text says license in '+f)
  ok(/licence_required:/.test(src('messages.ts')),'C4: the API code licence_required is kept')
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.users=[]
+  const r=await renderObj(comps.auth,'auth',raw);const t=r.html.replace(/<[^>]*>/g,' ')
+  ok(/No users yet\./.test(t)&&!/latest 0 users/.test(t),'C5: no "latest 0 users"')}
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 await server.close()

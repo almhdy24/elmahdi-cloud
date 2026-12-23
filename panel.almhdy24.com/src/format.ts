@@ -13,17 +13,19 @@ export function bytesText(bytes:number){
 }
 export const formatBytes=(bytes:number)=>isolate(bytesText(bytes))
 /** Server quotas (`local_mb`, `storage_mb`, `ai_daily`, `ai_budget`, `mail_daily`) treat 0 as "nothing allowed", not "no limit". Pass `'blocked'` for those. */
-export const BLOCKED='Not allowed (limit is 0)'
+export const BLOCKED='Off (limit is 0)'
+/** C5: a 0 limit with nothing used reads just "Off" (not "$0.000000 · Not allowed"). */
+const isZero=(v:number|string)=>Number(String(v).replace(/[^0-9.\-]/g,''))===0
 /** "used of limit unit". A limit of 0 or none reads "No limit" and has no ratio. */
 export function formatQty(used:number|string,limit?:number|string|null,unit='',zero:'open'|'blocked'='open'){
  const u=unit?' '+unit:''
- if(zero==='blocked'&&Number(limit)===0&&limit!==''&&limit!==null)return num(used)+u+' · '+BLOCKED
+ if(zero==='blocked'&&Number(limit)===0&&limit!==''&&limit!==null)return isZero(used)?'Off':num(used)+u+' · '+BLOCKED
  if(!hasLimit(limit))return num(used)+u+' · No limit'
  return num(used)+' of '+num(limit as number|string)+u
 }
 /** Same as formatQty for byte counts. */
 export function qtyBytes(used:number,limit?:number|null,zero:'open'|'blocked'='open'){
- if(zero==='blocked'&&limit===0)return isolate(bytesText(used))+' · '+BLOCKED
+ if(zero==='blocked'&&limit===0)return isZero(used)?'Off':isolate(bytesText(used))+' · '+BLOCKED
  if(!hasLimit(limit))return isolate(bytesText(used))+' · No limit'
  return bytesText(used)+' of '+bytesText(Number(limit))
 }

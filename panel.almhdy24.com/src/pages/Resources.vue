@@ -31,7 +31,7 @@ const size=formatBytes
 <Grid :rows="data.users.filter(u=>matches([u.email,u.name,u.id].join(' ')))"  empty="No users yet. Users appear here after your app registers them." :headers="['Email','Name','Verified','Created','Status']" :cells="u=>[u.email,u.name,u.verified?'Confirmed':'Unconfirmed',date(u.created),u.active?'Active':'Suspended']" v-slot="{row:u}">
 <button @click="detail=u">View</button>
 <button @click="ask(u.active?'disable':'enable',u.id,u.email)">{{u.active?'Suspend':'Enable'}}</button></Grid>
-<p class="hint" role="status">{{ctx.search?'Search results for "'+ctx.search+'" across all users':'Showing the latest '+data.users.length+' users. Enter an email or name and choose Search all users to find any user.'}}
+<p class="hint" role="status">{{ctx.search?'Search results for "'+ctx.search+'" across all users':(data.users.length?'Showing the latest '+data.users.length+(data.users.length===1?' user':' users')+'. Enter an email or name and choose Search all users to find any user.':'No users yet.')}}
  <button v-if="ctx.search" type="button" @click="q='';ctx.search='';refresh()">Clear search</button></p>
 <Sheet v-if="detail" :title="detail.email" @close="detail=undefined">
  <dl class="facts"><dt>Name</dt><dd><bdi>{{detail.name||'—'}}</bdi></dd><dt>Status</dt><dd><Badge :tone="detail.active?'ok':'warn'">{{detail.active?'Active':'Suspended'}}</Badge></dd>
