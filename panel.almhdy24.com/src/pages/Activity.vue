@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {useRoute} from 'vue-router'
-import {p,data,date,formatBytes,change,link,typedFor,isProd,run,downloadBackup,inform,type BackupCounts} from '../api'
+import {p,data,date,formatBytes,change,link,typedFor,isProd,run,downloadBackup,inform,request,ctx,busy,type BackupCounts,type View} from '../api'
 import OwnerSessions from '../components/OwnerSessions.vue'
 import CopyValue from '../components/CopyValue.vue'
 import AuditList from '../components/AuditList.vue'
 import Dialog from '../components/Dialog.vue'
 const route=useRoute(),op=ref(''),digest=ref(''),store=ref<string|null>(null)
+// Audit log: filter by text (action or item) and page back by id. Starts from the rows the page view already has.
+const auditQ=ref(''),auditRows=ref<{id?:number;action:string;created:number}[]|null>(null),auditMore=ref<boolean|null>(null)
+const shownRows=computed(()=>auditRows.value??data.value.logs),shownMore=computed(()=>auditMore.value??!!data.value.logs_more)
+async function loadAudit(older=false){
+ const last=shownRows.value[shownRows.value.length-1]
+ await run(async()=>{
+  const r=await request<View>('view',{section:'recovery',project:ctx.project,env:ctx.env,audit_q:auditQ.value,...(older&&last?.id?{audit_before:last.id}:{})})
+  auditRows.value=older?[...shownRows.value,...r.logs]:r.logs;auditMore.value=!!r.logs_more
+ })
+}
 const restoring=computed(()=>op.value==='restore'),downloading=computed(()=>op.value==='download')
 const chosenSet=computed(()=>data.value.backup_sets.find(s=>s.app===store.value))
 const chosen=computed(()=>chosenSet.value?.backups.find(b=>b.digest===digest.value))
@@ -51,7 +61,10 @@ async function submit(password:string){
  <label v-if="restoring">Backup SHA-256 digest<input dir="ltr" v-model.trim="digest" required pattern="[a-f0-9]{64}" autocapitalize="none" autocomplete="off" :aria-invalid="!!digest&&!/^[a-f0-9]{64}$/.test(digest)"><small :class="{danger:digest&&!/^[a-f0-9]{64}$/.test(digest)}" role="status">{{digest&&!/^[a-f0-9]{64}$/.test(digest)?'Exactly 64 lowercase hex characters ('+digest.length+' now).':'Copy it from the backup row.'}}</small></label>
 </Dialog>
 </section>
-<section v-else class="surface"><h2>Recent activity</h2><AuditList :rows="data.logs"/></section>
+<section v-else class="surface"><h2>Recent activity</h2>
+<form class="tools" @submit.prevent="loadAudit()"><input type="search" v-model.trim="auditQ" maxlength="40" placeholder="Filter by action, app, key or collection" aria-label="Filter activity"><button :disabled="busy">Filter</button></form>
+<AuditList :rows="shownRows"/>
+<div v-if="shownMore" class="tools"><button type="button" :disabled="busy" @click="loadAudit(true)">Older</button></div></section>
 </template>
 <style scoped>
 .backup-set{margin-block:18px;padding-block-start:12px;border-block-start:1px solid var(--border)}

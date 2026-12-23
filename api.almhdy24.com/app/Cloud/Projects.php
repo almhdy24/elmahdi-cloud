@@ -177,7 +177,17 @@ final class Projects
             $out['key_labels']=KeyMeta::ready($this->db);
         } elseif ($section === 'recovery') {
             $out['keys_active']=$this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'];
-            $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? OR pid IS NULL ORDER BY id DESC LIMIT 40',[$id]);
+            // Filter (text in the action or item) and paging by id, newest first.
+            $q=is_string($in['audit_q'] ?? null) ? trim(mb_substr($in['audit_q'],0,40)) : '';
+            $before=filter_var($in['audit_before'] ?? 0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]) ?: 0;
+            $sql='SELECT id,action,created FROM audit WHERE (pid=? OR pid IS NULL)';
+            $args=[$id];
+            // '!' as the escape character: a backslash is itself an escape inside MySQL string literals (the console database).
+            if ($q!=='') { $sql.=" AND action LIKE ? ESCAPE '!'"; $args[]='%'.strtr($q,['!'=>'!!','%'=>'!%','_'=>'!_']).'%'; }
+            if ($before>0) { $sql.=' AND id<?'; $args[]=$before; }
+            $rows=$this->db->rows($sql.' ORDER BY id DESC LIMIT 41',$args);
+            $out['logs']=array_slice($rows,0,40);
+            $out['logs_more']=count($rows)>40;
             $out['backups'] = array_map(static fn($file)=>['created'=>filemtime($file),'bytes'=>filesize($file),'digest'=>hash_file('sha256',$file)],
                 $this->backups($dataPath));
             $out['backup'] = $out['backups'][0] ?? null;
@@ -287,6 +297,16 @@ final class Projects
         return $opened+['name'=>$p['project'].'-'.$p['env'].$scope.'-backup-'.gmdate('Ymd-His',$opened['created']).'.sqlite'];
     }
 
+    /** The audit row names its item where the action alone does not ("revoke:<key id>", "collection:notes"); 64 characters at most. */
+    private static function auditLabel(string $action,array $in): string
+    {
+        $field=match($action) {
+            'issue','application'=>'app','rotate','revoke','key-label'=>'key_id','collection'=>'name','document'=>'collection','user'=>'id',
+            'backup','restore'=>'target',default=>null};
+        $item=$field!==null ? ($in[$field] ?? '') : '';
+        return substr(is_string($item) && preg_match('/^[A-Za-z0-9_.-]{1,40}$/D',$item) ? $action.':'.$item : $action,0,64);
+    }
+
     private function details(array $in): array
     {
         return [Fault::text($in['name']??'',90),Fault::text($in['description']??'',512,true)];
@@ -360,7 +380,7 @@ final class Projects
                 $result = $this->apply($action,$p,$in);
                 $this->db->query('UPDATE projects SET version=version+1 WHERE id=?',[$id]);
             }
-            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$id,$action,time()]);
+            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$id,self::auditLabel($action,$in),time()]);
             return $result;
         });
     }

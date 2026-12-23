@@ -728,6 +728,10 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/@media\(min-width:1024px\)\{\.block-btn\{inline-size:auto/.test(src('ui.css')),'C9: single buttons are not stretched on desktop')
  ok(/<details[^>]*><summary>Connect your app: SDK snippets<\/summary><SdkSnippets\/><\/details>/.test(src('pages/Keys.vue')),'C8: Keys SDK snippets behind a disclosure')
  ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.logs=[{id:9,action:'revoke:ab12cd34ef56ab78',created:1766400000}];raw.logs_more=true
+  const r=await renderObj(comps.activity,'activity',raw);check('activity audit filter',r)
+  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+  ok(/Filter activity/.test(r.html)&&/Revoke key · ab12cd34ef56ab78/.test(t)&&/Older/.test(t),'audit: item names, filter and paging')}
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 // D5 to D9: Analytics shows actives, uniques, retention and the funnel when the report carries insights, and stays as before without.
