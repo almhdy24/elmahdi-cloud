@@ -27,6 +27,17 @@ final class Gateway extends BaseController
         return max(1200, min(20000, intdiv((int)$app['daily'] * 10, 1440)));
     }
 
+    /**
+     * Reset and verification mail a minute (C14): 2 per email address, 6 per client address and 60 per app. The old single
+     * platform-wide bucket of 6 let one person block resets for every app; the app's own daily mail limit still applies.
+     */
+    public static function mailBudget(string $root,string $ip,string $app,string $email): void
+    {
+        Budget::check($root,'mail',$email,2);
+        Budget::check($root,'mail-ip',$ip,6);
+        Budget::check($root,'mail-app',$app,60);
+    }
+
     /** Sync requests per address and minute that may fail before the device signature is accepted. */
     public const SYNC_FAIL_PER_MINUTE=30;
 
@@ -368,9 +379,7 @@ final class Gateway extends BaseController
                     Budget::check($this->projects->root,'registration',$p['id'],15);
                 }
                 if (in_array($part,['request-reset','request-verification'],true)) {
-                    $email=strtolower(Fault::text($in['email'] ?? '',254));
-                    Budget::check($this->projects->root,'mail',$email,2);
-                    Budget::check($this->projects->root,'mail-total','all',6);
+                    self::mailBudget($this->projects->root,$this->request->getIPAddress(),$p['id'].'/'.$slug,strtolower(Fault::text($in['email'] ?? '',254)));
                 }
                 $mailer=null;
                 if (in_array($part,['request-reset','request-verification'],true)) {
