@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| R6 | persist targeted config with optional stale fallback in 2.5.0 | local checks passed | this commit | Revalidate cached ETags and allow transport or 5xx fallback only within the chosen age. Defaults to zero. Offline dart analyze, app.dart and config_cache.dart passed. |
 | R5 | report request counts and scheduled maintenance health | local checks passed | this commit | Add best-effort telemetry, 26-hour job freshness and paged purge with integrity failure exits. SQLite operations, quota-isolation, offsite-script, sync-relay, sync-gateway, env-backup and health-ready passed. MySQL waits pending. |
 | R4 | skip storage work for console-only reads | local checks passed | this commit | Only config, flags and tokenless license checks bypass storage budgeting. SQLite quota-isolation with missing app store, flags, trial and licenses-admin passed. |
 | R3 | protect core minute allowances before daily reservations | local checks passed | this commit | Separate caller and app buckets for reads. Keep mutations on ordinary minute limits and preserve daily accounting. SQLite quota-isolation, shared-address and budget passed. |

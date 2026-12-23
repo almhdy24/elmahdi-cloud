@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.5.0
+- CloudApp can persist resolved config and its ETag through CloudConfigStorage. Set maxStale to allow bounded fallback for transport errors and HTTP 5xx.
+
 ## 2.4.1
 - `CloudLicenses.redeem`: if the fallback `check()` fails (network, 5xx, unreadable reply), the original `invalid_invite` is kept.
 

@@ -265,3 +265,17 @@ server answers `invalid_event` (422) to an event with properties. Plain events a
 installation (or account), and on `invalid_invite` it checks the license before throwing, so a code this installation already
 redeemed is not reported as wrong. No change is needed in the app. (2.4.1: if that check itself fails, the original
 `invalid_invite` is still what the app receives.)
+
+### Persistent config cache (2.5.0)
+
+Implement `CloudConfigStorage` from `elmahdi_cloud_app.dart` using app-private storage. Return null from `read(key)` for a missing key. Replace the string atomically on `write(key, value)` and delete it for a null value. Pass the adapter to either CloudApp constructor.
+
+```dart
+final app = CloudApp.fromConfig(config, version: '1.6.2',
+    configStorage: storage, maxStale: const Duration(minutes: 15));
+final result = await app.config();
+```
+
+Every call requests config. A 200 replaces the stored result and a 304 refreshes its validation time. During a timeout, HTTP client failure or 5xx response, a previously validated result can be used up to `maxStale` after validation, including across restarts. The default is zero (no outage fallback). A 429 or denial still reaches the caller. Other 4xx responses clear the entry. Missing or unreadable entries require a successful fetch.
+
+The opaque key separates API origin, project, environment, app, public key, platform, version and optional installation targeting value. Use a non-secret targeting identifier because that value goes in the config URL. Choose a short window since maintenance and forced-update decisions can change. License checks and mutations remain online.

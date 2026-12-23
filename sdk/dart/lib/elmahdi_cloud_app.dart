@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'elmahdi_cloud.dart';
@@ -39,6 +40,14 @@ final class CloudEvent {
   const CloudEvent(this.name, [this.props = const {}]);
 }
 
+/// Store opaque config strings in app-private storage. A null write removes the key.
+abstract interface class CloudConfigStorage {
+  Future<String?> read(String key);
+  Future<void> write(String key, String? value);
+}
+
+typedef _Entry = ({String key, int saved, String? etag, Map<String, dynamic> data, CloudConfigResult result});
+
 /// Remote config, notices and event counters with the app's public key. No sign-in needed.
 /// Config answers are cached with their ETag, so an unchanged config costs one empty reply.
 final class CloudApp {
@@ -46,8 +55,9 @@ final class CloudApp {
   final String platform, version;
   final http.Client _client;
   final Uri _origin;
-  String? _etag;
-  CloudConfigResult? _cached;
+  final CloudConfigStorage? configStorage;
+  final Duration maxStale;
+  _Entry? _cached;
   CloudApp(
       {required this.project,
       required this.app,
@@ -57,12 +67,15 @@ final class CloudApp {
       this.environment = 'prod',
       bool localTest = false,
       Uri? origin,
+      this.configStorage,
+      this.maxStale = Duration.zero,
       http.Client? client})
       : _client = client ?? http.Client(),
         _origin = origin ?? Uri.parse(localTest ? 'http://127.0.0.1:8789' : 'https://api.almhdy24.com');
 
   /// Same client, taking project, environment, app, public key, platform and API address from the app's config file.
-  CloudApp.fromConfig(CloudConfig config, {required String version, http.Client? client})
+  CloudApp.fromConfig(CloudConfig config, {required String version, http.Client? client,
+      CloudConfigStorage? configStorage, Duration maxStale = Duration.zero})
       : this(
             project: config.project,
             app: config.app,
@@ -71,6 +84,8 @@ final class CloudApp {
             version: version,
             environment: config.environment,
             origin: config.origin,
+            configStorage: configStorage,
+            maxStale: maxStale,
             client: client);
 
   Uri _uri(String part, [Map<String, String>? query]) => _origin
@@ -100,18 +115,70 @@ final class CloudApp {
     }
   }
 
-  /// Fetches the resolved config for this platform and version.
+  CloudConfigResult _result(Map<String, dynamic> j) => CloudConfigResult(
+      j['revision'] as int, Map<String, dynamic>.from(j['values'] as Map),
+      AppStatus._from(Map<String, dynamic>.from(j['status'] as Map)));
+
+  Future<_Entry?> _load(String key) async {
+    if (_cached?.key == key) return _cached;
+    try {
+      final raw = await configStorage?.read(key);
+      if (raw == null) return null;
+      final record = jsonDecode(raw) as Map;
+      final saved = record['saved'] as int;
+      final data = record['data'] as Map<String, dynamic>;
+      final etag = record['etag'] as String?;
+      if (record['key'] != key || saved > DateTime.now().millisecondsSinceEpoch ||
+          data['ok'] != true || data['status']?['maintenance'] is! bool ||
+          data['status']?['update_required'] is! bool ||
+          (etag != null && !RegExp(r'^"[a-zA-Z0-9._-]+"$').hasMatch(etag))) return null;
+      return (key: key, saved: saved, etag: etag, data: data, result: _result(data));
+    } catch (_) {
+      return null; // Unreadable storage is a cache miss.
+    }
+  }
+
+  Future<void> _save(String key, _Entry? entry) async {
+    _cached = entry;
+    try {
+      await configStorage?.write(key, entry == null ? null : jsonEncode({
+        'key': key, 'saved': entry.saved, 'etag': entry.etag, 'data': entry.data,
+      }));
+    } catch (_) {
+      // A storage failure must not hide the server response.
+    }
+  }
+
+  /// Always revalidate. Only transport failures and 5xx can use a previously validated result.
   Future<CloudConfigResult> config({String? installation}) async {
-    final r = await _send('GET', _uri('config', {
+    final uri = _uri('config', {
       'platform': platform,
       'version': version,
       if (installation != null) 'installation': installation,
-    }), extra: {if (_etag != null) 'If-None-Match': _etag!});
-    if (r.statusCode == 304 && _cached != null) return _cached!;
-    final j = _json(r);
-    _etag = r.headers['etag'];
-    return _cached = CloudConfigResult(j['revision'] as int, Map<String, dynamic>.from(j['values'] as Map),
-        AppStatus._from(Map<String, dynamic>.from(j['status'] as Map)));
+    });
+    final key = sha256.convert(utf8.encode(jsonEncode(['config-v1', uri.toString(), publicKey]))).toString();
+    final entry = await _load(key);
+    try {
+      final r = await _send('GET', uri, extra: {if (entry?.etag != null) 'If-None-Match': entry!.etag!});
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (r.statusCode == 304 && entry != null && entry.etag != null) {
+        await _save(key, (key: key, saved: now, etag: entry.etag, data: entry.data, result: entry.result));
+        return entry.result;
+      }
+      if (r.statusCode >= 400 && r.statusCode < 500 && r.statusCode != 429) await _save(key, null);
+      final data = _json(r);
+      final result = _result(data);
+      await _save(key, (key: key, saved: now, etag: r.headers['etag'], data: data, result: result));
+      return result;
+    } catch (error) {
+      final transient = error is TimeoutException || error is http.ClientException ||
+          (error is CloudError && error.status >= 500 && error.status < 600);
+      if (transient && entry != null && maxStale > Duration.zero) {
+        final age = DateTime.now().millisecondsSinceEpoch - entry.saved;
+        if (age >= 0 && age <= maxStale.inMilliseconds) return entry.result;
+      }
+      rethrow;
+    }
   }
 
   /// Notices newer than [after], oldest first.
