@@ -18,6 +18,9 @@ $flags = array_values(array_filter($args, fn($a) => str_starts_with($a, '--')));
 $paths = array_values(array_filter($args, fn($a) => !str_starts_with($a, '--')));
 $root = rtrim($paths[0] ?? '', '/').'/';
 if ($root === '/' || !is_file($root.'owner.php')) { fwrite(STDERR, "Give the folder that holds owner.php (writable/cloud/).\n"); exit(1); }
+// The API's .env (two levels above writable/cloud/) says whether the console database is MySQL, as on production.
+$api = dirname(rtrim($root, '/'), 2);
+if (is_file($api.'/.env')) (new CodeIgniter\Config\DotEnv($api))->load();
 if (!in_array('--yes', $flags, true)) { fwrite(STDERR, "This replaces the owner password and/or authenticator seed and ends every session. Run again with --yes.\n"); exit(1); }
 $only = in_array('--password-only', $flags, true) ? 'password' : (in_array('--totp-only', $flags, true) ? 'totp' : '');
 $auth = require $root.'owner.php';

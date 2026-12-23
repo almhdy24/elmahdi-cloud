@@ -115,10 +115,13 @@ verify($b['reserve_mb']>$a['reserve_mb'] && $b['pool_mb']<$a['pool_mb'],'big bac
 $control->query('INSERT OR REPLACE INTO disk_cache VALUES(1,?,?)',[time()-9*86400,$snap(10*MIB,5*MIB,0,5*MIB)]);
 verify(in_array('stale_measurement',$budget->summary($pid)['warnings'],true),'old measurement is reported');
 // Dropping the new tables returns every app to the stored 20 MiB, the documented rollback.
-$control->query('DROP TABLE app_local_limit');$control->query('DROP TABLE storage_budget');
-verify($limit('alpha')===15 && $budget->appMax($pid,'alpha')===20 && !$budget->settings()['enabled'],'rollback: tables gone, old behavior');
-verify(refused(fn()=>$save('alpha',['local_mb'=>21]),'invalid_limit'),'rollback: 21 refused again');
-StorageBudget::install($control);
+// SQLite only: the code cannot create these tables on MySQL (they come from the migration), so it cannot re-install them here.
+if (App\Cloud\Control::configured()===null) {
+    $control->query('DROP TABLE app_local_limit');$control->query('DROP TABLE storage_budget');
+    verify($limit('alpha')===15 && $budget->appMax($pid,'alpha')===20 && !$budget->settings()['enabled'],'rollback: tables gone, old behavior');
+    verify(refused(fn()=>$save('alpha',['local_mb'=>21]),'invalid_limit'),'rollback: 21 refused again');
+    StorageBudget::install($control);
+}
 
 // ---- 3. uploads: limits above 20 MiB, the data-store ceiling, the safety margin ------------------------------------------------------
 $budget->save($pid,['version'=>0,'enabled'=>true,'quota_mb'=>2048,'reserve_mb'=>200,'share_pct'=>67,'margin_mb'=>100]);
