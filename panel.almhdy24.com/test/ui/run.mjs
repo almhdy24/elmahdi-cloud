@@ -19,7 +19,7 @@ const server=await createServer({root:join(here,'../../src'),configFile:join(her
 const load=p=>server.ssrLoadModule(p)
 const api=await load('/api.ts')
 const pagesMap={overview:'Overview',config:'Config',apps:'Apps',keys:'Keys',licenses:'Licenses',database:'Database',auth:'Resources',storage:'Resources',objects:'Resources',
- activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups'}
+ activity:'Activity',usage:'Usage',settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups',sync:'Sync'}
 const comps={}
 for(const [name,file] of Object.entries(pagesMap))comps[name]=(await load('/pages/'+file+'.vue')).default
 const Shell=(await load('/Shell.vue')).default
@@ -62,6 +62,25 @@ for(const fixture of fixtures){
  }
  try{check(fixture+' · activity?tab=backups',await render(comps.activity,'activity',fixture,{tab:'backups'}))}catch(e){fail(fixture+' backups: '+e.message)}
  try{check(fixture+' · shell',await render(Shell,'overview',fixture))}catch(e){fail(fixture+' shell: '+e.message)}
+}
+
+// Sync page with data loaded (fixtures have no app holding sync.use, so the loaded state is set up here).
+{
+ const syncMod=await load('/sync.ts')
+ const view=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const first=view.apps?.[0]
+ if(first){
+  first.scopes=[...(first.scopes||[]),'sync.use']
+  Object.assign(syncMod.syncState,{app:first.slug,loading:false,loaded:true,problem:'',scope:{app:true,keys:0},
+   switches:{effective:{sync_enabled:true,relay_enabled:false,min_protocol:null},published:{sync_enabled:{value:true,rules:1}}},
+   settings:{retention_days:30,group_quota_mb:256,app_quota_mb:512},totals:{groups:2,devices:3,revoked:1,bytes:5242880,requests_today:10,errors_today:1,requests_7d:70,errors_7d:2,bytes_in_7d:1048576,bytes_out_7d:2097152},
+   groups:[{ref:1,id:'c8c9cacb',devices:2,revoked:1,bytes:4194304,entries:12,head:12,floor:3,snapshot:true,created:1766102400,last:1766102400},{ref:2,id:'00ff00ff',devices:1,revoked:0,bytes:0,entries:0,head:0,floor:0,snapshot:false,created:1766102400,last:0}],
+   lastPurge:null,crypto:''})
+  const out=await renderObj(comps.sync,'sync',view)
+  check('sync loaded',out)
+  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off now','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
+  for(const full of ['c8c9cacbcccdcecfd0d1d2d3d4d5d6d7'])if(out.html.includes(full))fail('sync shows a full group id')
+ }
 }
 
 // Hostile data: a rich view mutated in every way the real API could (or a future one might) surprise the console
@@ -133,7 +152,7 @@ console.log(hostile+' hostile renders over '+variants.length+' variants')
  for(const [name,query] of [['storage',{}],['objects',{}],['usage',{}]]){
   const r=await renderObj(comps[name],name,zero,query,slug);cases++
   const text=r.html.replace(/<style[\s\S]*?<\/style>/g,'')
-  if(name!=='usage'&&!text.includes('Not allowed'))fail('zero quota on '+name+' is not shown as "not allowed"')
+  if(name!=='usage'&&!/\bOff\b/.test(text))fail('zero quota on '+name+' is not shown as "Off"')
   if(name!=='usage'&&/No limit/.test(text))fail('zero quota on '+name+' is shown as "no limit"')
  }
 }
@@ -151,7 +170,7 @@ const eq=(a,b,l)=>{cases++;if(a!==b)fail(l+': got '+JSON.stringify(a)+' expected
 eq(f.formatQty(20,0),'20 · No limit','no limit')
 eq(f.qtyBytes(20971520,0),'20 MiB · No limit','bytes no limit')
 eq(f.qtyBytes(20971520,1073741824),'20 MiB of 1 GiB','bytes with limit')
-eq(f.qtyBytes(0,0,'blocked'),'0 B · '+f.BLOCKED,'zero quota blocked');eq(f.formatQty(0,null,'','blocked'),'0 · No limit','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
+eq(f.qtyBytes(0,0,'blocked'),'Off','C5: zero quota, nothing used');eq(f.qtyBytes(1024,0,'blocked'),'1 KiB · Off (limit is 0)','C5: zero quota with usage');eq(f.formatQty('$0.000000',0,'','blocked'),'Off','C5: AI cost with no budget');eq(f.formatQty(0,null,'','blocked'),'0 · No limit','missing limit stays open');eq(f.pctOf(5,0),null,'pct none');eq(f.pctOf(5,10),50,'pct')
 eq(f.bytesText(NaN),'0 B','nan bytes')
 
 // request(): every failure shape ends as a readable English message, never a raw exception
@@ -592,6 +611,149 @@ for(const fx of ['full.json','no-apps.json']){
  const dlg=readFileSync(join(here,'../../src/ui.css'),'utf8')
  ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
 }
+}
+
+// Storage budget: the sentences, the field maximum, and that the old hard-coded 20 and the cut-off hint are gone from the forms
+{
+ const sb=await load('/storageBudget.ts')
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const fig=(o={})=>({enabled:true,quota_mb:2048,reserve_mb:200,reserve_auto_mb:77,reserve_manual_mb:200,pool_mb:1238,granted_mb:100,share_pct:67,margin_mb:100,app_max_mb:1138,env_quota_max_mb:1238,reason:'budget',backups_worst_mb:60,...o})
+ const b=o=>({settings:{enabled:true,quota_mb:2048,reserve_mb:200,share_pct:67,margin_mb:100,version:1},figures:fig(o),apps:{},new_app_max_mb:1138,legacy_max_mb:20,free_mb:900,disk_total_mb:null,measured_at:null,external_mb:0,disk_quota_mb:null,warnings:[],slots:4})
+ ok(sb.whyMax(null,20).includes('20 MiB')&&sb.whyMax(b({reason:'legacy'}),20).includes('storage budget'),'legacy sentence')
+ const w=sb.whyMax(b(),1138,0)
+ ok(w.includes('1,138 MiB')&&w.includes('2,048 MiB')&&w.includes('200 MiB')&&w.includes('67%')&&w.includes('1,238 MiB')&&w.includes('100 MiB already granted'),'the sentence names quota, reserve, share, pool and what others hold: '+w)
+ ok(sb.whyMax(b(),1238,100).includes('minus 0 MiB already granted'),'an app\'s own limit is not counted against itself')
+ ok(sb.whyMax(b({reason:'no_quota'}),20).includes('no hosting quota')&&sb.whyMax(b({reason:'no_measurement'}),20).includes('Measure now'),'explains why it stays at 20')
+ ok(sb.fieldMax(1138,20)===1138&&sb.fieldMax(0,300)===300&&sb.fieldMax(NaN,NaN)===20&&sb.fieldMax(5,NaN)===5,'a field never forbids the value an app already has, and survives hostile numbers')
+ ok(/R2/.test(sb.localHint)&&/database and backups/.test(sb.localHint)&&!/\.\.\.|…$/.test(sb.localHint),'the hint says R2 and shared disk and is a complete sentence')
+ for(const k of ['over_budget','near_budget','backups_headroom','free_low','stale_measurement','no_quota','no_measurement'])ok(typeof sb.warningText[k]==='string'&&sb.warningText[k].length>20,'warning text '+k)
+ const apps=readFileSync(join(here,'../../src/pages/Apps.vue'),'utf8'),set=readFileSync(join(here,'../../src/pages/Settings.vue'),'utf8')
+ ok(!/min="0" max="20"/.test(apps)&&/:max="localMax"/.test(apps)&&!/min="1" max="20"/.test(set)&&/:max="quotaMax"/.test(set),'no field keeps a hard-coded 20')
+ ok(apps.includes('{{localHint}}')&&!apps.includes('Local also counts against the project quota. R2'),'the old cut-off hint is replaced')
+ const card=readFileSync(join(here,'../../src/components/StorageBudgetCard.vue'),'utf8')
+ ok(card.includes('form.quota')&&card.includes('form.reserve')&&card.includes('form.share')&&card.includes('form.margin')&&card.includes('storage-budget-settings'),'owner card has quota, reserve, share and margin fields')
+}
+// Backups per store (A1): every store is listed with counts, an empty backup and an app without a backup are obvious,
+// and the Overview names the app whose data has no backup.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const now=Math.floor(Date.now()/1000),z={users:0,documents:0,files:0,bytes:0}
+ raw.backup_sets=[{app:null,name:'Shared',live:z,backups:[{...z,bytes:4096,created:now,digest:'a'.repeat(64)}]},
+  {app:'alpha',name:'Alpha',live:{users:1,documents:5,files:0,bytes:8192},backups:[{...z,bytes:4096,created:now,digest:'b'.repeat(64)}]},
+  {app:'beta',name:'Beta',live:{users:2,documents:1,files:0,bytes:8192},backups:[]}]
+ const act=await renderObj(comps.activity,'activity',raw,{tab:'backups'});check('backups per store',act)
+ ok(/Shared store/.test(act.html)&&/Alpha/.test(act.html)&&/Beta/.test(act.html),'every store is listed')
+ ok(/1 user · 5 documents · 0 files/.test(act.html),'live counts per store')
+ ok(/Empty/.test(act.html),'an empty backup of a store with data is flagged')
+ ok(/No backup yet, and this store holds data/.test(act.html),'a store with data and no backup is flagged')
+ ok(!/environment SQLite file plus its Local files/.test(act.html),'the old backup sentence is gone')
+ const ovRaw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ ovRaw.backup={created:now,bytes:10};ovRaw.backup_stores=[{app:null,name:'Shared',has_data:false,backup:{created:now,bytes:10}},
+  {app:'alpha',name:'Alpha',has_data:true,backup:{created:now-8*86400,bytes:10}},{app:'beta',name:'Beta',has_data:true,backup:null},{app:'idle',name:'Idle',has_data:false,backup:null}]
+ const ov=await renderObj(comps.overview,'overview',ovRaw);check('overview backups per store',ov)
+ ok(/Beta<\/bdi>: no backup/.test(ov.html)&&/Alpha<\/bdi>: backup is more than 7 days old/.test(ov.html)&&!/Idle/.test(ov.html),'overview names each uncovered app, not empty ones')
+ const src=readFileSync(join(here,'../../src/api.ts'),'utf8')
+ ok(/digest,password,\.\.\.\(target\?\{target\}:\{\}\)/.test(src),'backup download sends the target')
+}
+// A3: an app at its own daily limit is Critical even when the sum over all apps looks small, with refusals and the reset time.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const day=new Date().toISOString().slice(0,10)
+ const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'shop',name:'Shop',enabled:1,daily:1000},{...base,slug:'big',name:'Big',enabled:1,daily:200000},{...base,slug:'half',name:'Half',enabled:1,daily:100}]
+ raw.usage=[{app:'shop',day,metric:'requests',count:1000,units_in:0,units_out:0,cost:0,failures:0},{app:'shop',day,metric:'refused.daily_limit',count:34,units_in:0,units_out:0,cost:0,failures:0},
+  {app:'half',day,metric:'requests',count:85,units_in:0,units_out:0,cost:0,failures:0}]
+ raw.backup_stores=[{app:null,name:'Shared',has_data:false,backup:{created:Math.floor(Date.now()/1000),bytes:1}}]
+ const ov=await renderObj(comps.overview,'overview',raw);check('overview app at its limit',ov)
+ const t=ov.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(!/All systems operational/.test(t)&&/Action required/.test(t),'an app at 100% is not green')
+ ok(/Shop is at 1,000 of 1,000 requests today/.test(t)&&/GMT\+2, Khartoum/.test(t),'names the app and the reset time in Khartoum time: '+t.slice(t.indexOf('Shop is'),t.indexOf('Shop is')+200))
+ ok(/Half is at 85 of 100 requests today/.test(t),'warning from 80%')
+ ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
+ ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the tile measures one app, not a sum over apps')
+}
+// D10: key labels, last use and status.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const now=Math.floor(Date.now()/1000)
+ raw.key_labels=true
+ raw.keys=[{id:'aaaa1111bbbb2222',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-90*86400,revoked:null,label:'Official 1.6.2',last_used:now-3600},
+  {id:'cccc3333dddd4444',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-86400,revoked:null,label:'تجربة',last_used:null},
+  {id:'eeee5555ffff6666',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-200*86400,revoked:null,label:'',last_used:now-40*86400}]
+ const r=await renderObj(comps.keys,'keys',raw);check('hostile keys with labels (Arabic label)',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/Official 1\.6\.2/.test(t)&&/No label/.test(t)&&/<bdi dir="auto">تجربة<\/bdi>/.test(r.html),'labels shown, Arabic in bdi dir=auto')
+ ok(/In use/.test(t)&&/Never used/.test(t)&&/Idle/.test(t)&&/Today/.test(t)&&/40 days ago/.test(t),'status and last use per key: '+t.slice(t.indexOf('Label'),t.indexOf('Label')+400))
+ ok(/Add label/.test(t)&&/Rename/.test(t),'label actions')
+ delete raw.key_labels
+ const old=await renderObj(comps.keys,'keys',raw);check('hostile keys before the migration (Arabic label)',old)
+ ok(!/Never used|Add label/.test(old.html),'without key_meta (MySQL before the migration) no status guess and no label action')
+}
+// B2: the data scope is chosen on the page (also on a phone), and data kept by an app is pointed to from the shared scope.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'own',name:'Own',share_auth:0,share_data:0},{...base,slug:'shared',name:'Shared app',share_auth:1,share_data:1}]
+ raw.users=[];raw.private_stores=[{app:'own',name:'Own',users:3,documents:5,files:0}]
+ const r=await renderObj(Shell,'auth',raw)
+ check('auth with private stores',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/class="page-scope"/.test(r.html)&&/Data of/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
+ ok(/Some apps keep their own users, not shown here/.test(t)&&/Own \(3\)/.test(t)&&/app=own/.test(r.html),'points to the app that holds the users')
+ const d=await renderObj(Shell,'database',raw)
+ ok(/Some apps keep their own documents/.test(d.html.replace(/<[^>]*>/g,' '))&&/\(5\)/.test(d.html),'database too')
+ const sel=await renderObj(Shell,'auth',raw,{},'own')
+ ok(!/Some apps keep their own/.test(sel.html)&&/Private to this app/.test(sel.html),'with an app selected: no pointer, scope explained')
+}
+// Phase C language checks (docs/AUDIT/REVIEW-2026-12-23.md).
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const src=f=>readFileSync(join(here,'../../src',f),'utf8')
+ const labels=await load('/labels.ts')
+ for(const [raw,want] of [['sync-link','Change sync link'],['app-archive:temp-app','Archive app · temp-app'],['app-delete:temp-app','Delete app · temp-app'],['app-restore:x','Restore app · x'],['app-purge:x','Erase app permanently · x'],['license-api:issue:ab12','License admin API · issue · ab12']])
+  ok(api.describeAction(raw)===want,'C2: audit label for '+raw+': '+api.describeAction(raw))
+ for(const a of ['app-archive','app-restore','app-delete','app-purge','sync-link','key-label'])ok(typeof labels.done[a]==='string'&&labels.done[a]!=='Saved.','C2: toast for '+a)
+ ok(labels.licenseEvents.invited==='Code issued'&&labels.licenseEvents.extend==='Extended'&&/licenseEvents\[r\.action\]/.test(src('pages/Licenses.vue')),'C3: license events use license-admin wording')
+ for(const f of ['messages.ts','sync.ts','pages/Sync.vue'])ok(!/(?<![A-Za-z_])[Ll]icences?(?![A-Za-z_])/.test(src(f)),'C4: UI text says license in '+f)
+ ok(/licence_required:/.test(src('messages.ts')),'C4: the API code licence_required is kept')
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.users=[]
+  const r=await renderObj(comps.auth,'auth',raw);const t=r.html.replace(/<[^>]*>/g,' ')
+  ok(/No users yet\./.test(t)&&!/latest 0 users/.test(t),'C5: no "latest 0 users"')}
+ ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('firebase.css')),'C7: sticky page actions clear the phone navigation bar')
+ {const o=src('pages/Overview.vue');ok(o.indexOf('id="att-title"')<o.indexOf('<InlineBanner v-if="singleEnv"'),'C9: Needs attention comes before the Add environment banner')}
+ ok(/@media\(min-width:1024px\)\{\.block-btn\{inline-size:auto/.test(src('ui.css')),'C9: single buttons are not stretched on desktop')
+ ok(/<details[^>]*><summary>Connect your app: SDK snippets<\/summary><SdkSnippets\/><\/details>/.test(src('pages/Keys.vue')),'C8: Keys SDK snippets behind a disclosure')
+ ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.logs=[{id:9,action:'revoke:ab12cd34ef56ab78',created:1766400000}];raw.logs_more=true
+  const r=await renderObj(comps.activity,'activity',raw);check('activity audit filter',r)
+  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+  ok(/Filter activity/.test(r.html)&&/Revoke key · ab12cd34ef56ab78/.test(t)&&/Older/.test(t),'audit: item names, filter and paging')}
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.alerts={email:'owner@example.com'}
+  const r=await renderObj(comps.settings,'settings',raw);check('settings alerts',r)
+  ok(/Alert email/.test(r.html)&&/owner@example\.com/.test(r.html),'alerts: the address is shown on Settings')}
+ ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
+}
+// D5 to D9: Analytics shows actives, uniques, retention and the funnel when the report carries insights, and stays as before without.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const rep={...(raw.report||{}),from:'2026-12-01',to:'2026-12-10',today:'2026-12-23',minimum:'2026-11-24',app:'',offset:0,more:false,rows:[],environments:[],daily:[],event:'',
+  events:[{name:'app_open',total:1200,latest:'2026-12-10'},{name:'purchase',total:4,latest:'2026-12-01'}]}
+ raw.report={...rep,insights:{active:[{day:'2026-12-01',active:10,new:10},{day:'2026-12-02',active:4,new:0}],uniques:[{name:'app_open',uniques:1010},{name:'purchase',uniques:4}],
+  props:[],versions:[],retention:[{day:'2026-12-01',size:10,d1:4,d7:2},{day:'2026-12-22',size:5,d1:null,d7:null}],funnel:[]}}
+ const r=await renderObj(comps.analytics,'analytics',raw);check('analytics with insights',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/Active installations/.test(t)&&/4 active \(2026-12-02\)/.test(t)&&/New in this period 10/.test(t),'D6: daily actives')
+ ok(/Unique installations/.test(t)&&/1010/.test(t),'D6: unique installations column')
+ ok(/Retention/.test(t)&&/40%/.test(t)&&/20%/.test(t)&&/Not yet/.test(t),'D8: retention with not-yet cohorts')
+ ok(/Funnel/.test(t)&&/Step 1/.test(t)&&/Show funnel/.test(t),'D8: funnel builder')
+ raw.report=rep
+ const old=await renderObj(comps.analytics,'analytics',raw);check('analytics without insights',old)
+ ok(!/Active installations|Retention|Unique installations/.test(old.html),'no insights sections before the migration')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)

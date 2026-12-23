@@ -7,12 +7,16 @@ use PDO;
 
 final class Store implements Db
 {
+    /** Ceiling of one SQLite data store in bytes. null keeps the historic 10240 pages (40 MiB); StorageBudget::apply raises it when the owner turns the budget on. */
+    public static ?int $maxBytes = null;
     private PDO $db;
     public function __construct(public readonly string $path, bool $create = false)
     {
         Fault::check($create ? !file_exists($path) : is_file($path), 'store_missing', 503);
         $this->db = new PDO('sqlite:'.$path, null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-        $this->db->exec('PRAGMA busy_timeout=750; PRAGMA foreign_keys=ON; PRAGMA max_page_count=10240');
+        $this->db->exec('PRAGMA busy_timeout=750; PRAGMA foreign_keys=ON');
+        $pages = self::$maxBytes === null ? 10240 : max(10240, intdiv(self::$maxBytes, max(512, (int)$this->db->query('PRAGMA page_size')->fetchColumn())));
+        $this->db->exec('PRAGMA max_page_count='.$pages);
         if (!$create) {
             Fault::check($this->one('PRAGMA user_version')['user_version'] === 1, 'invalid_store', 503);
         }

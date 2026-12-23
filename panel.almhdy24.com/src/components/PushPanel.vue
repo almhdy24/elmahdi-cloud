@@ -55,8 +55,10 @@ watch([app,()=>JSON.stringify(audience.value)],refreshPreview)
 watch(app,a=>{page.value=0;loadDevices(a,filters());loadMessages(a)})
 onMounted(()=>{if(app.value){loadDevices(app.value);loadMessages(app.value);refreshPreview()}})
 onBeforeUnmount(()=>clearTimeout(timer))
-const send=()=>run(async()=>{
- await startSend({app:app.value,audience:audience.value,title:form.title.trim(),body:form.body.trim(),...(form.link.trim()?{link:form.link.trim()}:{}),
+// Any audience beyond a single installation asks for the owner password again (the server enforces the same rule).
+const needsPassword=computed(()=>audience.value.type!=='installation')
+const send=(password:string)=>run(async()=>{
+ await startSend({app:app.value,...(needsPassword.value?{password}:{}),audience:audience.value,title:form.title.trim(),body:form.body.trim(),...(form.link.trim()?{link:form.link.trim()}:{}),
   data:dataObject.value,ttl:form.ttl,priority:form.priority})
  form.title='';form.body='';form.link='';form.rows=[]
  loadDevices(app.value,filters());dryRun(app.value,audience.value)
@@ -134,7 +136,7 @@ const ttlChoices=[[3600,'1 hour'],[86400,'1 day'],[604800,'7 days'],[2419200,'28
 <p class="hint">Accepted means Firebase took the message, not that the phone showed it. Removed devices had a token Firebase reported as no longer valid.</p>
 </section>
 
-<Dialog v-if="confirmOpen" :tone="danger?'danger':'default'" :typed="danger?typedFor():undefined" confirm="Send now" :title="danger?'Send to every device in Production?':'Send this message?'" :submit="send" @close="confirmOpen=false"
+<Dialog v-if="confirmOpen" :tone="danger?'danger':'default'" :typed="danger?typedFor():undefined" confirm="Send now" :password="needsPassword" :title="danger?'Send to every device in Production?':'Send this message?'" :submit="send" @close="confirmOpen=false"
  :description="'This sends to '+count+' '+(count===1?'device':'devices')+' of '+appName+(wide?'':' ('+audienceText(audience)+')')+'. A sent message cannot be recalled.'">
 <div class="push-card"><strong dir="auto">{{form.title.trim()}}</strong><p dir="auto">{{form.body.trim()}}</p></div>
 <p v-if="count>lim.chunk" class="hint">The send runs in steps of {{lim.chunk}} devices. After this one, press Continue until it finishes.</p>

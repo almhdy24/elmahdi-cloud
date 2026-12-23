@@ -54,17 +54,19 @@ test('brute force: per-IP lockout with growing delay, even for the right passwor
   } finally { await t.close(); }
 });
 
-test('brute force: a global limit stops attacks spread over many addresses', async () => {
+test('brute force: failures from many addresses slow sign-in down but never lock the owner out (F-12)', async () => {
   const t = await start({ env: { TRUST_PROXY: '1' } });
   try {
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 18; i++) {
       const page = await t.client.get('/login', { headers: { 'X-Forwarded-For': `203.0.113.${i + 1}` } });
       const r = await t.client.post('/login', { _csrf: t.client.token(page.text), username: 'admin', password: 'wrong wrong wrong' }, { headers: { 'X-Forwarded-For': `203.0.113.${i + 1}` } });
       assert.equal(r.status, 401);
     }
     const page = await t.client.get('/login', { headers: { 'X-Forwarded-For': '198.51.100.9' } });
+    const started = Date.now();
     const r = await t.client.post('/login', { _csrf: t.client.token(page.text), username: 'admin', password: PASSWORD }, { headers: { 'X-Forwarded-For': '198.51.100.9' } });
-    assert.equal(r.status, 429);
+    assert.equal(r.status, 303, 'the owner still gets in');
+    assert.ok(Date.now() - started >= 250, 'but is slowed while a flood is under way');
   } finally { await t.close(); }
 });
 

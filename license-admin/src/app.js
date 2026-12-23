@@ -188,7 +188,9 @@ function createApp({ config, upstream, log = defaultLog, now = () => Date.now(),
       audit(ctx, 'login.blocked', { ok: false });
       return again(429, { code: 'too_many_attempts', message: `Too many failed sign-in attempts. Try again in ${gate.retryAfter} s.` }, { 'Retry-After': String(gate.retryAfter) });
     }
-    const user = str(form.username).slice(0, 64), password = str(form.password).slice(0, 256);
+    const pause = limiter.pressure();
+if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
+const user = str(form.username).slice(0, 64), password = str(form.password).slice(0, 256);
     // Both checks always run, so timing does not reveal which one was wrong.
     const userOk = safeEqual(user, config.adminUser);
     const passOk = await verifyPassword(password, config.passwordHash);

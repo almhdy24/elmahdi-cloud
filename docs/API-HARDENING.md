@@ -4,8 +4,8 @@ Scope: `api.almhdy24.com` (PHP API), its SDKs (`elmahdi-cloud-dart` and any web 
 
 ## Ground facts
 
-- **Personal use, one owner. There are no external users and nothing is in production yet.** Therefore:
-  - Breaking API changes are allowed and preferred over compatibility layers. Remove legacy routes, old field names and "compat" branches. Do not add deprecation shims.
+- **Personal use, one owner. Production is live:** the Waraqatak apps (1.6.2) call the API with real users. Therefore (updated 23 Dec 2026; this replaced "breaking changes preferred", which was written before the first deploy):
+  - API changes are **additive only**. Keep every public route, field and error code an installed app may use; add optional fields, new routes and new codes instead. Remove something only after no supported app version uses it, and say so in the commit.
   - When a contract changes, change **API, console types (`api.ts`), SDKs, tests and docs in the same commit**, and bump the API version constant once at the end.
   - Do not delete or wipe the owner's existing local data files. If a schema change needs a migration, write one forward-only migration (idempotent, tested on a copy of a seeded database) instead of resetting.
 - The platform must be good enough that the owner's apps (all of them, present and future) **need no custom backend**. Section 3 defines what that means.

@@ -15,7 +15,7 @@ const modules=import.meta.glob<{default:import('vue').Component}>('./pages/*.vue
 const pages:Record<string,string>={
  overview:'Overview',config:'Config',apps:'Apps',keys:'Keys',licenses:'Licenses',database:'Database',
  auth:'Resources',storage:'Resources',objects:'Resources',activity:'Activity',usage:'Usage',
- settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups'
+ settings:'Settings',email:'Email',providers:'Providers',ai:'Ai',analytics:'Analytics',notifications:'Notifications',feedback:'Feedback',appbackups:'AppBackups',sync:'Sync'
 }
 const router=createRouter({history:createWebHashHistory(),routes:[
  {path:'/login',component:()=>import('./pages/Login.vue')},

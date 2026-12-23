@@ -1,6 +1,6 @@
 # Handoff
 
-Flow: **Codex implements** (this document, `UI-REDESIGN.md`, `DISK-USAGE.md`) then **Claude Code verifies** (`REVIEW-CHECKLIST.md`). One owner, personal use. Nothing is deployed to production.
+Flow: **Codex implements** (this document, `UI-REDESIGN.md`, `DISK-USAGE.md`) then **Claude Code verifies** (`REVIEW-CHECKLIST.md`). One owner, personal use. Production is live (Waraqatak 1.6.2 uses the API): API changes must be additive, see `AGENTS.md` rule 1.
 
 ## State before this task (Codex's last report, 19 Dec 2026)
 
@@ -200,3 +200,46 @@ Owner manual checks: after deploying, run the curl block in step 8 of the guide,
 3. Reply with and without a contact address; with the Email provider off no mail must go out. Check the sender sees the reply with `CloudFeedback.mine()`.
 4. Re-import `control-mysql.sql` on the production database before first use (adds five tables, changes nothing else).
 5. In a test build encrypt a blob, `put` it from two devices with `expectedVersion` and confirm the second gets a conflict; delete the account and confirm the backups are gone (App data backups, Largest users).
+
+## Sync relay (branch `feat/sync-relay`, Claude Code, 22 Dec 2026)
+
+| Item | State |
+|---|---|
+| Relay, contract `waraqatak-sync` **v1.0.0-rc.2** (tag at `470f0ca`) | done; `docs/SYNC_RELAY.md`; the 22 rc.1 readings resolved in `docs/SYNC_RELAY_NOTES.md` |
+| Sync link (`waraqatak-windows` joins `waraqatak`), origin app per device, host switches | done; owner action `sync-link`, console Sync link card |
+| Licence freshness (`hello_required`), key delivery, rotation on unlink, multi-part snapshots, 5-minute slots | done; migration 2 of `sync.sqlite` |
+| Tests | `test/sync-relay.php` (vectors incl. `snapshot_parts.json`, mutation-checked), `test/sync-gateway.php`, panel SSR, `test/interop/` (real package vs real relay, sodium and GMP) |
+| Tools | `tools/live-diff` (live baseline), `tools/make-patch-zips`, `tools/gateway-smoke` fixed (ALL OK) |
+| Zips | `dist-zip/api-sync-rc2-patch-20261222-0909.zip`, `dist-zip/panel-sync-rc2-20261222-0909.zip` (guard OK, reproducible) |
+| Deployed | no. Production already serves Waraqatak 1.6.2: run `tools/live-diff` first |
+
+### Manual checks for the owner: sync relay
+
+1. Download the live API folder and run `tools/live-diff <folder> --all-baselines`; act on "LOSES SERVER EDIT" and the MySQL steps.
+2. Preflight through a Plesk Scheduled Task ("Preflight without SSH" in `docs/SYNC_RELAY.md`): Ed25519 AVAILABLE; delete the task.
+3. The body-size check in `docs/SYNC_RELAY.md` ("Hosting settings") answers JSON `denied` 403, not an HTML error.
+4. Console, Sync on a phone browser at 400 px: switches, Sync link card and its two dialogs (password), groups table.
+5. Two real devices (Windows PC on `waraqatak-windows`, phone on `waraqatak`) after the link: pair, sync both ways, unlink; then "Turn sync off now" stops both.
+
+## Review fixes (branch `fix/review-2026-12-23`, Claude Code, 23 Dec 2026)
+
+Plan and per-item status: `docs/AUDIT/REVIEW-2026-12-23.md`. Phases A, B and C done; phase D (owner's requests: scale to about
+20,000 users, events, API key labels) done except D3/D4 (decided: no code, see the plan) and part of D9. Every fix has a test that
+failed on the old code. Final run: 46 of 46 PHP suites (PHP 8.5.12, SQLite), panel type check and build, UI harness 3,117 of
+3,117, license-admin 42 of 42, `dart analyze` clean with the SDK tests passing. Nothing pushed, merged or deployed.
+
+Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `migrations/2026-12-23-event-insights.mysql.sql` and `migrations/2026-12-23-owner-alerts.mysql.sql`
+(both additive; `preflight.php` now lists anything missing). SDK 2.4.1 is drop-in; events **with properties** need this server.
+
+### Manual checks for the owner: review fixes
+
+- [ ] Run `preflight.php` once on production (HelioHost, Plesk Scheduled Task): every line PASS with the MySQL console database (A6).
+- [ ] Console, Activity, Backups: Create backup lists the shared store and every app with private data, with counts; download one app's backup (A1).
+- [ ] Overview at an app's 80 % and 100 % of its daily limit shows the warning with the reset time in Khartoum time (A3).
+- [ ] Sync page on a phone (360 px): the sticky buttons sit above the navigation bar (C7). Keys and Licenses are shorter (C8).
+- [ ] Shared carrier addresses (B6): watch `refused.too_many` in Analytics for the first days after deploy.
+- [ ] Point an uptime monitor at `GET /api/v1/health/ready` (B5).
+- [ ] Off-host backups: follow docs/OFFSITE-BACKUP.md (key offline, R2 bucket and token, .env, daily Scheduled Task), then Run Now and decrypt one file with tools/offsite-decrypt.php.
+- [ ] Settings, Alerts: enter your email; with a Resend provider (or SMTP in .env) you get one email when an app hits its daily limit.
+- [x] GitHub: branch pushed; `ci.yml` green on run 51431769543 (SQLite and MariaDB 10.11 suites, console, license-admin, SDK). The repository was made public on 23 Dec 2026 (owner's decision) so Actions could run.
+- [ ] Waraqatak: re-vendor SDK 2.4.1 (commit 58d8081); ship events with properties only after this server is deployed.

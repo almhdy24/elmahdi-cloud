@@ -6,10 +6,11 @@ export const errors:Record<string,string>={
  too_many:'Rate limit reached. Wait a minute and try again.',busy:'The server is busy. Try again in a few seconds.',unavailable:'The server is temporarily unavailable. Try again shortly.',
  not_initialized:'The platform is not set up on the server. Run php tools/init.php there, then reload.',unknown_action:'Unknown action. Refresh the page and try again.',
  too_large:'The request is larger than the limit. Reduce its size and try again.',invalid_json:'The JSON is not valid. Check its syntax.',invalid_input:'A value is missing or invalid. Check the fields.',
- stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
+ budget_max:'That is above the maximum allowed for this app. The maximum is computed from your hosting quota in Usage and disk, Storage budget.',disk_low:'The server disk is almost full, so uploads are refused for now. Free space or move files to Cloudflare R2.',quota_required:'Enter a hosting quota (or set one in Usage and disk) before turning the budget on.',budget_schema_outdated:'The console database needs the storage budget migration (migrations/2026-12-22-storage-budget.mysql.sql in phpMyAdmin). Nothing else is affected.',stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
  invalid_operation:'This operation is not supported here.',invalid_version:'The version is not valid. Use a format like 1.2.0.',
  // ids and projects
  invalid_id:'An ID uses lowercase letters, digits and hyphens, and starts with a letter.',unknown_project:'The project or environment does not exist. Pick one from the list.',
+ app_archived:'This app is archived. Restore it in Apps first.',not_archived:'This app is not archived.',archive_first:'Archive the app first.',delete_first:'Request the deletion first, then wait for the retention period.',confirmation_mismatch:'The App ID you typed does not match. Type it exactly.',retention_not_over:'The 7 day retention period is not over yet.',remote_files_remain:'This app still has files at a storage provider. Delete them in Objects first.',
  project_limit:'You reached the limit of 12 environments. Delete one before adding another.',unknown_app:'The app does not exist or is suspended.',app_limit:'You reached the limit of 16 apps.',
  invalid_origin:'The origin must be HTTPS with no path.',native_origin:'Origin applies to Web apps only. Leave it empty for other platforms.',
  invalid_package:'The package name is not valid. Example: com.example.app.',invalid_bundle:'The bundle ID is not valid. Example: com.example.app.',
@@ -43,7 +44,7 @@ export const errors:Record<string,string>={
  backup_exists:'A backup with that name exists. Try again.',below_usage:'The quota is below current usage. Raise it or delete files.',
  invalid_budget:'The budget is not valid. The critical level must be above the warning level.',disk_busy:'A disk measurement is running. Try again shortly.',
  store_missing:'The data of this environment is missing on the server. If you just set up the console database, import control-mysql.sql in Plesk, Databases, phpMyAdmin, Import. Otherwise restore a backup in Activity and backups.',invalid_store:'The data of this environment is damaged or from another version. Restore a backup in Activity and backups.',
- invalid_range:'The range must fall within the last 30 days (UTC).',
+ invalid_funnel:'Choose up to 5 events for the funnel, in order.',backup_key_missing:'The off-host backup key is missing or invalid in .env (backup.key).',invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
  vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
  invalid_secret:'The secret is not valid. Paste the whole value exactly as given. For Firebase, paste the whole JSON file.',invalid_provider:'The provider settings are not valid.',connector_disabled:'The provider is disabled. Turn it on in Providers.',
@@ -80,6 +81,22 @@ export const errors:Record<string,string>={
  invalid_backup:'The backup request is not valid. Check the name, version, checksum and payload.',backup_checksum:'The checksum does not match the data.',backup_too_large:'The backup is larger than the size allowed for this app.',
  version_conflict:'Another device saved a newer version. Read it before saving again.',backup_user_quota:'This user reached their backup quota.',backup_app_quota:'This app reached its total backup quota.',
  backup_names:'A user can keep at most 20 named backups.',backup_not_found:'That backup does not exist.',backup_disabled:'App backups are turned off for this app.',
- backup_corrupt:'The stored backup no longer matches its checksum.',invalid_backup_settings:'Each limit must fit the next: size per backup, then quota per user, then quota per app.'
+ backup_corrupt:'The stored backup no longer matches its checksum.',invalid_backup_settings:'Each limit must fit the next: size per backup, then quota per user, then quota per app.',
+ // sync relay (owner side)
+ flag_type_conflict:'A Remote Config key with this name already has another type. Fix or remove it in Remote Config, then try again.',
+ invalid_sync_settings:'The quota for the whole app must be at least the quota per group.',
+ // sync relay (seen by the apps; listed so a code shown anywhere in the console reads as a sentence)
+ sync_disabled:'Sync is switched off (sync_enabled). Turn it on in Sync.',relay_disabled:'Sync over the internet is switched off (sync_relay_enabled). Turn it on in Sync.',
+ protocol_mismatch:'The app and the relay speak different sync protocols. Update the app, or set the minimum protocol back to 1 in Sync.',
+ schema_mismatch:'The app uses another sync data version. Update the app.',clock_skew:'The device clock is wrong by more than 5 minutes. Fix the date and time on the device.',
+ bad_signature:'The device signature did not match. The request was refused.',replayed_request:'The same signed request was sent twice. The copy was refused.',
+ unknown_device:'This device is not linked to the sync group.',device_revoked:'This device was unlinked from its sync group.',not_admin:'Only an admin device of the group can do this.',
+ licence_required:'Sync needs an active license or trial on the device.',hello_required:'The device must check its license again (it says hello and retries).',
+ sync_linked:'This app is linked: retention and quotas are set on the app it joins.',invalid_sync_link:'This link is not allowed: an app cannot link to itself, and a linked app cannot be the target of another link or have links to it.',
+ sync_link_in_use:'Not possible yet: the app has sync groups of its own, or devices of it are still linked in the other app (tick to unlink them too).',invalid_group:'The sync group id is not valid.',group_mismatch:'The request belongs to another sync group.',
+ group_exists:'This sync group already exists.',group_quota:'The sync storage quota is full. Raise it in Sync, or lower the retention.',device_cap:'The sync group already has the maximum number of devices.',
+ invalid_cursor:'The sync position is not valid.',cursor_expired:'Older sync data was removed after the retention period. The device resyncs from the newest snapshot.',
+ bad_envelope:'A sync batch was not in the expected format and was refused.',invalid_pairing:'The device link request is not valid.',pairing_slot_used:'This device link code was already used. Show a new code.',
+ rate_limited:'Too many sync requests. Wait a minute and try again.'
 }
 for(const k of Object.keys(errors))errors[k]=errors[k].replace(/`([^`]+)`/g,'$1')

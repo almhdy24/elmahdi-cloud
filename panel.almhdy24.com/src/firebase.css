@@ -205,6 +205,8 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
 @media(max-width:1023px){
  :root{--target:48px;--tab-height:80px;--nav-clearance:calc(var(--tab-height) + 1px + env(safe-area-inset-bottom,0px) + var(--space-4))}
  html:has(.phone-tabs){scroll-padding-block-end:var(--nav-clearance)}
+ /* C7: a sticky action row on a page stops above the navigation bar (dialogs keep their own offset). */
+ .actions:not(dialog .actions){inset-block-end:calc(var(--tab-height) + 1px + env(safe-area-inset-bottom,0px))}
  #shell,#shell.prod{padding-block-end:var(--nav-clearance)}
  .workspace{padding:var(--space-4)}
  .ui-card{padding:var(--space-4)}

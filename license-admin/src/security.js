@@ -106,7 +106,8 @@ class LoginLimiter {
     const t = this.now();
     this.expire(t);
     const e = this.ips.get(ip);
-    const until = Math.max(e ? e.until : 0, this.global.until);
+    // Only this address can be locked. The shared counter never blocks (audit F-12): it only slows every sign-in, see pressure().
+    const until = e ? e.until : 0;
     return until > t ? { allowed: false, retryAfter: Math.ceil((until - t) / 1000) } : { allowed: true, retryAfter: 0 };
   }
   fail(ip) {
@@ -116,9 +117,11 @@ class LoginLimiter {
     this.ips.delete(ip); this.ips.set(ip, e);
     if (this.ips.size > 5000) this.ips.delete(this.ips.keys().next().value);
     const g = this.global;
-    g.fails++; g.last = t; g.until = t + LoginLimiter.delay(g.fails, this.globalFree, this.globalBaseMs, this.maxMs);
+    g.fails++; g.last = t;
   }
-  success(ip) { this.ips.delete(ip); }
+  /** Milliseconds every sign-in attempt waits while failures from many addresses pile up: 100 ms per failure above the free ones, at most 2 s. */
+  pressure() { return Math.min(2000, Math.max(0, this.global.fails - this.globalFree) * 100); }
+  success(ip) { this.ips.delete(ip); this.global = { fails: 0, until: 0, last: 0 }; }
   expire(t) {
     for (const [ip, e] of this.ips) if (t - e.last > this.idleMs && e.until <= t) this.ips.delete(ip);
     if (this.global.fails && t - this.global.last > this.idleMs && this.global.until <= t) this.global = { fails: 0, until: 0, last: 0 };

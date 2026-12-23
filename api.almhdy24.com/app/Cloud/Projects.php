@@ -100,12 +100,13 @@ final class Projects
 
     public function authorize(array $p, string $key, string $service, string $scope, array $app): string
     {
-        $extra=in_array($service,['events','notices','ai','mail','crash','push','feedback','backup'],true);
+        $extra=in_array($service,['events','notices','ai','mail','crash','push','feedback','backup','sync'],true);
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
-        $row = $this->db->one('SELECT kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
+        $row = $this->db->one('SELECT id,kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
         Fault::check($row && in_array($scope,json_decode($row['scopes'],true),true),'denied',403);
+        KeyMeta::touch($this->db,$row['id']);
         return $row['kind'];
     }
 
@@ -143,6 +144,8 @@ final class Projects
         Fault::check(is_string($section));
         $report=$section==='analytics' && isset($in['report']);
         $out+=$this->platform()->view($id,$report?'analytics-report':$section);
+        if ($section==='settings') $out['alerts']=['email'=>(new OwnerAlerts($this->db,$this->secret))->email()];
+        if (in_array($section,['apps','settings','storage','overview'],true)) $out['storage_budget']=(new StorageBudget($this->db,$this->root))->summary($id);
         if ($report) {
             Fault::check(is_array($in['report']));
             $out['report']=Analytics::report($this->db,$p+['id'=>$id],$in['report']);
@@ -154,6 +157,13 @@ final class Projects
             $out['published']=$this->published($p+['id'=>$id]);
             $path=$dataPath.'.backup';
             $out['backup']=is_file($path)?['created'=>filemtime($path),'bytes'=>filesize($path)]:null;
+            // Every store, so the console can warn about any app whose data has no recent backup.
+            $out['backup_stores']=array_map(function (array $s) {
+                $live=self::counts($s['path'].'.sqlite');
+                $file=$s['path'].'.backup';
+                return ['app'=>$s['app'],'name'=>$s['name'],'has_data'=>$live['users']+$live['documents']+$live['files']>0,
+                    'backup'=>is_file($file)?['created'=>filemtime($file),'bytes'=>filesize($file)]:null];
+            },$this->dataStores($p+['id'=>$id]));
         } elseif ($section==='licenses' && in_array('licenses',$p['services'],true)) {
             $out+=(new Licensing($this->db,$p+['id'=>$id],$this->secret))->view(new Store($authPath.'.sqlite'),$in);
         } elseif ($section === 'config') {
@@ -161,13 +171,42 @@ final class Projects
             $out['history'] = $this->db->rows('SELECT revision,reason,created FROM releases WHERE pid=? ORDER BY revision DESC LIMIT 40',[$id]);
         } elseif ($section === 'keys') {
             $out['keys'] = $this->db->rows('SELECT k.id,k.kind,k.scopes,k.created,k.revoked,a.app FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? ORDER BY k.revoked IS NULL DESC,k.created DESC LIMIT 100',[$id]);
+            // Label and last use (D10); empty and null until set or used.
+            $meta=KeyMeta::all($this->db,$id);
+            foreach ($out['keys'] as &$key) $key+=$meta[$key['id']] ?? ['label'=>'','last_used'=>null];
+            unset($key);
+            $out['key_labels']=KeyMeta::ready($this->db);
         } elseif ($section === 'recovery') {
             $out['keys_active']=$this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'];
-            $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? OR pid IS NULL ORDER BY id DESC LIMIT 40',[$id]);
+            // Filter (text in the action or item) and paging by id, newest first.
+            $q=is_string($in['audit_q'] ?? null) ? trim(mb_substr($in['audit_q'],0,40)) : '';
+            $before=filter_var($in['audit_before'] ?? 0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]) ?: 0;
+            $sql='SELECT id,action,created FROM audit WHERE (pid=? OR pid IS NULL)';
+            $args=[$id];
+            // '!' as the escape character: a backslash is itself an escape inside MySQL string literals (the console database).
+            if ($q!=='') { $sql.=" AND action LIKE ? ESCAPE '!'"; $args[]='%'.strtr($q,['!'=>'!!','%'=>'!%','_'=>'!_']).'%'; }
+            if ($before>0) { $sql.=' AND id<?'; $args[]=$before; }
+            $rows=$this->db->rows($sql.' ORDER BY id DESC LIMIT 41',$args);
+            $out['logs']=array_slice($rows,0,40);
+            $out['logs_more']=count($rows)>40;
             $out['backups'] = array_map(static fn($file)=>['created'=>filemtime($file),'bytes'=>filesize($file),'digest'=>hash_file('sha256',$file)],
                 $this->backups($dataPath));
             $out['backup'] = $out['backups'][0] ?? null;
+            // Backups of every store with their row counts, so an empty backup or an app without one is obvious.
+            $out['backup_sets']=array_map(fn(array $s)=>['app'=>$s['app'],'name'=>$s['name'],'live'=>self::counts($s['path'].'.sqlite'),
+                'backups'=>array_map(static fn($file)=>['created'=>filemtime($file),'digest'=>hash_file('sha256',$file)]+self::counts($file),$this->backups($s['path']))],
+                $this->dataStores($p+['id'=>$id]));
         } elseif (in_array($section,['database','auth','storage'],true)) {
+            if ($target===null) {
+                // B2: at shared scope, name the apps whose own store holds this kind of data, so an empty page is not mistaken
+                // for missing data. Accounts of an app that shares them live in the shared store and are not listed.
+                $out['private_stores']=[];
+                foreach (array_slice($this->dataStores($p+['id'=>$id]),1) as $s) {
+                    if ($section==='auth' && $s['share_auth']) continue;
+                    $c=self::counts($s['path'].'.sqlite');
+                    if ($c[$section==='auth'?'users':($section==='database'?'documents':'files')]>0) $out['private_stores'][]=['app'=>$s['app'],'name'=>$s['name'],'users'=>$c['users'],'documents'=>$c['documents'],'files'=>$c['files']];
+                }
+            }
             $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
             $out['bytes'] = filesize($store->path);
             if ($section==='database') {
@@ -190,10 +229,83 @@ final class Projects
         return $out;
     }
 
+    /**
+     * Every data store of the environment: the shared one first, then each app that keeps its data private (share_data off
+     * implies its accounts are either shared or in the same private file, so these files hold all users, documents and files).
+     */
+    private function dataStores(array $p): array
+    {
+        $out=[['app'=>null,'name'=>'Shared','path'=>$this->root.$p['id']]];
+        if (!$this->platform()->installed()) return $out;
+        foreach ($this->db->rows('SELECT slug,name,share_auth FROM apps WHERE pid=? AND share_data=0 ORDER BY slug',[$p['id']]) as $app) {
+            $path=$this->root.$p['id'].'_'.$app['slug'];
+            if (is_file($path.'.sqlite')) $out[]=['app'=>$app['slug'],'name'=>$app['name'],'path'=>$path,'share_auth'=>(bool)$app['share_auth']];
+        }
+        return $out;
+    }
+
+    /** Row counts of a store or backup file, opened read-only so a kept backup (and its digest) is never modified. */
+    private static function counts(string $file): array
+    {
+        $out=['users'=>0,'documents'=>0,'files'=>0,'bytes'=>is_file($file) ? (int)filesize($file) : 0];
+        try {
+            // PHP 8.4 added Pdo\Sqlite and 8.5 deprecates the old PDO::SQLITE_* names; both carry the same values.
+            $sqlite=class_exists(\Pdo\Sqlite::class);
+            $flags=$sqlite ? \Pdo\Sqlite::ATTR_OPEN_FLAGS : \PDO::SQLITE_ATTR_OPEN_FLAGS;
+            $db=new \PDO('sqlite:'.$file,null,null,[$flags=>$sqlite ? \Pdo\Sqlite::OPEN_READONLY : \PDO::SQLITE_OPEN_READONLY,\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION]);
+            foreach (['users','documents','files'] as $table) $out[$table]=(int)$db->query('SELECT count(*) FROM '.$table)->fetchColumn();
+        } catch (\PDOException) {
+            // An unreadable file reports zero rows; integrity is checked when the backup is made and again on restore.
+        }
+        return $out;
+    }
+
+    /** Makes one backup of a store and rotates its kept backups. Keep the last three; the oldest is dropped only by a fourth. */
+    private function snapshotStore(array $store): array
+    {
+        $path=$store['path'];
+        $temp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
+        try {
+            (new Store($path.'.sqlite'))->snapshot($temp);
+            $hash=hash_file('sha256',$temp);
+            $dropped=is_file($path.'.3.backup');
+            foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
+                if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
+            }
+            Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
+        } finally {
+            if (is_file($temp)) unlink($temp);
+        }
+        clearstatcache();
+        return ['app'=>$store['app'],'name'=>$store['name'],'digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped]+self::counts($path.'.backup');
+    }
+
     /** Kept backups, newest first. Names: id.backup, id.2.backup, id.3.backup. */
     private function backups(string $path): array
     {
         return array_values(array_filter([$path.'.backup',$path.'.2.backup',$path.'.3.backup'],'is_file'));
+    }
+
+    /** Opens one kept backup for download (owner password already checked) and writes the audit row before any byte is sent. */
+    public function backupDownload(array $in): array
+    {
+        $p=$this->find(Fault::slug($in['project'] ?? ''),Fault::slug($in['env'] ?? ''));
+        // The target names the app whose private store holds the backup; without it the shared store is searched (as before).
+        $target=$this->target($p,$in);
+        $opened=BackupDownload::open($this->backups($this->location($p,$target,'data')),is_string($in['digest'] ?? null) ? $in['digest'] : '');
+        $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'backup-download'.($target && !$target['share_data'] ? ':'.$target['slug'] : ''),time()]);
+        $scope=$target && !$target['share_data'] ? '-'.$target['slug'] : '';
+        return $opened+['name'=>$p['project'].'-'.$p['env'].$scope.'-backup-'.gmdate('Ymd-His',$opened['created']).'.sqlite'];
+    }
+
+    /** The audit row names its item where the action alone does not ("revoke:<key id>", "collection:notes"); 64 characters at most. */
+    private static function auditLabel(string $action,array $in): string
+    {
+        $field=match($action) {
+            'issue','application'=>'app','rotate','revoke','key-label'=>'key_id','collection'=>'name','document'=>'collection','user'=>'id',
+            'backup','restore'=>'target',default=>null};
+        $item=$field!==null ? ($in[$field] ?? '') : '';
+        return substr(is_string($item) && preg_match('/^[A-Za-z0-9_.-]{1,40}$/D',$item) ? $action.':'.$item : $action,0,64);
     }
 
     private function details(array $in): array
@@ -212,6 +324,17 @@ final class Projects
         $first=isset($in['project'])?null:$this->db->one('SELECT project,env FROM projects WHERE '.$this->trash()->live().' ORDER BY rowid LIMIT 1');
         $project = Fault::slug($in['project'] ?? $first['project'] ?? '');
         $env = Fault::slug($in['env'] ?? $first['env'] ?? 'prod');
+        if (in_array($action,['storage-budget','storage-budget-settings'],true)) {
+            $p=$this->find($project,$env);
+            $budget=new StorageBudget($this->db,$this->root);
+            return $action==='storage-budget' ? $budget->summary($p['id']) : $budget->save($p['id'],$in);
+        }
+        if ($action==='alert-settings') {
+            $p=$this->find($project,$env);
+            $saved=(new OwnerAlerts($this->db,$this->secret,$this->http))->save($in);
+            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'alert-settings',time()]);
+            return $saved;
+        }
         if (in_array($action,['disk','disk-settings'],true)) {
             $p=$this->find($project,$env);
             $logs=defined('WRITEPATH')?WRITEPATH.'logs':null;
@@ -223,6 +346,16 @@ final class Projects
             $vault=new Connectors($this->db,$this->secret);
             $mail=new TransactionalMail($this->db,$vault,$this->http ?? new ProviderHttp(),$this->secret);
             return (new FeedbackAdmin($this->db,$this->find($project,$env),$this->platform(),$this->secret,fn(array $app)=>$this->storeFor($this->find($project,$env),$app,'data'),$mail))->handle($action,$in);
+        }
+        if (in_array($action,AppLifecycle::ACTIONS,true)) {
+            $p=$this->find($project,$env);
+            return (new AppLifecycle($this->db,$this->root))->handle($action,$p,$in,$this->platform(),
+                fn(array $app,string $area)=>$this->location($p,$app,$area),
+                fn(array $app,array $project)=>$this->storeFor($project,$app,'data'));
+        }
+        if (in_array($action,SyncAdmin::ACTIONS,true)) {
+            $p=$this->find($project,$env);
+            return (new SyncAdmin($this->db,$p,$this->root,$this->platform()))->handle($action,$in,$this->published($p));
         }
         if (in_array($action,AppBackup::ACTIONS,true)) {
             $p=$this->find($project,$env);
@@ -254,7 +387,7 @@ final class Projects
                 $result = $this->apply($action,$p,$in);
                 $this->db->query('UPDATE projects SET version=version+1 WHERE id=?',[$id]);
             }
-            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$id,$action,time()]);
+            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$id,self::auditLabel($action,$in),time()]);
             return $result;
         });
     }
@@ -266,6 +399,7 @@ final class Projects
         switch ($a) {
             case 'application':
                 $slug=Fault::slug($in['app']??'');
+                AppLifecycle::requireLive($this->db,$id,$slug);
                 $this->platform()->saveApp($id,$slug,$in);
                 if (!empty($in['edit'])) return [];
                 $app=$this->platform()->app($id,$slug,false);
@@ -303,7 +437,7 @@ final class Projects
                     foreach ($services as $name) Fault::check(is_string($name));
                 }
                 Fault::check(is_bool($in['enabled'] ?? null) && is_array($services) && array_is_list($services)
-                    && !array_diff($services,['config','auth','database','storage','licenses']) && count($services)<=5 && $quota>=1 && $quota<=20);
+                    && !array_diff($services,['config','auth','database','storage','licenses']) && count($services)<=5 && $quota>=1 && ($quota<=(new StorageBudget($this->db,$this->root))->envQuotaMax() || $quota===(int)$p['quota']));
                 $registration=$in['registration'] ?? !in_array('closed_registration',$p['services'],true);
                 Fault::check(is_bool($registration));
                 if (!$registration) $services[]='closed_registration';
@@ -339,17 +473,26 @@ final class Projects
                 $binding=isset($old)?($this->db->one('SELECT app FROM app_keys WHERE kid=?',[$old['id']])['app']??''):($in['app']??'');
                 Fault::check(is_string($binding));
                 $bound=$this->platform()->app($id,$binding,false);
+                AppLifecycle::requireLive($this->db,$id,$binding);
                 $kind = $old['kind'] ?? ($in['kind'] ?? '');
                 $scopes = isset($old) ? json_decode($old['scopes'],true) : ($in['scopes'] ?? []);
                 Fault::check(in_array($kind,['public','server'],true) && $scopes && is_array($scopes) && array_is_list($scopes)
                     && !array_diff($scopes,$bound['scopes'])
-                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register','feedback.write','backup.use'],$scopes)), 'invalid_scope');
+                    && !($kind==='public' && array_intersect(['mail.send','licenses.manage'],$scopes)) && !($kind==='server' && array_intersect(['auth.start','licenses.use','push.register','feedback.write','backup.use','sync.use'],$scopes)), 'invalid_scope');
                 Fault::check($this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'] < 64,'key_limit');
                 $secret = ($kind==='public'?'ecp_':'ecs_').bin2hex(random_bytes(32));
                 $kid=bin2hex(random_bytes(8));
                 $this->db->query('INSERT INTO keys VALUES(?,?,?,?,?,?,NULL)',[$kid,$id,self::digest($binding,$secret),json_encode($scopes),$kind,time()]);
                 $this->db->query('INSERT INTO app_keys VALUES(?,?,?)',[$kid,$id,$binding]);
+                // A rotated key keeps its label; a new key takes the optional one given (D10).
+                $label=isset($old) ? (KeyMeta::all($this->db,$id)[$old['id']]['label'] ?? '') : ($in['label'] ?? '');
+                if ($label!=='' && KeyMeta::ready($this->db)) KeyMeta::label($this->db,$kid,$label);
                 return ['secret'=>$secret];
+            case 'key-label':
+                $key=$this->db->one('SELECT id FROM keys WHERE pid=? AND id=?',[$id,Fault::text($in['key_id'] ?? '',16)]);
+                Fault::check((bool)$key,'unknown_key',404);
+                KeyMeta::label($this->db,$key['id'],$in['label'] ?? '');
+                break;
             case 'draft':
                 $this->db->query('UPDATE projects SET draft=? WHERE id=?',[Flags::compile($in['draft'] ?? null),$id]);
                 break;
@@ -368,15 +511,12 @@ final class Projects
                 $temp = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
                 try {
                     if ($a==='backup') {
-                        $this->storeFor($p,$target,'data')->snapshot($temp);
-                        $hash = hash_file('sha256',$temp);
-                        // Keep the last three. The oldest is dropped only when a fourth is made, and the reply says so.
-                        $dropped = is_file($path.'.3.backup');
-                        foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
-                            if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
-                        }
-                        Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
-                        return ['digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped];
+                        // Environment scope covers the shared store and every private app store; a target covers that app only.
+                        // The first entry keeps the historic reply fields (digest, kept, dropped) of the store the scope names.
+                        $stores=$target ? [['app'=>$target['slug'],'name'=>$target['name'],'path'=>$path]] : $this->dataStores($p);
+                        $made=[];
+                        foreach ($stores as $store) $made[]=$this->snapshotStore($store);
+                        return ['digest'=>$made[0]['digest'],'kept'=>$made[0]['kept'],'dropped'=>$made[0]['dropped'],'stores'=>$made];
                     }
                     Fault::check(!$p['enabled'],'pause_first',409);
                     $source = null;

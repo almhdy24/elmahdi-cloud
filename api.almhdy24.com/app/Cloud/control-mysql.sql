@@ -250,3 +250,66 @@ CREATE TABLE IF NOT EXISTS app_backups (
  label VARCHAR(64) NOT NULL, checksum VARCHAR(64) NOT NULL, bytes BIGINT NOT NULL, created BIGINT NOT NULL,
  PRIMARY KEY (id), UNIQUE KEY app_backup_version (pid, app, subject, name, version), KEY app_backups_by_user (pid, app, subject)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_lifecycle (
+ pid VARCHAR(64) NOT NULL, slug VARCHAR(40) NOT NULL, state VARCHAR(16) NOT NULL, changed BIGINT NOT NULL,
+ purge_after BIGINT NULL, revoked_keys TEXT NOT NULL, was_enabled BIGINT NOT NULL,
+ PRIMARY KEY (pid, slug), CHECK (state IN ('archived','pending_delete'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS storage_budget (
+ id BIGINT NOT NULL, enabled BIGINT NOT NULL, quota_mb BIGINT NULL, reserve_mb BIGINT NULL, share_pct BIGINT NOT NULL,
+ margin_mb BIGINT NOT NULL, version BIGINT NOT NULL, updated BIGINT NOT NULL,
+ PRIMARY KEY (id), CHECK (id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS app_local_limit (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, mb BIGINT NOT NULL,
+ PRIMARY KEY (pid, app), CHECK (mb >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- API key labels and last use (added 23 Dec 2026, migrations/2026-12-23-key-meta.mysql.sql).
+CREATE TABLE IF NOT EXISTS key_meta (
+ kid VARCHAR(64) NOT NULL, label VARCHAR(255) NOT NULL DEFAULT '', last_used BIGINT NULL,
+ PRIMARY KEY (kid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Event insights (added 23 Dec 2026, migrations/2026-12-23-event-insights.mysql.sql).
+CREATE TABLE IF NOT EXISTS ev_props (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL, name VARCHAR(40) NOT NULL, prop VARCHAR(24) NOT NULL,
+ value VARCHAR(64) NOT NULL, count BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, day, name, prop, value)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ev_versions (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL, name VARCHAR(40) NOT NULL, version VARCHAR(40) NOT NULL,
+ count BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, day, name, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ev_installs (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, inst CHAR(64) NOT NULL, first_day CHAR(10) NOT NULL, last_day CHAR(10) NOT NULL,
+ bits BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, inst), KEY ev_installs_first (pid, app, first_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ev_active (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL, active BIGINT NOT NULL, new BIGINT NOT NULL,
+ PRIMARY KEY (pid, app, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ev_uniques (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL, name VARCHAR(40) NOT NULL, regs TEXT NOT NULL,
+ PRIMARY KEY (pid, app, day, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ev_firsts (
+ pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, inst CHAR(64) NOT NULL, name VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL,
+ PRIMARY KEY (pid, app, inst, name), KEY ev_firsts_day (pid, app, name, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Owner alerts (added 23 Dec 2026, migrations/2026-12-23-owner-alerts.mysql.sql).
+CREATE TABLE IF NOT EXISTS owner_alerts (
+ name VARCHAR(160) NOT NULL, value VARCHAR(255) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

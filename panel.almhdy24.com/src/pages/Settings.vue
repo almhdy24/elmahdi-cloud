@@ -4,6 +4,7 @@ import {useRoute,useRouter} from 'vue-router'
 import {view,p,change,busy,typedFor,isProd,ctx,data,run,request,inform,choose,link,friendly} from '../api'
 import Dialog from '../components/Dialog.vue'
 import TrashPanel from '../components/TrashPanel.vue'
+import {whyEnvMax,fieldMax} from '../storageBudget'
 const route=useRoute(),router=useRouter()
 
 const options:Record<string,string>={auth:'Authentication',config:'Remote Config',database:'Database',storage:'Storage',licenses:'Licenses'}
@@ -29,7 +30,7 @@ const verb=computed(()=>mode.value==='enabled'?(next.value.enabled?'Resume envir
 const changes=computed(()=>{
  const a=original.value,b=next.value,rows:string[]=[]
  for(const [k,label] of [['name','Name'],['description','Description'],['quota','Quota']] as const)
-  if(a[k]!==b[k])rows.push(label+' · '+(a[k]||'—')+' ← '+(b[k]||'—'))
+  if(a[k]!==b[k])rows.push(label+' · '+(a[k]||'—')+' → '+(b[k]||'—'))
  for(const [k,label] of Object.entries(options))
   if(a.services.includes(k)!==b.services.includes(k))rows.push(label+' · '+(b.services.includes(k)?'off → on':'on → off'))
  if(a.enabled!==b.enabled)rows.push(b.enabled?'Environment paused → running':'Environment running → paused')
@@ -47,6 +48,11 @@ function review(){
  if(original.value.quota===f.value.quota && original.value.services.length===f.value.services.length&&!removed.value.length)return save()
  mode.value='save'
 }
+// Owner alerts: an email when an app starts refusing requests (at most once a day per app and reason).
+const alertEmail=ref(data.value.alerts?.email??'')
+watch(()=>data.value.alerts?.email,v=>{alertEmail.value=v??''})
+async function saveAlerts(){await change('alert-settings',{email:alertEmail.value})}
+const quotaMax=computed(()=>fieldMax(data.value.storage_budget?.figures.env_quota_max_mb??20,original.value.quota))
 const trashing=ref<'env'|'project'>()
 const trashTyped=computed(()=>trashing.value==='project'?ctx.project:ctx.project+'/'+ctx.env)
 const siblings=computed(()=>data.value.projects.filter(x=>x.project===ctx.project).length)
@@ -78,10 +84,14 @@ async function trash(password:string){
  <label>Description<textarea dir="auto" v-model="f.description" maxlength="512"/></label>
  <h2>Services</h2>
  <div class="split"><label class="check" v-for="(title,k) in options" :key="k"><input type="checkbox" :value="k" v-model="f.services">{{title}}</label></div>
- <label>Local file storage quota (MiB)<input type="number" min="1" max="20" v-model.number="f.quota" required></label>
+ <label>Local file storage quota (MiB)<input type="number" min="1" :max="quotaMax" v-model.number="f.quota" required aria-describedby="quota-why"><small id="quota-why">{{whyEnvMax(data.storage_budget)}}</small></label>
  <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>
+<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h">Alerts</h2>
+ <p class="hint">Get an email when an app starts refusing requests: when it reaches its daily limit, or when 500 requests a day are refused because too many came from one address. At most once a day per app and reason. Sent with the project's Resend provider, or SMTP from the server's .env.</p>
+ <form class="tools" @submit.prevent="saveAlerts"><label>Alert email<input type="email" v-model.trim="alertEmail" maxlength="254" autocomplete="email" placeholder="Empty: no alerts"></label><button class="primary" :disabled="busy||alertEmail===(data.alerts?.email??'')">Save alert email</button></form>
+</section>
 <section class="danger-zone">
  <h2 class="danger">Danger zone</h2>
  <p v-if="dirty">Save or discard the form changes first.</p>

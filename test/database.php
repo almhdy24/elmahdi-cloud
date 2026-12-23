@@ -135,7 +135,11 @@ verify(count($gone['changes'])===1 && $gone['changes'][0]['deleted']===true && !
 verify($alice->documents('notes',['op'=>'changes','after'=>$gone['cursor']])['changes']===[]);
 verify(count($owner->documents('notes',['op'=>'changes','after'=>$cursor])['changes'])===2);   // the tombstone and bob's document
 rejects('invalid_limit',fn()=>$alice->documents('notes',['op'=>'changes','limit'=>101]));
+// A store fed by the old code (rows pruned by age, no change_meta yet): an old cursor below what survived is reset.
+// Pruning since A4 keeps live documents and tombstones; see test/change-feed.php.
 $store->query('DELETE FROM changes WHERE seq<=?',[$cursor]);
+$store->query('DROP TABLE IF EXISTS change_meta');
+$alice=$projects->database(new Store($store->path),'alice');
 verify($alice->documents('notes',['op'=>'changes','after'=>max(1,$cursor-5)])['reset']===true);
 echo "PASS change feed, account-only sharing, tenant boundaries, schema history, type checks, per-user uniqueness, indexed filters, pagination, race, restore\n";
 } finally {

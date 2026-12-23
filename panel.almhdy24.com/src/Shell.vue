@@ -3,7 +3,7 @@ import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
 import {ctx,session,view,p,data,loading,busy,error,toast,titles,secret,isProd,choose,request,run,change,refresh,clear,
- local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug,idProblem,inform} from './api'
+ local,link,creating,paletteOpen,density,setDensity,formatEnv,clock,fault,reportFault,pageInfo,sectionTabs,sessionLost,refreshing,errorCode,tzLabel,dialogCount,lastRefresh,validSlug,idProblem,inform,type App} from './api'
 import Dialog from './components/Dialog.vue'
 import SecretDialog from './components/SecretDialog.vue'
 import Relogin from './components/Relogin.vue'
@@ -17,7 +17,7 @@ import ScopePicker from './components/ScopePicker.vue'
 import {theme,setTheme,type Theme} from './theme'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
- ['', 'overview'],['Build','config','auth','database','storage','appbackups','licenses'],
+ ['', 'overview'],['Build','config','auth','database','storage','appbackups','sync','licenses'],
  ['Engage','notifications','feedback','email','analytics','ai'],
  ['Manage','apps','keys','providers','activity','usage','settings']
 ]
@@ -30,6 +30,18 @@ function slugName(){
 function selectEnvironment(){form.value.env=environment.value==='custom'?'':environment.value}
 const targetArea=computed(()=>['auth','database','licenses','storage','activity','overview'].includes(ctx.section))
 const selected=computed(()=>data.value?.apps.find(a=>a.slug===ctx.target))
+/** B2: pages whose content depends on the data scope get a visible picker on the page itself (the header one is desktop only). */
+const dataArea=computed(()=>['auth','database','licenses','storage'].includes(ctx.section))
+const privateFor=(a:App)=>ctx.section==='auth'||ctx.section==='licenses'?!a.share_auth:!a.share_data
+const noun:Record<string,string>={auth:'users',database:'documents',storage:'files'}
+const elsewhere=computed(()=>ctx.target?[]:(data.value?.private_stores??[]).map(s=>({...s,count:ctx.section==='auth'?s.users:ctx.section==='database'?s.documents:s.files})))
+// With a single app that keeps this data private, show that app instead of the empty shared store, once per page visit.
+const preselected=new Set<string>()
+watch([()=>view.value,()=>ctx.section],()=>{
+ const apps=data.value?.apps??[],key=[ctx.project,ctx.env,ctx.section].join('/')
+ if(!view.value||!dataArea.value||ctx.target||apps.length!==1||preselected.has(key)||!privateFor(apps[0]))return
+ preselected.add(key);choose(ctx.project,ctx.env,apps[0].slug)
+})
 const updated=computed(()=>clock(lastRefresh.value))
 const tabs:Record<string,string>={overview:'Home',config:'Config',keys:'Keys',activity:'Activity'}
 const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'General',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
@@ -151,7 +163,12 @@ function skip(){document.getElementById('page')?.focus()}
      <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p>{{pageInfo[ctx.section].help}}</p></details>
      <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="Page sections"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
     </div>
-    <p v-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'Shared across the environment':'Private to this app'}}</p>
+    <div v-if="dataArea&&data.apps.length" class="page-scope"><label>Data of<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+     <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}{{privateFor(a)?' (own data)':''}}</option>
+    </select></label><span v-if="selected" class="hint">{{privateFor(selected)?'Private to this app':'Shared across the environment'}}</span></div>
+    <p v-else-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'Shared across the environment':'Private to this app'}}</p>
+    <p v-if="dataArea&&elsewhere.some(s=>s.count)" class="warning" role="note">Some apps keep their own {{noun[ctx.section]}}, not shown here:
+     <template v-for="(s,i) in elsewhere.filter(x=>x.count)" :key="s.app">{{i?', ':' '}}<RouterLink :to="{name:ctx.section,params:{project:ctx.project,env:ctx.env},query:{app:s.app}}"><bdi dir="auto">{{s.name}}</bdi></RouterLink> ({{s.count}})</template>.</p>
     <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>This page could not be displayed</h2>
      <p>An unexpected rendering error occurred. Your data did not change.</p>
      <details><summary>Technical details</summary><pre dir="ltr">{{fault.detail}}</pre></details>

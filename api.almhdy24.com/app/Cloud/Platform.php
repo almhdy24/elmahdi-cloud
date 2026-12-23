@@ -6,7 +6,9 @@ namespace App\Cloud;
 /** Per-environment registry for registered Apps. */
 final class Platform
 {
-    public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','push.register','ai.use','mail.send','flags.read','feedback.write','backup.use'];
+    /** Highest daily request allowance of one app (D1: about 20,000 installs need 60,000 to 100,000 a day, with headroom). */
+    public const DAILY_MAX = 1000000;
+    public const EXTRA=['objects.read','objects.write','notices.read','events.write','crash.write','push.register','ai.use','mail.send','flags.read','feedback.write','backup.use','sync.use'];
     public const PLATFORMS=['android','ios','web','macos','windows','linux','server','other'];
 
     public function __construct(private Db $db,private string $secret) {}
@@ -36,18 +38,31 @@ final class Platform
     public function app(string $pid,string $slug,bool $active=true): array
     {
         Fault::check($this->installed(),'unknown_app',404);
-        $row=$this->db->one('SELECT a.*,s.allowed_backends,s.default_storage,s.local_mb FROM apps a
-            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? AND a.slug=?',[$pid,Fault::slug($slug)]);
-        Fault::check($row && (!$active || $row['enabled']),'unknown_app',404);
+        [$lm,$lj]=StorageBudget::limitSql($this->db);
+        $row=$this->db->one("SELECT a.*,s.allowed_backends,s.default_storage,$lm FROM apps a
+            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug$lj WHERE a.pid=? AND a.slug=?",[$pid,Fault::slug($slug)]);
+        Fault::check((bool)$row,'unknown_app',404);
+        if ($active && !$row['enabled']) {
+            // An archived app answers with its own code, so a client can tell it from a mistyped App ID or a paused app.
+            Fault::check(AppLifecycle::state($this->db,$pid,$row['slug'])===null,'app_archived',410);
+            throw new Fault('unknown_app',404);
+        }
         return StoragePolicy::decode($row);
     }
 
     public function view(string $pid,string $section): array
     {
-        $out=['apps'=>$this->db->rows('SELECT a.*,s.allowed_backends,s.default_storage,s.local_mb FROM apps a
-            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug WHERE a.pid=? ORDER BY a.slug',[$pid]),
+        [$lm,$lj]=StorageBudget::limitSql($this->db);
+        $out=['apps'=>$this->db->rows("SELECT a.*,s.allowed_backends,s.default_storage,$lm FROM apps a
+            LEFT JOIN app_storage s ON s.pid=a.pid AND s.app=a.slug$lj WHERE a.pid=? ORDER BY a.slug",[$pid]),
             'allowed_scopes'=>[...Projects::SCOPES,...self::EXTRA]];
         $out['apps']=array_map([StoragePolicy::class,'decode'],$out['apps']);
+        if ($this->db->has('table','app_lifecycle')) {
+            $life=[];
+            foreach ($this->db->rows('SELECT slug,state,changed,purge_after FROM app_lifecycle WHERE pid=?',[$pid]) as $r) $life[$r['slug']]=$r;
+            foreach ($out['apps'] as &$a) $a['lifecycle']=$life[$a['slug']] ?? null;
+            unset($a);
+        }
         if (in_array($section,['overview','ai','providers','security','objects','email','notifications'],true)) {
             $out['providers']=$this->db->rows('SELECT service,settings,enabled,updated FROM connectors WHERE pid=?',[$pid]);
             foreach ($out['providers'] as &$row) $row['settings']=json_decode($row['settings'],true);
@@ -57,7 +72,8 @@ final class Platform
         if ($section==='notifications') {
             $out['notices']=$this->db->rows('SELECT * FROM notices WHERE pid=? ORDER BY id DESC LIMIT 50',[$pid]);
         }
-        if ($section==='analytics') $out['crashes']=Crashes::list($this->db,$pid);
+        // The console always sends `report` with Analytics, which turns the section into `analytics-report` (B1).
+        if ($section==='analytics' || $section==='analytics-report') $out['crashes']=Crashes::list($this->db,$pid);
         if ($section==='objects') $out['objects']=$this->db->rows('SELECT id,app,name,bytes,mime,state,created FROM remote_files WHERE pid=? ORDER BY created DESC LIMIT 100',[$pid]);
         if (in_array($section,['overview','apps','analytics','ai','providers','objects'],true)) {
             $since=gmdate('Y-m-d',time()-($section==='analytics'?29:0)*86400);
@@ -85,6 +101,7 @@ final class Platform
         $app=Fault::slug($in['app']??'');
 
         $this->app($pid,$app,false);
+        AppLifecycle::requireLive($this->db,$pid,$app);
         if ($action==='email-settings') {
             TransactionalMail::save($this->db,$pid,$app,$in);
         } elseif ($action==='ai-route') {
@@ -134,7 +151,7 @@ final class Platform
             ai_budget=excluded.ai_budget,mail_daily=excluded.mail_daily',[
             $pid,$slug,Fault::text($in['name']??'',80),$in['platform'],Fault::text($in['client']??'',180,true),$origin,
             (int)$in['enabled'],json_encode(array_values(array_unique($scopes))),
-            self::number($in,'daily',1,100000),self::number($in,'storage_mb',0,10240),
+            self::number($in,'daily',1,self::DAILY_MAX),self::number($in,'storage_mb',0,10240),
             self::number($in,'ai_daily',0,5000),self::number($in,'ai_budget',0,100000000),
             self::number($in,'mail_daily',0,500),(int)$shareAuth,(int)$shareData]);
         StoragePolicy::save($this->db,$pid,$slug,$in);

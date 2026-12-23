@@ -36,11 +36,17 @@ verify(denied(fn()=>(new Meter($control,$b2))->reserve('ai',5,0),'ai_budget'),'z
 // Events: 40 distinct names a day, the 41st is refused and nothing of that call is stored.
 $me=new Meter($control,$a);
 for ($i=0;$i<40;$i++) $me->events(['events'=>['ev_'.str_pad((string)$i,2,'0',STR_PAD_LEFT)]]);
-verify(denied(fn()=>$me->events(['events'=>['ev_extra']]),'event_limit'),'41st distinct event refused');
+verify(denied(fn()=>$me->events(['events'=>['ev_extra']]),'event_limit'),'a batch of only new names beyond the cap is refused');
 verify($control->one("SELECT count(*) n FROM usage_daily WHERE app='boundary' AND metric='event.ev_extra'")['n']===0,'refused event not stored');
 $me->events(['events'=>['ev_00','ev_00']]);
 verify((int)$control->one("SELECT count FROM usage_daily WHERE app='boundary' AND metric='event.ev_00'")['count']===3,'existing names still count after the cap');
 // Usage rows are keyed by the UTC day.
 verify($control->one('SELECT count(*) n FROM usage_daily WHERE day<>?',[gmdate('Y-m-d')])['n']===0,'rows carry the UTC day');
+// A mixed batch is not lost: known names count, only the names beyond the cap are dropped.
+$mixed=$me->events(['events'=>['ev_01','ev_extra','ev_02','ev_other','ev_01']]);
+verify($mixed==['accepted'=>3,'dropped'=>2],'known names are accepted, new names beyond the cap are dropped');
+verify((int)$control->one("SELECT count FROM usage_daily WHERE app='boundary' AND metric='event.ev_01'")['count']===3,'ev_01 counted twice more');
+verify($control->one("SELECT count(*) n FROM usage_daily WHERE app='boundary' AND metric='event.ev_other'")['n']===0,'a dropped name is not stored');
+verify($me->events(['events'=>['ev_00']])==['accepted'=>1],'a clean batch answers as before');
 array_map('unlink',glob($root.'*'));rmdir($root);
 echo "PASS meter limits: exact boundary, zero means refused, budget to the unit, event cap, UTC day\n";

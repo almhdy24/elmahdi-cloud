@@ -350,13 +350,17 @@ return new class extends App\Cloud\ProviderHttp {
     msg = {'app': 'droid', 'audience': {'type': 'topic', 'topic': 'beta'}, 'title': 'مرحبا', 'body': 'Hello', 'data': {'screen': 'home'}, 'link': 'https://example.com/x'}
     st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': ver(), 'dry_run': True, **msg}, OC)
     check(st == 200 and j['audience'] == 3 and j['allowed'] is True, 'dry run counts the audience (no key needed)', str(j)[:160])
+    # A real send to more than one installation asks for the owner password again (b81dcb1), before anything else.
+    st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': ver(), **msg}, {**OC, 'Idempotency-Key': 'send-' + secrets.token_hex(6)})
+    check(st == 403 and j.get('code') == 'credentials', 'a real send to several installations needs the owner password', f'{st} {j}')
+    msg = {**msg, 'password': password}
     st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': ver(), **msg}, OC)
     check(st == 400 and j.get('code') == 'idempotency_required', 'a real send needs an Idempotency-Key')
     sk = 'send-' + secrets.token_hex(6)
     v1 = ver()
     st, j, _ = call('POST', '/api/v1/owner/push-send', {**P, 'version': v1, **msg}, {**OC, 'Idempotency-Key': sk})
     check(st == 200 and j['more'] is False and j['message']['accepted'] == 2 and j['message']['removed'] == 1 and j['message']['state'] == 'done', 'send: delivered and the dead token removed', str(j)[:300])
-    log = (tmp / 'provider.php.log').read_text()
+    log = (tmp / 'provider.php.log').read_text() if (tmp / 'provider.php.log').exists() else ''
     sends = [l for l in log.splitlines() if 'messages:send' in l]
     check(len(sends) == 3 and log.count('oauth2.googleapis.com') == 1 and 'مرحبا' in log, 'FCM got 3 messages (UTF-8) after one OAuth exchange', f'{len(sends)}')
     st, r, hr = call('POST', '/api/v1/owner/push-send', {**P, 'version': v1, **msg}, {**OC, 'Idempotency-Key': sk})

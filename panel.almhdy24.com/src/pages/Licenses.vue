@@ -9,6 +9,7 @@ import Icon from '../components/ui/Icon.vue'
 import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,service,ctx,change,refresh,date,parseList,featureProblem,api,type License,type Trial} from '../api'
+import {licenseEvents} from '../labels'
 const route=useRoute()
 const tab=computed(()=>['trials','api'].includes(String(route.query.tab))?String(route.query.tab):'licenses')
 const hasApp=computed(()=>data.value.apps.length>0)
@@ -131,7 +132,7 @@ async function save(password:string){
 <h3 class="form-group">5. Call it from the app</h3>
 <p>The Dart SDK (<code>elmahdi_cloud</code>) has <code>CloudLicenses</code> with <code>check()</code> and <code>redeem(code)</code>. Use the public key, never a server key.</p>
 <SegmentedControl label="License type" v-model="sdkMode" :options="[{value:'device',label:'Device'},{value:'account',label:'Account'}]"/>
-<CodeSnippet lang="dart" label="Check or redeem a license" :code="sdkCode"/>
+<details class="sdk-disclosure"><summary>Show the Dart code</summary><CodeSnippet lang="dart" label="Check or redeem a license" :code="sdkCode"/></details>
 <small>Combined (account + device) licenses pass both the installation key and <code>accessToken</code>. A client-side check can be bypassed by a modified app: also check on your server for anything that must stay protected.</small>
 </details></section>
 <div class="empty" v-if="!active&&tab==='licenses'">Licenses is off. Turn it on in <RouterLink :to="link('settings')">Project settings</RouterLink>, then follow the steps above.</div>
@@ -140,7 +141,7 @@ async function save(password:string){
 <form class="tools" @submit.prevent="search()"><input type="search" v-model="q" placeholder="Name, license ID or user" aria-label="Search licenses" maxlength="80">
 <button>Search</button><button type="button" @click="op='policy'">License policy</button><button type="button" class="primary" data-act="lic-issue" @click="f=fresh();custom='';op='issue'">Issue license</button></form>
 <p class="hint">Licenses belong to the environment. The selected app decides which users you can bind.</p>
-<Grid :rows="data.licenses" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
+<Grid :rows="data.licenses" :secondary="['Features','Devices']" :headers="['License','Binding','Features','Devices','Status','Expires']" :cells="r=>[r.label,names[r.mode],r.features.join(', '),r.seats?r.devices.length+' / '+r.seats:'—',states[r.status],r.expires?date(r.expires):'Never']" empty="No licenses yet. Issue one to get a one-time code for a user." inline><template #default="{row}"><button data-act="lic-detail" @click="current=row;op='detail'">Manage</button></template><template #empty><button class="primary" type="button" @click="f=fresh();custom='';op='issue'">Issue your first license</button></template></Grid>
 <div v-if="ctx.offset||data.more" class="tools"><small v-if="data.licenses.length" role="status">Showing {{ctx.offset+1}} to {{ctx.offset+data.licenses.length}}</small><button v-if="ctx.offset" @click="search(ctx.offset-25)">Previous</button><button v-if="data.more" @click="search(ctx.offset+25)">Next</button></div>
 </template>
 <section v-if="tab==='trials'" class="ui-card guide" aria-labelledby="trial-h"><h2 id="trial-h">Free trials</h2>
@@ -157,7 +158,7 @@ async function save(password:string){
 <CodeSnippet lang="bash" label="Issue a license" :code="adminCurl"/>
 <small>Never put a server key in an app or a web page. Errors use the usual JSON shape and HTTP status (see docs/API.md).</small>
 </details></section>
-<template v-if="tab==='licenses'"><h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/></template>
+<template v-if="tab==='licenses'"><h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,licenseEvents[r.action]||r.action,date(r.created)]"/></template>
 <Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
 <p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
 <template v-if="current.subject"><p>User</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>

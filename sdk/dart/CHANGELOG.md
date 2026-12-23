@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1
+- `CloudLicenses.redeem`: if the fallback `check()` fails (network, 5xx, unreadable reply), the original `invalid_invite` is kept.
+
+## 2.4.0
+- `CloudApp.trackEvents` with `CloudEvent` properties, the app version and the installation key (daily actives, unique installations, retention, funnels). Properties need the API from 23 Dec 2026.
+- `CloudLicenses.redeem` is safe to retry: Idempotency-Key from the code and installation, and a license check before reporting `invalid_invite`.
+
 ## 2.3.0
 - `CloudConfig`: strict reader for the app config file; `fromConfig` constructors on every client.
 - `CloudPush` (FCM token, topics, opt-out; no Firebase dependency), `CloudFeedback`, `CloudBackup` (checksums, typed errors).

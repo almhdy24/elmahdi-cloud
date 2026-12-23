@@ -324,6 +324,12 @@ step('Running tools/verify-plesk-release');
 $rc=0; passthru('python3 '.escapeshellarg($root.'/tools/verify-plesk-release'),$rc);
 if($rc!==0) fail('verification failed');
 
+// ---------------------------------------------------------------- 8b. split secrets out of the zips (finding F-18)
+step('Splitting first-install secrets from the upgrade zip and running the secret guard');
+$rc=0; passthru('python3 '.escapeshellarg($root.'/tools/split-plesk-release.py').' '.escapeshellarg($out),$rc);
+if($rc!==0) fail('the zip secret guard failed: a live-site secret would have been shipped in a zip');
+$sums=file_get_contents($out.'/SHA256SUMS');
+
 // ---------------------------------------------------------------- 9. summary
 rrm($stage);
 echo "\nNon-secret settings written to .env:\n";

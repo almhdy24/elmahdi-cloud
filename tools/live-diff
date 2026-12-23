@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Compares a copy of the live API folder (downloaded from the server with File Manager) with git history.
+
+Usage: tools/live-diff <downloaded API folder> [--target REF] [--patch ZIP] [--all-baselines]
+
+Prints, by path and hash only (never file contents):
+  * the closest commit (most files identical) and how close it is;
+  * files changed on the server since that commit, files only on the server, files of that commit missing on the server;
+  * files the patch would overwrite (the patch = the given zip, or every file that differs between the closest commit and
+    --target, default HEAD), marking those whose server copy differs from the closest commit: a server-side edit that the
+    patch would lose;
+  * the MySQL imports needed to go from that baseline to --target (new migration files, re-import of control-mysql.sql,
+    columns added to existing tables); with --all-baselines, the same for every commit of --target's first-parent history.
+
+It refuses to read secrets and state: any .env or .env.* file, any owner.php, anything under writable/ (listed by name as
+skipped, never opened). vendor/ is third-party (not in git) and only counted. Symbolic links are never followed.
+Exit 0 on success, 2 on bad usage. Read-only: it changes nothing in the folder or the repository.
+"""
+import hashlib, os, re, subprocess, sys, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = 'api.almhdy24.com'
+SCHEMA = PREFIX + '/app/Cloud/control-mysql.sql'
+MIGRATIONS = PREFIX + '/app/Cloud/migrations/'
+
+
+def refused(rel: str) -> bool:
+    parts = rel.split('/')
+    name = parts[-1]
+    return name == '.env' or name.startswith('.env.') or name == 'owner.php' or 'writable' in parts[:-1] or name == 'writable'
+
+
+def git(*args: str) -> str:
+    return subprocess.run(['git', '-C', str(ROOT), *args], check=True, capture_output=True, text=True).stdout
+
+
+def blob(data: bytes) -> str:
+    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
+def scan(folder: Path):
+    files, skipped, vendor = {}, [], 0
+    for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
+        rel_dir = os.path.relpath(dirpath, folder)
+        rel_dir = '' if rel_dir == '.' else rel_dir.replace(os.sep, '/')
+        keep = []
+        for d in sorted(dirnames):
+            rel = f'{rel_dir}/{d}' if rel_dir else d
+            if os.path.islink(os.path.join(dirpath, d)) or d in ('.git',):
+                continue
+            if refused(rel):
+                skipped.append(rel + '/')
+                continue
+            keep.append(d)
+        dirnames[:] = keep
+        for f in sorted(filenames):
+            rel = f'{rel_dir}/{f}' if rel_dir else f
+            full = os.path.join(dirpath, f)
+            if os.path.islink(full):
+                continue
+            if refused(rel):
+                skipped.append(rel)
+                continue
+            if rel.startswith('vendor/'):
+                vendor += 1
+                continue
+            with open(full, 'rb') as fh:
+                files[rel] = blob(fh.read())
+    return files, skipped, vendor
+
+
+def tree(commit: str) -> dict:
+    out = {}
+    for line in git('ls-tree', '-r', '--full-tree', commit, '--', PREFIX).splitlines():
+        meta, path = line.split('\t', 1)
+        if meta.split()[1] == 'blob':
+            out[path[len(PREFIX) + 1:]] = meta.split()[2]
+    return out
+
+
+def show(commit: str, path: str) -> str:
+    try:
+        return git('show', f'{commit}:{path}')
+    except subprocess.CalledProcessError:
+        return ''
+
+
+def columns(sql: str) -> dict:
+    tables = {}
+    for m in re.finditer(r'CREATE TABLE IF NOT EXISTS `?(\w+)`?\s*\((.*?)\)\s*(?:ENGINE|;)', sql, re.S | re.I):
+        cols = set()
+        for line in m.group(2).split('\n'):
+            line = line.strip().strip(',')
+            c = re.match(r'`?(\w+)`?\s+(?:[A-Za-z]+)', line)
+            if c and c.group(1).upper() not in ('PRIMARY', 'UNIQUE', 'KEY', 'INDEX', 'CONSTRAINT', 'FOREIGN'):
+                cols.add(c.group(1))
+        tables[m.group(1)] = cols
+    return tables
+
+
+def mysql_steps(base: str, target: str) -> list:
+    steps = []
+    old, new = show(base, SCHEMA), show(target, SCHEMA)
+    if old != new:
+        a, b = columns(old), columns(new)
+        added = sorted(t for t in b if t not in a)
+        if added:
+            steps.append(f'import control-mysql.sql again (creates only what is missing): new tables {", ".join(added)}')
+        elif new:
+            steps.append('import control-mysql.sql again (safe: CREATE TABLE IF NOT EXISTS only)')
+        for t in sorted(set(a) & set(b)):
+            more = sorted(b[t] - a[t])
+            if more:
+                steps.append(f'ALTER TABLE {t}: columns added since the baseline: {", ".join(more)} (see docs/DEPLOY-PLESK.md; '
+                             'CREATE TABLE IF NOT EXISTS cannot add them)')
+    have = {p for p in git('ls-tree', '-r', '--name-only', base, '--', MIGRATIONS).splitlines()}
+    for p in sorted(git('ls-tree', '-r', '--name-only', target, '--', MIGRATIONS).splitlines()):
+        if p not in have and '.rollback.' not in p and p.endswith('.mysql.sql'):
+            steps.append(f'run migration {p.split("/")[-1]} (keep its .rollback file at hand)')
+    return steps or ['none (the sync relay uses its own SQLite file, created on first use)']
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ('-h', '--help'):
+        print(__doc__)
+        return 2
+    folder = Path(argv[1])
+    if not folder.is_dir():
+        print(f'not a folder: {folder}')
+        return 2
+    target = argv[argv.index('--target') + 1] if '--target' in argv else 'HEAD'
+    target = git('rev-parse', target).strip()
+    files, skipped, vendor = scan(folder)
+    print(f'server copy: {len(files)} files compared, {vendor} under vendor/ (third-party, not compared), {len(skipped)} refused unread')
+    for s in skipped:
+        print(f'  refused (not read): {s}')
+    if not files:
+        print('nothing to compare')
+        return 0
+    commits = git('rev-list', '--all', '--date-order').split()
+    best = None
+    seen_trees = {}
+    for c in commits:
+        tid = git('rev-parse', f'{c}:{PREFIX}').strip()
+        if tid in seen_trees:
+            continue
+        t = tree(c)
+        same = sum(1 for p, h in files.items() if t.get(p) == h)
+        seen_trees[tid] = (c, same)
+        score = (same, -len([p for p in t if p not in files]))
+        if best is None or score > best[0]:
+            best = (score, c, t)
+    (same, _), base, btree = best
+    info = git('log', '-1', '--format=%h %cs %s', base).strip()
+    print(f'\nclosest commit: {info}')
+    print(f'  identical: {same} of {len(files)} server files; that commit has {len(btree)} files under {PREFIX}/')
+    changed = sorted(p for p, h in files.items() if p in btree and btree[p] != h)
+    extra = sorted(p for p in files if p not in btree)
+    missing = sorted(p for p in btree if p not in files and not refused(p))
+    for title, rows in (('changed on the server since that commit', changed), ('only on the server (not in that commit)', extra),
+                        ('in that commit but missing on the server', missing)):
+        print(f'\n{title}: {len(rows)}')
+        for p in rows:
+            print(f'  {p}  server {files[p][:12] if p in files else "-"}  git {btree[p][:12] if p in btree else "-"}')
+    if '--patch' in argv:
+        with zipfile.ZipFile(argv[argv.index('--patch') + 1]) as z:
+            patch = sorted(n for n in z.namelist() if not n.endswith('/'))
+        label = 'the patch zip'
+    else:
+        ttree = tree(target)
+        patch = sorted(p for p in ttree if btree.get(p) != ttree[p])
+        label = f'the change from {base[:12]} to {target[:12]}'
+    over = [p for p in patch if p in files]
+    lost = [p for p in over if btree.get(p) != files[p]]
+    print(f'\nfiles {label} would write: {len(patch)}; overwriting a server file: {len(over)}; of which changed on the server: {len(lost)}')
+    for p in over:
+        print(f'  {"LOSES SERVER EDIT  " if p in lost else "replaces           "}{p}')
+    print(f'\nMySQL from this baseline to {target[:12]}:')
+    for s in mysql_steps(base, target):
+        print(f'  - {s}')
+    if '--all-baselines' in argv:
+        print('\nMySQL per possible baseline (first-parent history of the target):')
+        last = None
+        for c in git('rev-list', '--first-parent', target).split():
+            steps = '; '.join(mysql_steps(c, target))
+            if steps != last:
+                print(f'  baseline {git("log", "-1", "--format=%h %cs", c).strip()} (and older, up to the next line): {steps}')
+                last = steps
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

@@ -358,3 +358,6 @@ label small,.ui-field-hint,.hint{color:var(--muted);font-size:13px}
 .fb-replies li{display:flex;flex-direction:column;gap:2px;padding:var(--space-2) var(--space-3);border-radius:var(--radius);background:var(--accent-soft)}
 .fb-reply{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){.fb-row{padding-inline:var(--space-3)}.fb-time{display:none}}
+
+/* C9: on a wide screen a single button keeps its natural width instead of spanning the card. */
+@media(min-width:1024px){.block-btn{inline-size:auto;justify-self:start;align-self:flex-start;padding-inline:var(--space-4,16px)}.ui-banner>.block-btn,.ui-banner>button{flex-basis:auto}}

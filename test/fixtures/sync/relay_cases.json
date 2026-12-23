@@ -1,0 +1,134 @@
+{
+  "description": "Scripted relay behaviour (contract 8). Caps for this script: 3 devices, windows 1, android 2; retention 30 days; licence confirmations last 24 hours. Envelopes are those of crypto.json. Steps run in order at one clock: \"24 hours after\" moves it by exactly 24 hours, \"after retention\" by 30 days and 1 ms (then the relay purges).",
+  "cases": [
+    {
+      "step": "create group (alice, windows)",
+      "ok": true
+    },
+    {
+      "step": "create same group again",
+      "ok": false,
+      "status": 409,
+      "code": "group_exists"
+    },
+    {
+      "step": "add bob android",
+      "ok": true
+    },
+    {
+      "step": "bob (member) adds carol",
+      "ok": false,
+      "status": 403,
+      "code": "not_admin"
+    },
+    {
+      "step": "add carol android",
+      "ok": true
+    },
+    {
+      "step": "add dave android over cap",
+      "ok": false,
+      "status": 409,
+      "code": "device_cap"
+    },
+    {
+      "step": "push valid envelope",
+      "ok": true,
+      "result": {
+        "accepted": 1,
+        "duplicates": 0,
+        "rejected": []
+      }
+    },
+    {
+      "step": "push same envelope again",
+      "ok": true,
+      "result": {
+        "accepted": 0,
+        "duplicates": 1,
+        "rejected": []
+      }
+    },
+    {
+      "step": "push tampered envelope",
+      "ok": true,
+      "result": {
+        "accepted": 0,
+        "duplicates": 0,
+        "rejected": [
+          "bad_signature"
+        ]
+      }
+    },
+    {
+      "step": "push other envelope for the same position",
+      "ok": true,
+      "result": {
+        "accepted": 0,
+        "duplicates": 0,
+        "rejected": [
+          "equivocation"
+        ]
+      }
+    },
+    {
+      "step": "pull from cursor 0",
+      "ok": true,
+      "result": {
+        "count": 1,
+        "next_cursor": 1,
+        "more": false
+      }
+    },
+    {
+      "step": "carol pulls 24 hours after her last licence check",
+      "ok": false,
+      "status": 428,
+      "code": "hello_required"
+    },
+    {
+      "step": "carol says hello",
+      "ok": true,
+      "result": {
+        "vector": {
+          "969798999a9b9c9d9e9fa0a1a2a3a4a5": 7
+        }
+      }
+    },
+    {
+      "step": "carol pulls after hello",
+      "ok": true,
+      "result": {
+        "count": 1,
+        "next_cursor": 1,
+        "more": false
+      }
+    },
+    {
+      "step": "alice lists devices 24 hours after her last licence check",
+      "ok": false,
+      "status": 428,
+      "code": "hello_required"
+    },
+    {
+      "step": "revoke bob",
+      "ok": true
+    },
+    {
+      "step": "revoked bob pulls",
+      "ok": false,
+      "status": 403,
+      "code": "device_revoked"
+    },
+    {
+      "step": "carol says hello after retention",
+      "ok": true
+    },
+    {
+      "step": "carol pulls from cursor 0 after retention",
+      "ok": false,
+      "status": 410,
+      "code": "cursor_expired"
+    }
+  ]
+}

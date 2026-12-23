@@ -49,7 +49,11 @@ final class Analytics
         $environments=$db->rows("SELECT p.env,$columns FROM projects p LEFT JOIN usage_daily u
             ON u.pid=p.id AND u.day BETWEEN ? AND ? AND $metrics WHERE p.project=? ".($db->hasColumn('projects','trashed_at')?'AND p.trashed_at IS NULL ':'')."GROUP BY p.env ORDER BY p.env",
             [$from,$to,$project['project']]);
+        // D5 to D8 (additive): daily actives, uniques, properties and versions of the chosen event, retention, ordered funnel.
+        $funnel=$in['funnel']??[];
+        Fault::check(is_array($funnel) && array_is_list($funnel) && count($funnel)<=5,'invalid_funnel');
+        $insights=EventInsights::report($db,$project['id'],$from,$to,$app,is_string($event)?$event:'',$funnel);
         return compact('from','to','today','minimum','app','offset','rows','environments','event','daily')+
-            ['more'=>count($events)>50,'events'=>array_slice($events,0,50)];
+            ['more'=>count($events)>50,'events'=>array_slice($events,0,50)]+($insights!==null?['insights'=>$insights]:[]);
     }
 }

@@ -31,6 +31,7 @@ final class Data
             $public=($in['public'] ?? '')==='1'?1:0;
             $id=bin2hex(random_bytes(16));
             return $db->atomic(function () use ($db,$quota,$id,$subject,$name,$folder,$size,$mime,$public,$file,$app) {
+                StorageBudget::checkFree(dirname($db->path),$size);
                 $used=$db->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
                 Fault::check($used+$size<=$quota*1048576,'quota',409);
                 if ($app) {
@@ -66,6 +67,7 @@ final class Data
         $size=strlen($body);
         $id=bin2hex(random_bytes(16));
         return $db->atomic(function () use ($db,$quota,$id,$subject,$name,$folder,$size,$mime,$body,$app) {
+            StorageBudget::checkFree(dirname($db->path),$size);
             $used=(int)$db->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
             Fault::check($used+$size<=$quota*1048576,'quota',409);
             if ($app) {

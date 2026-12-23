@@ -7,18 +7,24 @@ export const local=location.hostname==='127.0.0.1'
 // Development only: screenshots and tests may point the local console at another local API (for example the disposable one on 8789).
 const devApi=()=>{try{return import.meta.env.DEV?localStorage.getItem('cloud.api'):null}catch{return null}}
 export const api=(local?(devApi()||'http://127.0.0.1:8788'):'https://api.almhdy24.com')+'/api/v1/'
+import type {StorageBudget} from './storageBudget'
 export type Dict=Record<string,unknown>
 export interface Project {project:string;env:string;name:string;enabled:number;services:string[];version:number;revision:number;draft:string;description:string;quota:number;registration:boolean}
-export interface App {slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
+export interface App {lifecycle?:{state:'archived'|'pending_delete';changed:number;purge_after:number|null}|null;slug:string;name:string;platform:string;client:string;origin:string;enabled:number;share_data:number;share_auth:number;scopes:string[];daily:number;ai_daily:number;ai_budget:number;mail_daily:number;default_storage:string|null;allowed_backends:string[];local_mb:number;storage_mb:number}
 export interface Usage {app:string;metric:string;day:string;count:number;cost:number;failures:number;units_in:number;units_out:number}
 export interface License {id:string;label:string;subject:string|null;features:string[];mode:string;status:string;seats:number;expires:number|null;revoked:number|null;devices:{id:string;name:string;created:number}[];code_until:number|null;hardware:string;created:number}
 export interface TrialSetting {app:string;enabled:boolean;days:number;features:string[]}
 export interface Trial {id:string;app:string;device:string;hardware:boolean;subject:string|null;features:string[];started:number;expires:number;status:string}
 export interface Metrics {requests:number;events:number;ai:number;cost:number;failures:number;input:number;output:number}
-export interface Report {event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
+/** Event insights (D5 to D8), present once the server has the tables. */
+export interface Insights {active:{day:string;active:number;new:number}[];uniques:{name:string;uniques:number}[];props:{prop:string;value:string;count:number}[];
+ versions:{version:string;count:number}[];retention:{day:string;size:number;d1:number|null;d7:number|null}[];funnel:{name:string;count:number}[]}
+export interface Report {insights?:Insights;event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
 export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:string}>
 export interface MailConfig {app:string;provider:string;sender:string;per_minute:number;retries:number;templates:Templates}
 export interface View {
+ storage_budget:StorageBudget|null
+ alerts?:{email:string}
  templates:Templates;email_settings:MailConfig[];suppressed:number
  deliveries:{app:string;purpose:string;provider:string;status:string;attempts:number;created:number;updated:number}[]
  mail_usage:{app:string;status:string;total:number}[]
@@ -27,8 +33,8 @@ export interface View {
  history:{revision:number;reason:string;created:number}[];published:string
  crashes?:{app:string;fingerprint:string;message:string;stack:string;version:string;platform:string;total:number;first:number;last:number}[]
  users:{id:string;name:string;email:string;active:number;verified:number;created:number}[];searched?:string
- keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number}[]
- usage:Usage[];audit:{action:string;created:number}[];logs:View['audit'];keys_active:number
+ keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number;label?:string;last_used?:number|null}[];key_labels?:boolean
+ usage:Usage[];audit:{id?:number;action:string;created:number}[];logs:View['audit'];logs_more?:boolean;keys_active:number
  providers:{service:string;enabled:number;settings:Record<string,string>;updated:number}[]
  routes:{app:string;alias:string;model:string;provider:string;price_in:number;price_out:number;max_output:number;enabled:number}[]
  remote:{app:string;bytes:number;files:number}[]
@@ -36,10 +42,16 @@ export interface View {
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
  licenses:License[];trial_settings:TrialSetting[];trials:Trial[];more:boolean;events:{label:string;action:string;created:number}[]
  collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string}|null;backups?:{created:number;bytes:number;digest:string}[];bytes:number;used:number
+ backup_stores:BackupStore[];backup_sets:BackupSet[]
+ private_stores:{app:string;name:string;users:number;documents:number;files:number}[]
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
+const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','backup_stores','backup_sets','private_stores','deliveries','mail_usage','email_settings','projects','apps'] as const
+/** One data store of the environment: the shared store (app null) or an app that keeps its data private. */
+export type BackupStore={app:string|null;name:string;has_data:boolean;backup:{created:number;bytes:number}|null}
+export type BackupCounts={users:number;documents:number;files:number;bytes:number}
+export type BackupSet={app:string|null;name:string;live:BackupCounts;backups:(BackupCounts&{created:number;digest:string})[]}
 const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
 const emptyTemplates:Templates={reset:{subject:'',text:''},verify:{subject:'',text:''},message:{subject:'',text:''}}
 /** Parses a stored JSON list (key scopes, config) without ever throwing. */
@@ -53,6 +65,8 @@ export function normalizeView(raw:Partial<View>|undefined|null):View{
  for(const k of listKeys)if(!Array.isArray(v[k]))v[k]=[]
  for(const k of ['suppressed','collection_count','bytes','used','keys_active'])if(typeof v[k]!=='number')v[k]=0
  if(typeof v.published!=='string')v.published='[]'
+ const sb=v.storage_budget as {figures?:unknown;settings?:unknown}|null|undefined
+ if(!sb||typeof sb!=='object'||!sb.figures||!sb.settings)v.storage_budget=null
  v.report={...emptyReport,...((v.report&&typeof v.report==='object'?v.report:{}) as object)}
  v.templates={...emptyTemplates,...((v.templates as object)||{})}
  const lu=v.local_usage as {bytes?:number;files?:number}|undefined
@@ -140,6 +154,26 @@ export function clear(){session.value=false;sessionLost.value=false;refreshing.v
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 /** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */
 const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_many',502:'unavailable',503:'unavailable',504:'unavailable'}
+/** Downloads one backup (of the shared store, or of the app named by `target`) through the owner session and password, checks its SHA-256 against the digest the owner chose, then offers it as a file. */
+export async function downloadBackup(digest:string,password:string,target:string|null=null):Promise<void>{
+ let res:Response
+ try{res=await fetch(api+'owner/backup-download',{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify({project:ctx.project,env:ctx.env,digest,password,...(target?{target}:{})}),signal:AbortSignal.timeout(180000)})}
+ catch{errorCode.value='network';errorStatus.value=0;throw new UiError('Could not reach the server. Check your connection and try again.')}
+ if(!res.ok){
+  if(res.status===401&&session.value)sessionLost.value=true
+  const raw=await res.json().catch(()=>null) as {code?:string}|null
+  const code=String(raw?.code||statusCodes[res.status]||'')
+  errorCode.value=code;errorStatus.value=res.status
+  throw new UiError(errors[code]||'The download failed. Try again, and share the error code if it keeps happening.')
+ }
+ const blob=await res.blob()
+ const sum=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('')
+ if(sum!==digest){errorCode.value='checksum';throw new UiError('The downloaded file did not match its checksum and was discarded. Try again.')}
+ const name=/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition')||'')?.[1]||'backup.sqlite'
+ const url=URL.createObjectURL(blob),a=document.createElement('a')
+ a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
 export async function request<T=Dict>(action:string,body:object={},headers:Record<string,string>={}):Promise<T>{
  let res:Response
  try{res=await fetch(api+'owner/'+action,{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})}
@@ -213,8 +247,9 @@ export function describeAction(action:string):string{
  if(typeof action!=='string')return action
  if(Object.hasOwn(actions,action))return actions[action]
  // Owner-level Trash rows carry the item: "trash-purge:my-app/prod".
- const [head,item]=action.split(':')
- return item&&Object.hasOwn(actions,head)?actions[head]+' · '+item:action
+ // Some rows carry more parts: "app-archive:temp-app", "license-api:issue:<key id>".
+ const [head,...rest]=action.split(':')
+ return rest.length&&Object.hasOwn(actions,head)?actions[head]+' · '+rest.join(' · '):action
 }
 export interface TrashItem {project:string;env:string;name:string;trashed_at:number;purge_after:number;days_left:number;purging:boolean;erasable_at:number;bytes:number;remote_files:number}
 export interface TrashList {items:TrashItem[];schema_outdated:boolean;retention_days:number}

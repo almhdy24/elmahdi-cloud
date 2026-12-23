@@ -239,11 +239,30 @@ final class CloudLicenses {
   Future<LicenseAccess> check({String? accessToken}) =>
       _request('check', {}, accessToken);
 
+  /// Redeems a license code. Safe to retry after a network error: the request carries an Idempotency-Key derived from the
+  /// code and this installation (or account), so the server answers a retry with the stored result, and if the server still
+  /// says `invalid_invite` the license is checked first: a code this installation already redeemed is not reported as wrong.
   Future<LicenseAccess> redeem(String code,
-      {String? accessToken, String deviceName = 'Device'}) {
+      {String? accessToken, String deviceName = 'Device'}) async {
     if (!RegExp(r'^lic_[a-f0-9]{48}$').hasMatch(code))
       throw ArgumentError('Invalid invitation format');
-    return _request('redeem', {'code': code, 'name': deviceName}, accessToken);
+    final owner = installationKey ?? accessToken;
+    final key = owner == null
+        ? null
+        : sha256.convert(utf8.encode('ec-redeem-v1\u0000$code\u0000$owner')).toString();
+    try {
+      return LicenseAccess._(await _post('redeem', {'code': code, 'name': deviceName}, accessToken,
+          key == null ? const {} : {'Idempotency-Key': key}));
+    } on CloudError catch (e, stack) {
+      if (e.code != 'invalid_invite') rethrow;
+      // Only a working check() may turn invalid_invite into success; if it fails for any reason (network, 5xx, a reply
+      // that cannot be read), the person still sees the original invalid_invite, not an unrelated error.
+      try {
+        final access = await check(accessToken: accessToken);
+        if (access.grants.isNotEmpty) return access;
+      } catch (_) {}
+      Error.throwWithStackTrace(e, stack);
+    }
   }
 
   /// Starts the free trial of this app, or returns the one this installation, hardware or account already has.
@@ -261,7 +280,8 @@ final class CloudLicenses {
       LicenseAccess._(await _post(method, data, token));
 
   Future<Map<String, dynamic>> _post(
-      String method, Map<String, String> data, String? token) async {
+      String method, Map<String, String> data, String? token,
+      [Map<String, String> extra = const {}]) async {
     if (token != null && !_hex.hasMatch(token))
       throw ArgumentError('Invalid access token format');
     final uri = _origin.resolve(
@@ -275,6 +295,7 @@ final class CloudLicenses {
         if (installationKey != null) 'X-Installation-Key': installationKey!,
         if (hardwareFingerprint != null)
           'X-Hardware-Fingerprint': hardwareFingerprint!,
+        ...extra,
       })
       ..body = jsonEncode(data);
     final response = await _client

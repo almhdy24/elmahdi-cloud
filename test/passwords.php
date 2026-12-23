@@ -38,10 +38,13 @@ verify($retry['refresh']!==$second['refresh'] && Identity::subject($db,$retry['a
 verify(Identity::subject($db,$second['access'])===$first['id']);
 // The table is created by the first refresh; created here too so a missing reuse check fails on the assertion below, not on SQL.
 $db->query('CREATE TABLE IF NOT EXISTS used_refresh(digest TEXT PRIMARY KEY,subject TEXT NOT NULL,used INTEGER NOT NULL,until_at INTEGER NOT NULL)');
+// Since B3 (docs/AUDIT/REVIEW-2026-12-23.md) a late retry is theft only when the replacement was used too: here `second` is
+// refreshed, then the spent `first` shows up after the grace window. A late retry with an unused replacement is in test/refresh-retry.php.
+$third=Identity::handle($db,'refresh',['refresh'=>$second['refresh']],'');
 $db->query('UPDATE used_refresh SET used=used-120');
 rejects('refresh_reuse',fn()=>Identity::handle($db,'refresh',['refresh'=>$first['refresh']],''));
 verify($db->one('SELECT count(*) n FROM tokens')['n']===0);
-rejects('unauthorized',fn()=>Identity::subject($db,$second['access']));
+rejects('unauthorized',fn()=>Identity::subject($db,$third['access']));
 // Reset and verification: single-use codes, expiry, hashed at rest, sessions end after a reset.
 $codes=[];
 $mail=function($to,$purpose,$code) use (&$codes){$codes[$purpose]=$code;};

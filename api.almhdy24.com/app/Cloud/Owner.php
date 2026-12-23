@@ -20,6 +20,14 @@ final class Owner
             'httponly'=>true, 'samesite'=>'Strict','expires'=>$expires]);
     }
 
+    /** True for a push-send that starts a new message to anything other than a single installation. */
+    public static function pushNeedsPassword(string $action, array $in): bool
+    {
+        if ($action !== 'push-send' || isset($in['message']) || ($in['dry_run'] ?? false) === true) return false;
+        $audience = $in['audience'] ?? null;
+        return !(is_array($audience) && ($audience['type'] ?? null) === 'installation');
+    }
+
     public function password(array $in): void
     {
         $password = $in['password'] ?? null;
@@ -114,7 +122,10 @@ final class Owner
             return [];
         }
         if ($row['seen'] < $now-60) $this->db->query('UPDATE sessions SET seen=? WHERE digest=?', [$now,$digest]);
-        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge','trash','trash-purge','feedback-delete','backup-purge-user'], true)) $this->password($in);
+        if (in_array($action, ['issue','rotate','restore','license','license-policy','trial-settings','trial-reset','application','ai-route','connector','email-settings','push-purge','trash','trash-purge','feedback-delete','backup-purge-user','sync-group-delete','sync-link','app-archive','app-restore','app-delete','app-purge','backup-download'], true)) $this->password($in);
+        // A new push to more than one installation is outward facing and cannot be recalled: the password is asked again at send time.
+        // Continuing or cancelling a send that was already authorized, a dry run (a count) and a test to one installation stay frictionless.
+        if (self::pushNeedsPassword($action, $in)) $this->password($in);
         // Deleting a stored file cannot be undone. Single documents and reversible user changes keep the session-only gate.
         if ($action === 'file' && ($in['op'] ?? '') === 'delete') $this->password($in);
         return null;

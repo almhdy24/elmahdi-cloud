@@ -8,6 +8,23 @@ final class Health
 {
     private const REQUIRED=['sqlite3','pdo_sqlite','fileinfo','curl','mbstring','openssl'];
 
+    /** For /health/ready: true when the console database answers and the data folder is writable. Cached for 3 seconds. */
+    public static function ready(string $root): bool
+    {
+        $cache=$root.'ready.cache';
+        $now=time();
+        $hit=@file_get_contents($cache);
+        if (is_string($hit) && preg_match('/^(\d+) ([01])$/D',$hit,$m) && $now-(int)$m[1]<3) return $m[2]==='1';
+        try {
+            $ok=is_file($root.'owner.php') && is_writable($root)
+                && Control::open($root)->one('SELECT count(*) n FROM projects')!==null;
+        } catch (\Throwable) {
+            $ok=false;
+        }
+        @file_put_contents($cache,$now.' '.($ok?'1':'0'),LOCK_EX);
+        return $ok;
+    }
+
     /** @return array{problems:list<string>,php:array<string,mixed>,extensions:array<string,bool>,argon2id:bool,integrity:string} */
     public static function check(Db $control,string $root): array
     {

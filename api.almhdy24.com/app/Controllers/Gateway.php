@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -11,11 +11,54 @@ final class Gateway extends BaseController
     private Projects $projects;
     private array $auth;
     private $lock=null;
+    /** The app a 429 is counted against (Meter::refused), once the request has named a real app. */
+    private ?array $refusedApp=null;
+
+    /** Signed sync requests per app per day, on their own `sync` counter (A2: sync never uses the shared allowance). */
+    public const SYNC_DAILY=100000;
+    /** Unsigned pairing calls (pair/post, pair/get) per app per day, on `sync.pair`. A flood can only delay pairing. */
+    public const SYNC_PAIR_DAILY=2000;
+    /**
+     * Requests per minute for one app across all its users (D2): 10 times its average rate, at least 1,200 (the old fixed value,
+     * so small apps are unchanged) and at most 20,000. An app allowed 1,000,000 a day gets about 6,900 a minute for peaks.
+     */
+    public static function appMinute(array $app): int
+    {
+        return max(1200, min(20000, intdiv((int)$app['daily'] * 10, 1440)));
+    }
+
+    /**
+     * Reset and verification mail a minute (C14): 2 per email address, 6 per client address and 60 per app. The old single
+     * platform-wide bucket of 6 let one person block resets for every app; the app's own daily mail limit still applies.
+     */
+    public static function mailBudget(string $root,string $ip,string $app,string $email): void
+    {
+        Budget::check($root,'mail',$email,2);
+        Budget::check($root,'mail-ip',$ip,6);
+        Budget::check($root,'mail-app',$app,60);
+    }
+
+    /** Sync requests per address and minute that may fail before the device signature is accepted. */
+    public const SYNC_FAIL_PER_MINUTE=30;
 
     public function health()
     {
         header_remove('X-Powered-By');
         return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'2','status'=>'online']);
+    }
+
+    /**
+     * Readiness (B5): the console database opens and answers, and the data folder is writable. Cached for 3 seconds in the data
+     * folder so a monitor polling it costs almost nothing; 503 on failure; never any detail about what failed.
+     */
+    public function ready()
+    {
+        header_remove('X-Powered-By');
+        $this->response->setHeader('Cache-Control','no-store');
+        $local=PHP_SAPI==='cli-server' && ($_SERVER['REMOTE_ADDR'] ?? '')==='127.0.0.1' && in_array(getenv('EC_PREVIEW'),['local','test'],true);
+        $root=$local ? ROOTPATH.'../private/'.getenv('EC_PREVIEW').'/cloud/' : WRITEPATH.'cloud/';
+        $ok=\App\Cloud\Health::ready($root);
+        return $this->response->setStatusCode($ok?200:503)->setJSON(['ok'=>$ok,'status'=>$ok?'ready':'unavailable']);
     }
 
     public function missing()
@@ -47,6 +90,7 @@ final class Gateway extends BaseController
             $fake=PHP_SAPI==='cli-server' ? getenv('EC_TEST_PROVIDER') : false;
             if (is_string($fake) && $fake!=='' && is_file($fake)) $http=require $fake;
             $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],$http);
+            StorageBudget::apply($this->projects->db);
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
@@ -56,8 +100,12 @@ final class Gateway extends BaseController
                     'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
                 $e = new Fault('unavailable',503);
             }
+            if ($e->getCode()===429 && $this->refusedApp!==null && isset($this->projects)) {
+                (new Meter($this->projects->db,$this->refusedApp))->refused($e->getMessage());
+                (new \App\Cloud\OwnerAlerts($this->projects->db,$this->auth['sign']))->refused($this->refusedApp,$e->getMessage());
+            }
             if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
-            if ($e->getCode()===503) $this->response->setHeader('Retry-After','3');
+            if ($e->getCode()===503) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 3) : 3));
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
         } finally {
@@ -71,7 +119,7 @@ final class Gateway extends BaseController
         if ($admin || $sent!=='') {
             Fault::check($origin!=='' && $sent===$origin,'origin',403);
             $this->response->setHeader('Access-Control-Allow-Origin',$origin)
-                ->setHeader('Access-Control-Allow-Headers','Content-Type, Idempotency-Key, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match')
+                ->setHeader('Access-Control-Allow-Headers','Content-Type, Idempotency-Key, X-Cloud-Console, X-Project-Key, X-Installation-Key, X-Hardware-Fingerprint, Authorization, If-None-Match, X-Sync-Group, X-Sync-Device, X-Sync-Timestamp, X-Sync-Nonce, X-Sync-Signature')
                 ->setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS')
                 ->setHeader('Access-Control-Expose-Headers','ETag, Retry-After, Idempotent-Replay')->setHeader('Access-Control-Max-Age','600');
             if ($admin) $this->response->setHeader('Access-Control-Allow-Credentials','true');
@@ -95,7 +143,7 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032];   // backup: a 5 MiB blob as base64 plus the envelope
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>16384,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032,'sync'=>SyncRelay::BODY_LARGE];   // backup: a 5 MiB blob as base64 plus the envelope; sync: see SyncRelay::bodyLimit (push and snapshot/put only)
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
     public const FORM_LIMITS=['feedback'=>3211264,'backup'=>5373952];   // multipart bodies: 3 x 1 MiB, 5 MiB, plus framing
@@ -132,17 +180,40 @@ final class Gateway extends BaseController
             $in = $this->input();
             if ($action==='login' || isset($in['password'])) {
                 $this->limit('credentials',10);
-                Budget::check($this->projects->root,'owner-credentials','all',30);
+                // Shared soft cap (audit F-12): above 30 attempts a minute every attempt is slowed, never refused; only a flood far beyond what
+                // per-address limits allow (600 a minute) is refused. An attacker from a few addresses cannot keep the owner out.
+                $wait=Budget::soft($this->projects->root,'owner-credentials','all',30,600);
+                if ($wait>0) usleep($wait*1000);
             }
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
             if ($done!==null) return $done;
+            // Signed-in owner only: old CodeIgniter log files are removed lazily, at most once a day (no scheduler on the host).
+            \App\Cloud\Logs::prune(WRITEPATH.'logs');
+            if (in_array($action,['restore','trash-purge'],true)) {
+                // Replacing or erasing data files must not overlap app requests. The exclusive lock is taken only now, after the
+                // session and the password were accepted (A5): an anonymous flood can no longer make every app answer busy.
+                $this->exclusive();
+            }
+            if ($action==='backup-download') {   // the password was checked by Owner::handle; the answer is the file, not JSON
+                $file=$this->projects->backupDownload($in);
+                $this->response->setStatusCode(200)->setHeader('Content-Type','application/octet-stream')->setHeader('Content-Length',(string)$file['bytes'])
+                    ->setHeader('Content-Disposition','attachment; filename="'.$file['name'].'"')->setHeader('X-Backup-SHA256',$file['digest'])->sendHeaders();
+                while (ob_get_level()>0) ob_end_clean();
+                BackupDownload::stream($file['handle']);
+                return $this->response->setBody('');
+            }
+            if ($action==='client-info') {   // owner session only (Owner::handle ran above); never writes
+                $ip=$this->request->getIPAddress();
+                return ClientInfo::describe($_SERVER,$ip,config('App')->proxyIPs,'owner',120,Budget::peek($this->projects->root,'owner',$ip));
+            }
             if (in_array($action,['push-send','push-purge'],true) && ($in['dry_run'] ?? false)!==true) {
                 // Sending and purging are not repeatable by accident: a key is required, and a replay returns the stored answer.
                 $key=$this->request->getHeaderLine('Idempotency-Key');
                 Fault::check($key!=='','idempotency_required',400);
+                // The password is checked above and must never reach the idempotency hash stored in the database.
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,
-                    'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
+                    'owner/'.$action,array_diff_key($in,['password'=>1]),fn()=>$this->projects->handle($action,$in));
             }
             if (in_array($action,['feedback-reply','backup-purge-user'],true) && $this->request->getHeaderLine('Idempotency-Key')!=='') {
                 return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
@@ -157,7 +228,16 @@ final class Gateway extends BaseController
                 if ($key!=='') return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
             }
             return $this->projects->handle($action,$in);
-        },in_array($action,['restore','trash-purge'],true));
+        });
+    }
+
+    /** Upgrades the shared gateway lock to exclusive, or answers busy (and keeps the shared lock) while app requests run. */
+    private function exclusive(): void
+    {
+        Fault::check($this->lock!==null,'busy',503);
+        if (flock($this->lock,LOCK_EX|LOCK_NB)) return;
+        flock($this->lock,LOCK_SH|LOCK_NB);   // a failed upgrade may have released the shared lock
+        throw new Fault('busy',503);
     }
 
     public function webhook(string $project,string $env)
@@ -180,8 +260,18 @@ final class Gateway extends BaseController
             $p = $this->projects->find($project,$env);
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
+            $this->refusedApp=$app;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
-            $this->limit('public',120);
+            if ($service==='sync') return $this->sync($p,$app,$slug,$part);
+            // B6: behind a carrier or office NAT many phones share one address. With an installation key the limit is that
+            // installation's (120 a minute) and the address only has a 10 times higher guard; without one, 120 per address.
+            $installation=$this->request->getHeaderLine('X-Installation-Key');
+            if (preg_match('/^[a-f0-9]{64}$/D',$installation)===1) {
+                $this->limit('public-guard',1200);
+                Budget::check($this->projects->root,'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
+            } else {
+                $this->limit('public',120);
+            }
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
@@ -210,9 +300,18 @@ final class Gateway extends BaseController
             if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
-            $meter->reserve('requests',$app['daily']);
-            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
-            if ($service==='events') return $meter->events($in);
+            // Licence checks, config and flags have a counter of their own, so other services can never lock them out (A2).
+            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
+            else $meter->reserve('requests',$app['daily']);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
+            if ($service==='events') {
+                // D5 to D8: names (as before) or {name, props}; an optional app version. The meter counts first; insights
+                // record only what it counted and never fail the request.
+                [$names,$events,$version]=EventInsights::parse($in);
+                $counted=$meter->events(['events'=>$names]);
+                (new EventInsights($this->projects->db,$this->auth['sign']))->record($app,$events,$this->request->getHeaderLine('X-Installation-Key'),$version);
+                return $counted;
+            }
             if ($service==='crash') return (new Crashes($this->projects->db))->report($app,$in);
             if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
                 'SELECT id,title,body,created,expires FROM notices WHERE pid=? AND app=? AND active=1 AND expires>? AND id>? ORDER BY id LIMIT 30',
@@ -308,15 +407,19 @@ final class Gateway extends BaseController
                 return $licenses->access($subject,$key,$fp,$slug);
             }
             if ($service==='auth') {
-                $this->limit('identity',12);
+                // B6: refresh is frequent and harmless to repeat, so it does not share the sign-in budget. Account calls get 30 a
+                // minute per address (shared addresses); sign-in keeps its limit of 10 a minute per account, from any address.
+                if ($part==='refresh') {
+                    $this->limit('identity-refresh',120);
+                } else {
+                    $this->limit('identity',30);   // sign-in also has its per-account limit (login-email, below)
+                }
                 if ($part==='register') {
                     Fault::check(!in_array('closed_registration',$p['services'],true),'registration_closed',403);
                     Budget::check($this->projects->root,'registration',$p['id'],15);
                 }
                 if (in_array($part,['request-reset','request-verification'],true)) {
-                    $email=strtolower(Fault::text($in['email'] ?? '',254));
-                    Budget::check($this->projects->root,'mail',$email,2);
-                    Budget::check($this->projects->root,'mail-total','all',6);
+                    self::mailBudget($this->projects->root,$this->request->getIPAddress(),$p['id'].'/'.$slug,strtolower(Fault::text($in['email'] ?? '',254)));
                 }
                 $mailer=null;
                 if (in_array($part,['request-reset','request-verification'],true)) {
@@ -388,6 +491,96 @@ final class Gateway extends BaseController
             }
             return $out;
         });
+    }
+
+    /**
+     * Waraqatak sync relay (docs/SYNC_RELAY.md). The usual gateway checks run first: outer per-address guard, JSON and size,
+     * public key with the `sync.use` scope, web origin, daily request meter and app budget. SyncRelay then applies the kill
+     * switches, the device signature, group membership and the per-device and per-group limits. Bodies are never logged.
+     */
+    private function sync(array $p,array $app,string $slug,string $part)
+    {
+        $registry=$this->projects->platform();
+        // Behind a proxy every client may share one address, so this is only an outer guard (contract 8.5).
+        $this->limit('sync',3000);
+        // Requests that never got past the device signature are cheap to send, so an address that keeps failing it is stopped
+        // early (A2). A signed request is never counted here.
+        $ip=$this->request->getIPAddress();
+        $failing=Budget::peek($this->projects->root,'sync-fail',$ip);
+        if ($failing!==null && $failing['used']>=self::SYNC_FAIL_PER_MINUTE) throw new Fault('too_many',429,['retry_after'=>max(1,$failing['resets_in'])]);
+        $path=(string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''),PHP_URL_PATH);
+        Fault::check(in_array($part,SyncRelay::PARTS,true) && str_ends_with($path,'/sync/'.str_replace('-','/',$part)),'not_found',404);
+        Fault::check(strtolower(trim(explode(';',$this->request->getHeaderLine('Content-Type'))[0]))==='application/json','json_required',415);
+        $max=SyncRelay::bodyLimit($part);
+        Fault::check((int)$this->request->getHeaderLine('Content-Length')<=$max,'too_large',413);
+        $kind=$this->projects->authorize($p,$this->request->getHeaderLine('X-Project-Key'),'sync','sync.use',$app);
+        Fault::check($kind==='public','denied',403);
+        if ($app['platform']==='web') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
+        // Sync is metered on its own counters, and only once SyncRelay has accepted the device signature (or, for the
+        // unsigned pairing routes, on a small separate counter): it never uses the app's shared daily allowance (A2).
+        $metered=false;
+        $meter=function (bool $signed) use ($app,$p,$slug,&$metered): void {
+            $metered=true;
+            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
+        };
+        Fault::check(Ed25519::available(),'unavailable',503);
+        $body=(string)$this->request->getBody();
+        Fault::check(strlen($body)<=$max,'too_large',413);
+        $key=$this->request->getHeaderLine('X-Installation-Key');
+        $key=preg_match('/^[a-f0-9]{64}$/D',$key)===1 ? $key : '';
+        $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
+        $fp=preg_match('/^[a-f0-9]{64}$/D',$fp)===1 ? $fp : '';
+        $flags=SyncAdmin::effective($p['id'],$this->projects->published($p),$app);
+        // Emergency brake for when the console cannot be reached: `sync.disabled = true` in .env stops every sync route (docs/SYNC_RELAY.md).
+        if (in_array(env('sync.disabled'),[true,'true','1',1],true)) $flags['sync_enabled']=false;
+        $db=SyncDb::open($this->projects->root);
+        // Sync space (contract 8.0): resolved here from the authenticated app, never from the request. A linked app also obeys
+        // its host's switches; a host that is archived, disabled or gone stops every linked app.
+        $space=SyncRelay::spaceOf($db,$p['id'],$slug);
+        $hostFlags=null;
+        if ($space!==$slug) {
+            try {
+                $hostFlags=SyncAdmin::effective($p['id'],$this->projects->published($p),$registry->app($p['id'],$space));
+            } catch (Fault) {
+                $hostFlags=['sync_enabled'=>false,'relay_enabled'=>false,'min_protocol'=>1];
+            }
+        }
+        $relay=new SyncRelay($db,$p['id'],$slug,[
+            'root'=>$this->projects->root,'secret'=>$this->auth['sign'],'installation'=>$key,'ip'=>$this->request->getIPAddress(),
+            'flags'=>$flags,'space'=>$space,'host_flags'=>$hostFlags,
+            // A server-confirmed licence or active trial of this installation (contract 11), from the existing licence service.
+            'licence'=>fn()=>$key!=='' && in_array('licenses',$p['services'],true)
+                && (new Licensing($this->projects->db,$p,$this->auth['sign']))->access(null,$key,$fp,$slug)['active']===true,
+            'once'=>fn(string $scope,array $in,callable $work)=>$this->once($p['id'].'/'.$slug.'/'.$scope,'sync/push',$in,$work),
+            'meter'=>$meter,
+        ]);
+        $headers=[];
+        foreach (['x-sync-group','x-sync-device','x-sync-timestamp','x-sync-nonce','x-sync-signature'] as $h) $headers[$h]=$this->request->getHeaderLine($h);
+        $failed=true;
+        try {
+            $out=$relay->handle($part,$path,$headers,$body);
+            $failed=false;
+            return $out;
+        } catch (Fault $e) {
+            // Refused before it was metered (bad body, bad or replayed signature, unknown device): count it against the address.
+            if (!$metered && $e->getCode()>=400 && $e->getCode()<500 && $e->getCode()!==429) {
+                try { Budget::check($this->projects->root,'sync-fail',$ip,PHP_INT_MAX); } catch (Fault) {}
+            }
+            throw $e;
+        } finally {
+            // Sizes and outcome only. Then, at most every 15 minutes, the bounded idempotent purge (no scheduler is needed).
+            try {
+                $db->usage($p['id'],$slug,strlen($body),$relay->bytesOut(),$failed);
+                $now=(int)floor(microtime(true)*1000);
+                if ($now-(int)($db->meta('last_purge_ms') ?? 0)>900000) {
+                    $db->meta('last_purge_ms',(string)$now);
+                    SyncRelay::purge($db,$now,fn(string $pid,string $slug)=>(bool)$this->projects->db->one('SELECT 1 FROM apps WHERE pid=? AND slug=?',[$pid,$slug]),2000);
+                }
+            } catch (\Throwable $e) {
+                log_message('error','Sync bookkeeping failed: {type}',['type'=>get_class($e)]);
+            }
+        }
     }
 
     /** Uploaded files of a multipart request, flattened. Every one must be a real upload; an error code refuses the call. */

@@ -44,7 +44,7 @@ export function serviceForScope(scope:string):string{
  if(scope==='auth.start'||scope==='backup.use')return 'auth'
  if(scope.startsWith('documents.'))return 'database'
  if(scope.startsWith('files.')||scope.startsWith('objects.'))return 'storage'
- if(scope.startsWith('licenses.'))return 'licenses'
+ if(scope.startsWith('licenses.')||scope==='sync.use')return 'licenses'
  if(scope==='config.read'||scope==='flags.read')return 'config'
  return ''
 }

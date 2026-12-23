@@ -56,4 +56,16 @@ final class Idempotency
         }
         return [$result,false];
     }
+
+    /**
+     * Before audit finding F-15 was fixed, the stored hash of an owner request that carried the owner password (push-purge, now also push-send) was
+     * sha256 of the body including that password. Deleting every owner-scope record removes them; the only effect is that a retry of an owner
+     * action from the last 24 hours is no longer recognised as a replay. App-side records (scope starting with a project id) are left alone.
+     * @return int rows removed
+     */
+    public static function purgeOwner(Db $db): int
+    {
+        if (!$db->has('table','idempotency')) return 0;
+        return $db->query("DELETE FROM idempotency WHERE scope LIKE 'owner/%'")->rowCount();
+    }
 }

@@ -86,6 +86,7 @@ echo "ok put and get\n";
 // ---- multipart upload ---------------------------------------------------------------------------------------------
 $tmp=tempnam(sys_get_temp_dir(),'bku');
 file_put_contents($tmp,"multipart\x00bytes");
+clearstatcache();   // PHP 8.3 may keep a cached size for the file just written (C16)
 $up=['name'=>'blob','tmp_name'=>$tmp,'size'=>filesize($tmp)];
 verify($call('put','u3',['checksum'=>hash('sha256',"multipart\x00bytes"),'name'=>'mp'],$up)['backup']['bytes']===15,'multipart blob');
 verify(refused(fn()=>$call('put','u3',['checksum'=>hash('sha256',"multipart\x00bytes"),'payload'=>'eA==','name'=>'mp2'],$up),'invalid_backup'),'payload and file together');

@@ -1,0 +1,277 @@
+{
+  "description": "Multi-part snapshot upload and download (contract 8.4.1). The snapshot is a sealed snapshot envelope by device 0 of crypto.json for its group, split in order into parts of part_bytes. Steps run in order against one relay; \"wanted\" is the snapshot_wanted flag of hello; a step with result null answered snapshot null.",
+  "group": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+  "part_bytes": 256,
+  "snapshot_utf8": "{\"c\":{\"$b\":\"WW5JQjJwuqXR7J1gHZRm2pTs6aMAYEk5mXKiAx4W2dcCbxbHERY1y-KX-jOiyYWijNsSwXJmskaEygG-q3yh0Lkhq8q1ldXcG2pMIWLMxtkg_5M8a2zP685M6jFVS7R7ViOL0M6M6Pko82ZbdrK91RG2US4szNnO8kWo_o_vbDGcjGYaBFDJPQi9gM1tCK2kLmo8TGR8abnQ-nLI_KZoqCXcAUx8UMOY5z8JdJYf07uOTiIai-PtqM5uhEZ8zB-L7eZOfPHpgo3OF7X0g5efHdWhL9O9b4pLl6FjkaG6VXC0EvQ-74kEGsuXbVRIzilBokionPqly1nMBUvEsC6R-7KCCarL_9EkANhXwzp41zl7oIjGJIWjhaqYDUPpjRP3jRtM5Yqybn7HxJscpNBntZE_aBgdVtJC24M-KZgLKigucGLWR40VMHBSphBefvFlqR_cUVH1cG28pSYdWAuJIYPe0JyyA2WGZQQ0dEAJwLDEJ7-00JTunx-MySZ_sAsmM-DrC8z_P_nZkPZyDHiHOnGvTMFG0q2DNDVVfl0UwLlLjw_PWpINOJG_gG6WVn6tMrMiA0U6i8clvvRrZiZHTpLMdMjO5-bNA6Pk7o2JBlkgjI98tEECpLe8MToijwZKiXv7k2WaHJyrzddViwi2qU98j6kiCXtYhwpWGCZxgB4RuXovI7kuKYj-DOg0Y5-xAbwTX_9xCZtS_I_ZXMql\"},\"d\":\"6c30a80e831c0bee93c01aafdb273174\",\"e\":3,\"g\":\"c8c9cacbcccdcecfd0d1d2d3d4d5d6d7\",\"k\":\"34ee8c0960ab7965\",\"n\":{\"$b\":\"X2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2\"},\"r\":\"969798999a9b9c9d9e9fa0a1a2a3a4a5\",\"s\":1,\"t\":\"s\",\"v\":1,\"x\":{\"$b\":\"dLSxueFH6dZIax7Nq2hfHkDjRwoS2JCX43XnfTZwA_GiRyvSFAUiLFwY6k2FKDT50JA_hvbliD0feeKkJyqmDA\"}}",
+  "sha256": "f2edbe6480a77a1e5a607dc675d37380f6bb7a6d2e777392acdf43da44677e03",
+  "parts": [
+    "eyJjIjp7IiRiIjoiV1c1SlFqSnd1cVhSN0oxZ0haUm0ycFRzNmFNQVlFazVtWEtpQXg0VzJkY0NieGJIRVJZMXktS1gtak9peVlXaWpOc1N3WEptc2thRXlnRy1xM3loMExraHE4cTFsZFhjRzJwTUlXTE14dGtnXzVNOGEyelA2ODVNNmpGVlM3UjdWaU9MME02TTZQa284MlpiZHJLOTFSRzJVUzRzek5uTzhrV29fb192YkRHY2pHWWFCRkRKUFFpOWdNMXRDSzJrTG1vOFRHUjhhYm5RLW5MSV9LWm9xQ1hjQVV4OFVNT1k1ejhKZEpZZjA3dU9UaUlhaS1QdA",
+    "cU01dWhFWjh6Qi1MN2VaT2ZQSHBnbzNPRjdYMGc1ZWZIZFdoTDlPOWI0cExsNkZqa2FHNlZYQzBFdlEtNzRrRUdzdVhiVlJJemlsQm9raW9uUHFseTFuTUJVdkVzQzZSLTdLQ0NhckxfOUVrQU5oWHd6cDQxemw3b0lqR0pJV2poYXFZRFVQcGpSUDNqUnRNNVlxeWJuN0h4SnNjcE5CbnRaRV9hQmdkVnRKQzI0TS1LWmdMS2lndWNHTFdSNDBWTUhCU3BoQmVmdkZscVJfY1VWSDFjRzI4cFNZZFdBdUpJWVBlMEp5eUEyV0daUVEwZEVBSndMREVKNy0wMEpUdQ",
+    "bngtTXlTWl9zQXNtTS1EckM4el9QX25aa1BaeURIaUhPbkd2VE1GRzBxMkRORFZWZmwwVXdMbExqd19QV3BJTk9KR19nRzZXVm42dE1yTWlBMFU2aThjbHZ2UnJaaVpIVHBMTWRNak81LWJOQTZQazdvMkpCbGtnakk5OHRFRUNwTGU4TVRvaWp3WktpWHY3azJXYUhKeXJ6ZGRWaXdpMnFVOThqNmtpQ1h0WWh3cFdHQ1p4Z0I0UnVYb3ZJN2t1S1lqLURPZzBZNS14QWJ3VFhfOXhDWnRTX0lfWlhNcWwifSwiZCI6IjZjMzBhODBlODMxYzBiZWU5M2MwMWFhZg",
+    "ZGIyNzMxNzQiLCJlIjozLCJnIjoiYzhjOWNhY2JjY2NkY2VjZmQwZDFkMmQzZDRkNWQ2ZDciLCJrIjoiMzRlZThjMDk2MGFiNzk2NSIsIm4iOnsiJGIiOiJYMkJoWW1Oa1pXWm5hR2xxYTJ4dGJtOXdjWEp6ZEhWMiJ9LCJyIjoiOTY5Nzk4OTk5YTliOWM5ZDllOWZhMGExYTJhM2E0YTUiLCJzIjoxLCJ0IjoicyIsInYiOjEsIngiOnsiJGIiOiJkTFN4dWVGSDZkWklheDdOcTJoZkhrRGpSd29TMkpDWDQzWG5mVFp3QV9HaVJ5dlNGQVVpTEZ3WTZrMkZLRA",
+    "VDUwSkFfaHZibGlEMGZlZUtrSnlxbURBIn19"
+  ],
+  "cases": [
+    {
+      "step": "create group (alice, windows)",
+      "ok": true
+    },
+    {
+      "step": "add bob android",
+      "ok": true
+    },
+    {
+      "step": "push valid envelope",
+      "ok": true,
+      "result": 1
+    },
+    {
+      "step": "wanted before any snapshot",
+      "ok": true,
+      "result": true
+    },
+    {
+      "step": "put part 1 first",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          0,
+          2,
+          3,
+          4
+        ],
+        "received": 1
+      }
+    },
+    {
+      "step": "put part 1 again",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          0,
+          2,
+          3,
+          4
+        ],
+        "received": 1
+      }
+    },
+    {
+      "step": "put part 0 with another sha256 restarts the upload",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "received": 1
+      }
+    },
+    {
+      "step": "put part 0",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "received": 1
+      }
+    },
+    {
+      "step": "put part 1",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          2,
+          3,
+          4
+        ],
+        "received": 2
+      }
+    },
+    {
+      "step": "put part 2",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          3,
+          4
+        ],
+        "received": 3
+      }
+    },
+    {
+      "step": "put part 3",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          4
+        ],
+        "received": 4
+      }
+    },
+    {
+      "step": "put part 4",
+      "ok": true,
+      "result": {
+        "complete": true,
+        "kept": true,
+        "missing": [],
+        "received": 5
+      }
+    },
+    {
+      "step": "wanted after the upload",
+      "ok": true,
+      "result": false
+    },
+    {
+      "step": "get without part",
+      "ok": false,
+      "status": 413,
+      "code": "too_large",
+      "details": {
+        "bytes": 1051,
+        "cursor": 1,
+        "parts": 5,
+        "sha256": "f2edbe6480a77a1e5a607dc675d37380f6bb7a6d2e777392acdf43da44677e03"
+      }
+    },
+    {
+      "step": "get part 0",
+      "ok": true,
+      "result": {
+        "bytes": 1051,
+        "cursor": 1,
+        "parts": 5,
+        "sha256": "f2edbe6480a77a1e5a607dc675d37380f6bb7a6d2e777392acdf43da44677e03",
+        "part": 0
+      }
+    },
+    {
+      "step": "get part beyond the last",
+      "ok": false,
+      "status": 422,
+      "code": "invalid_input"
+    },
+    {
+      "step": "upload again for cursor 0, part 0",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "received": 1
+      }
+    },
+    {
+      "step": "upload again for cursor 0, part 1",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          2,
+          3,
+          4
+        ],
+        "received": 2
+      }
+    },
+    {
+      "step": "upload again for cursor 0, part 2",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          3,
+          4
+        ],
+        "received": 3
+      }
+    },
+    {
+      "step": "upload again for cursor 0, part 3",
+      "ok": true,
+      "result": {
+        "complete": false,
+        "kept": false,
+        "missing": [
+          4
+        ],
+        "received": 4
+      }
+    },
+    {
+      "step": "upload again for cursor 0, part 4",
+      "ok": true,
+      "result": {
+        "complete": true,
+        "kept": false,
+        "missing": [],
+        "received": 5
+      }
+    },
+    {
+      "step": "get part 0 still covers cursor 1",
+      "ok": true,
+      "result": {
+        "bytes": 1051,
+        "cursor": 1,
+        "parts": 5,
+        "sha256": "f2edbe6480a77a1e5a607dc675d37380f6bb7a6d2e777392acdf43da44677e03",
+        "part": 0
+      }
+    },
+    {
+      "step": "put all parts with a wrong sha256",
+      "ok": false,
+      "status": 422,
+      "code": "bad_envelope"
+    },
+    {
+      "step": "put too many parts",
+      "ok": false,
+      "status": 422,
+      "code": "invalid_input"
+    },
+    {
+      "step": "revoke alice, the author",
+      "ok": true
+    },
+    {
+      "step": "get after the author was unlinked",
+      "ok": true
+    },
+    {
+      "step": "wanted after the author was unlinked",
+      "ok": true,
+      "result": true
+    }
+  ]
+}

@@ -304,3 +304,8 @@ Smoke test conditions: the zip was extracted to a temporary directory, `.env` th
 - Owner credentials live in `owner.php`, not in `.env`: that is the only place the code reads them. `.env` carries framework settings and a fresh `encryption.key` (not used by the app code today, kept because CodeIgniter expects one).
 - The CORS origin is fixed in `Gateway.php` (`https://panel.almhdy24.com`), not read from `.env`. No PHP was changed for this release.
 - `system/` is the framework's `system` directory moved out of `vendor/`; the Composer class maps were rewritten to match (846 path replacements, checked by the smoke test booting the whole framework).
+
+
+## Release packages: upgrade zip versus first-install secrets (audit F-18)
+
+`tools/make-plesk-release` no longer puts `.env` or `writable/cloud/owner.php` into any zip. After the full package is built and verified, `tools/split-plesk-release.py` writes `api.almhdy24.com-upgrade.zip` (app, system, vendor, public only: it never touches `writable/`, `.env` or `.htaccess`) and moves the two secrets to loose private files in `release/plesk/first-install/` (mode 600). `tools/zip-guard.py` then fails the build if any zip holds `owner.php`, `.env*`, `private/`, data under `writable/`, SQLite, backup, log, key or service-account files. Use the loose files only for the very first install; never copy them onto a running site. Run `python3 tools/zip-guard.py <zip>` on any zip before you upload it. Test: `python3 test/zip-guard.py`.

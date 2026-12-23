@@ -27,7 +27,7 @@ final class Crashes
         Fault::check(!array_diff(array_keys($in),['message','stack','version']),'invalid_crash');
         $message=Fault::text($in['message'] ?? '',300);
         $stack=Fault::text($in['stack'] ?? '',4000,true);
-        $version=$in['version'] ?? '';
+        $version=Flags::coreVersion($in['version'] ?? '');
         Fault::check(is_string($version) && preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$version),'invalid_version');
         $this->table();
         $pid=$app['pid'];
