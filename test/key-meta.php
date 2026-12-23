@@ -52,7 +52,8 @@ try {
     verify($fresh->authorize($p,$plain,'config','config.read',$app)==='public','authorize works without key_meta');
     verify(!$control->has('table','key_meta'),'an app request never creates key_meta (the console schema is not changed by app traffic)');
     $fresh->handle('view',['project'=>'shop','env'=>'prod','section'=>'keys']);
-    verify($control->has('table','key_meta'),'the owner key list creates it');
+    // SQLite creates it on the owner's key list; on MySQL it comes from migrations/2026-12-23-key-meta.mysql.sql.
+    verify($control->has('table','key_meta') || App\Cloud\Control::configured()!==null,'the owner key list creates it (SQLite)');
     echo "PASS key labels and last use: listed, recorded hourly, renamed, kept on rotate, optional table\n";
 } finally {
     foreach (glob($root.'*') as $f) unlink($f);

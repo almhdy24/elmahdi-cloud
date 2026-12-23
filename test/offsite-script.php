@@ -20,8 +20,11 @@ $control=Control::init($root.'control.sqlite');
 (new Projects($control,$root))->handle('create',['project'=>'shop','env'=>'prod','name'=>'Shop']);
 $pid=$control->one('SELECT id FROM projects')['id'];
 unset($control);
-$run=function (array $env) use ($tree): array {
-    $p=proc_open([PHP_BINARY,"$tree/offsite-backup.php"],[1=>['pipe','w'],2=>['pipe','w']],$pipes,$tree,$env+['PATH'=>getenv('PATH')]);
+$mysql=Control::configured()!==null;
+$pass=[];
+foreach (['database.default.hostname','database.default.database','database.default.username','database.default.password','database.default.port'] as $k) if (getenv($k)!==false) $pass[$k]=getenv($k);
+$run=function (array $env) use ($tree,$pass): array {
+    $p=proc_open([PHP_BINARY,"$tree/offsite-backup.php"],[1=>['pipe','w'],2=>['pipe','w']],$pipes,$tree,$env+$pass+['PATH'=>getenv('PATH')]);
     $out=stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
     return [proc_close($p),$out];
 };
@@ -34,14 +37,17 @@ try {
     verify(!str_contains($out,$key),'the key is never printed');
     $day=gmdate('Y-m-d');
     $names=array_map('basename',glob("$r2/offsite/$day/*"));sort($names);
-    verify($names===[$pid.'.sqlite.enc','control.sqlite.enc','manifest.json.enc','owner.php.enc'],'uploaded: '.implode(', ',$names));
+    $want=$mysql ? [$pid.'.sqlite.enc','console-mysql.jsonl.enc','manifest.json.enc','owner.php.enc'] : [$pid.'.sqlite.enc','control.sqlite.enc','manifest.json.enc','owner.php.enc'];
+    sort($want);
+    verify($names===$want,'uploaded: '.implode(', ',$names));
     foreach (glob("$r2/offsite/$day/*") as $f) verify(!str_contains(file_get_contents($f),'SQLite format') && !str_contains(file_get_contents($f),'<?php'),'encrypted: '.basename($f));
     // Decrypt with the tool, the key on standard input.
-    $p=proc_open([PHP_BINARY,__DIR__.'/../tools/offsite-decrypt.php',"$r2/offsite/$day/control.sqlite.enc","$tmp/control.sqlite"],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    $console=$mysql?'console-mysql.jsonl':'control.sqlite';
+    $p=proc_open([PHP_BINARY,__DIR__.'/../tools/offsite-decrypt.php',"$r2/offsite/$day/$console.enc","$tmp/$console"],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
     fwrite($pipes[0],$key."\n");fclose($pipes[0]);stream_get_contents($pipes[1]);
     verify(proc_close($p)===0,'decrypt tool');
-    $back=new PDO('sqlite:'.$tmp.'/control.sqlite');
-    verify($back->query("SELECT project FROM projects")->fetchColumn()==='shop','the decrypted console database holds the project');
+    if ($mysql) verify(str_contains(file_get_contents("$tmp/console-mysql.jsonl"),'"table":"projects"') && str_contains(file_get_contents("$tmp/console-mysql.jsonl"),'"project":"shop"'),'the decrypted MySQL export holds the project');
+    else { $back=new PDO('sqlite:'.$tmp.'/control.sqlite'); verify($back->query("SELECT project FROM projects")->fetchColumn()==='shop','the decrypted console database holds the project'); }
     verify(glob(sys_get_temp_dir().'/ec-offsite-*')===[] ,'no plaintext copies left in the temp folder');
     echo "PASS offsite script: refuses without a key, uploads every store, the console and owner.php encrypted, never .env, decrypt tool restores\n";
 } finally {

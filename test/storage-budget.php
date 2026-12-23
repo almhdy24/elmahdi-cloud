@@ -56,7 +56,8 @@ verify($limit('alpha')===20 && $budget->appMax($pid,'alpha')===20,'20 MiB is acc
 verify(refused(fn()=>$save('alpha',['local_mb'=>21]),'invalid_limit'),'21 MiB is refused with the old code while the budget is off');
 verify(refused(fn()=>$settings(21)),'an environment quota of 21 is refused while the budget is off');
 $settings(20);
-verify($limit('alpha')===20 && !$control->has('table','app_local_limit'),'no new table is needed or created until the owner enables the budget');
+// On MySQL the table comes from the imported schema; on SQLite it is created only when the budget is turned on.
+verify($limit('alpha')===20 && (App\Cloud\Control::configured()!==null || !$control->has('table','app_local_limit')),'no new table is needed or created until the owner enables the budget');
 verify($budget->summary($pid)['new_app_max_mb']===20 && $budget->summary($pid)['figures']['reason']==='legacy','summary says legacy');
 
 // The owner turns it on. Measurement numbers come from the Usage and disk cache.

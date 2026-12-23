@@ -47,9 +47,15 @@ try {
         return [proc_close($p),$out];
     };
     // 3. SQLite console (local preview, tests): unchanged, every line passes.
+    // A SQLite console even when CI configures MySQL for this process (the child below gets a clean environment).
+    $hidden=[];
+    foreach (['database.default.hostname','database.default.database','database.default.username','database.default.password','database.default.port','database.default.socket'] as $k) {
+        $hidden[$k]=getenv($k);putenv($k);unset($_ENV[$k],$_SERVER[$k]);
+    }
     $control=Control::init($root.'control.sqlite');
     (new Projects($control,$root))->handle('create',['project'=>'shop','env'=>'prod','name'=>'Shop']);
     unset($control);
+    foreach ($hidden as $k=>$v) if ($v!==false) { putenv("$k=$v");$_ENV[$k]=$v; }
     [$code,$out]=$run();
     verify($code===0 && !str_contains($out,'FAIL') && str_contains($out,'PASS owner and registry present'),"SQLite preflight passes:\n".$out);
     // 4. MySQL console from .env, no control.sqlite: it gets past "owner and registry present" and checks the connection.
