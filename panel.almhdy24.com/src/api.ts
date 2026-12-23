@@ -29,7 +29,7 @@ export interface View {
  history:{revision:number;reason:string;created:number}[];published:string
  crashes?:{app:string;fingerprint:string;message:string;stack:string;version:string;platform:string;total:number;first:number;last:number}[]
  users:{id:string;name:string;email:string;active:number;verified:number;created:number}[];searched?:string
- keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number}[]
+ keys:{id:string;app:string;kind:string;scopes:string;created:number;revoked:number;label?:string;last_used?:number|null}[];key_labels?:boolean
  usage:Usage[];audit:{action:string;created:number}[];logs:View['audit'];keys_active:number
  providers:{service:string;enabled:number;settings:Record<string,string>;updated:number}[]
  routes:{app:string;alias:string;model:string;provider:string;price_in:number;price_out:number;max_output:number;enabled:number}[]

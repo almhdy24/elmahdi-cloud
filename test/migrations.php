@@ -29,4 +29,13 @@ foreach ($st as $i=>$one) {
     verify(preg_match('/CREATE TABLE IF NOT EXISTS '.$mm[1].' \(.*?\) ENGINE=InnoDB[^;]*;/s',$full,$m2)===1 && $norm($m2[0])===$norm($one),'budget table '.$mm[1].' equals the schema file');
 }
 verify(preg_match_all('/DROP TABLE IF EXISTS (\w+)/',$down2,$dm) && $dm[1]===['app_local_limit','storage_budget'] && !preg_match('/\b(DELETE|TRUNCATE|ALTER)\b/i',$down2),'budget rollback drops only its two tables');
+// Key labels migration (2026-12-23, D10): one additive table, equal to the schema file and to the SQLite definition in KeyMeta.php.
+$up3=$strip(file_get_contents($dir.'migrations/2026-12-23-key-meta.mysql.sql'));
+$down3=$strip(file_get_contents($dir.'migrations/2026-12-23-key-meta.rollback.mysql.sql'));
+$st3=array_values(array_filter(array_map('trim',explode(';',$up3))));
+verify(count($st3)===1 && preg_match('/^CREATE TABLE IF NOT EXISTS key_meta\b/',$st3[0]) && !preg_match('/\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|REPLACE|ALTER|RENAME|GRANT)\b/i',$up3),'key_meta migration: one additive statement');
+verify(preg_match('/CREATE TABLE IF NOT EXISTS key_meta \(.*?\) ENGINE=InnoDB[^;]*;/s',$full,$m3)===1 && $norm($m3[0])===$norm($st3[0]),'key_meta equals the schema file');
+verify($norm($down3)==='DROP TABLE IF EXISTS key_meta','key_meta rollback drops only key_meta');
+$code=file_get_contents($dir.'KeyMeta.php');
+foreach (['kid','label','last_used'] as $col) verify(str_contains($st3[0],$col) && str_contains($code,$col),'key_meta column '.$col);
 echo "PASS migrations are additive, match control-mysql.sql, rollback is limited\n";

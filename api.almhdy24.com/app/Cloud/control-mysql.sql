@@ -267,3 +267,9 @@ CREATE TABLE IF NOT EXISTS app_local_limit (
  pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, mb BIGINT NOT NULL,
  PRIMARY KEY (pid, app), CHECK (mb >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- API key labels and last use (added 23 Dec 2026, migrations/2026-12-23-key-meta.mysql.sql).
+CREATE TABLE IF NOT EXISTS key_meta (
+ kid VARCHAR(64) NOT NULL, label VARCHAR(255) NOT NULL DEFAULT '', last_used BIGINT NULL,
+ PRIMARY KEY (kid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -41,7 +41,7 @@ export const done:Record<string,string>={
 }
 /** Audit log wording. */
 export const actions:Record<string,string>={
- create:'Create environment',application:'Save app',settings:'Update environment settings',issue:'Issue key',rotate:'Rotate key',revoke:'Revoke key',
+ create:'Create environment',application:'Save app',settings:'Update environment settings',issue:'Issue key',rotate:'Rotate key',revoke:'Revoke key','key-label':'Label key',
  draft:'Save draft',publish:'Publish config',rollback:'Roll back config',user:'Change user status or sessions',file:'Change files',
  collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy','trial-settings':'Update trial settings','trial-reset':'Reset a trial',backup:'Create backup',
  restore:'Restore backup',connector:'Update provider','email-settings':'Save email settings','ai-route':'Save AI route',notify:'Publish message',

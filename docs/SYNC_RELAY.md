@@ -231,8 +231,9 @@ Production is **not** empty: Waraqatak 1.6.2 already uses this Cloud (licences, 
 4. **Preflight** as in "Preflight without SSH": every line PASS, Ed25519 AVAILABLE. Delete the task.
 5. **MySQL** (phpMyAdmin, SQL tab, console database selected): exactly the steps `live-diff` printed for the baseline. If the
    baseline is `main` (d57ed06): re-import `control-mysql.sql` (creates the new tables only), then
-   `migrations/2026-12-21-app-lifecycle.mysql.sql`, then `migrations/2026-12-22-storage-budget.mysql.sql` (keep the
-   `.rollback` files). The sync relay itself needs no MySQL change; its migration 2 runs inside `sync.sqlite` on the first sync
+   `migrations/2026-12-21-app-lifecycle.mysql.sql`, then `migrations/2026-12-22-storage-budget.mysql.sql`, then
+   `migrations/2026-12-23-key-meta.mysql.sql` (API key labels; keep the `.rollback` files). Preflight then lists any
+   table or column still missing. The sync relay itself needs no MySQL change; its migration 2 runs inside `sync.sqlite` on the first sync
    request.
 6. Extract the API patch over the API root (keep `.env`, `writable/`, `vendor/`). Then the panel zip into the panel root;
    hard-refresh the console.

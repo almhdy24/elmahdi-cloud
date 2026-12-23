@@ -674,6 +674,24 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
  ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the tile measures one app, not a sum over apps')
 }
+// D10: key labels, last use and status.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const now=Math.floor(Date.now()/1000)
+ raw.key_labels=true
+ raw.keys=[{id:'aaaa1111bbbb2222',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-90*86400,revoked:null,label:'Official 1.6.2',last_used:now-3600},
+  {id:'cccc3333dddd4444',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-86400,revoked:null,label:'تجربة',last_used:null},
+  {id:'eeee5555ffff6666',app:raw.apps?.[0]?.slug||'demo',kind:'public',scopes:'["config.read"]',created:now-200*86400,revoked:null,label:'',last_used:now-40*86400}]
+ const r=await renderObj(comps.keys,'keys',raw);check('hostile keys with labels (Arabic label)',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/Official 1\.6\.2/.test(t)&&/No label/.test(t)&&/<bdi dir="auto">تجربة<\/bdi>/.test(r.html),'labels shown, Arabic in bdi dir=auto')
+ ok(/In use/.test(t)&&/Never used/.test(t)&&/Idle/.test(t)&&/Today/.test(t)&&/40 days ago/.test(t),'status and last use per key: '+t.slice(t.indexOf('Label'),t.indexOf('Label')+400))
+ ok(/Add label/.test(t)&&/Rename/.test(t),'label actions')
+ delete raw.key_labels
+ const old=await renderObj(comps.keys,'keys',raw);check('hostile keys before the migration (Arabic label)',old)
+ ok(!/Never used|Add label/.test(old.html),'without key_meta (MySQL before the migration) no status guess and no label action')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

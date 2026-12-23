@@ -104,8 +104,9 @@ final class Projects
         $parent=match($service){'objects'=>'storage','flags'=>'config',default=>$service};
         Fault::check($p['enabled'] && ($extra || in_array($parent,$p['services'],true)),'disabled',403);
         Fault::check(in_array($scope,$app['scopes'],true),'denied',403);
-        $row = $this->db->one('SELECT kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
+        $row = $this->db->one('SELECT id,kind,scopes FROM keys WHERE pid=? AND digest=? AND revoked IS NULL',[$p['id'],self::digest($app['slug'],$key)]);
         Fault::check($row && in_array($scope,json_decode($row['scopes'],true),true),'denied',403);
+        KeyMeta::touch($this->db,$row['id']);
         return $row['kind'];
     }
 
@@ -169,6 +170,11 @@ final class Projects
             $out['history'] = $this->db->rows('SELECT revision,reason,created FROM releases WHERE pid=? ORDER BY revision DESC LIMIT 40',[$id]);
         } elseif ($section === 'keys') {
             $out['keys'] = $this->db->rows('SELECT k.id,k.kind,k.scopes,k.created,k.revoked,a.app FROM keys k JOIN app_keys a ON a.kid=k.id WHERE k.pid=? ORDER BY k.revoked IS NULL DESC,k.created DESC LIMIT 100',[$id]);
+            // Label and last use (D10); empty and null until set or used.
+            $meta=KeyMeta::all($this->db,$id);
+            foreach ($out['keys'] as &$key) $key+=$meta[$key['id']] ?? ['label'=>'','last_used'=>null];
+            unset($key);
+            $out['key_labels']=KeyMeta::ready($this->db);
         } elseif ($section === 'recovery') {
             $out['keys_active']=$this->db->one('SELECT count(*) n FROM keys k JOIN app_keys a ON k.id=a.kid WHERE k.pid=? AND revoked IS NULL',[$id])['n'];
             $out['logs'] = $this->db->rows('SELECT action,created FROM audit WHERE pid=? OR pid IS NULL ORDER BY id DESC LIMIT 40',[$id]);
@@ -441,7 +447,15 @@ final class Projects
                 $kid=bin2hex(random_bytes(8));
                 $this->db->query('INSERT INTO keys VALUES(?,?,?,?,?,?,NULL)',[$kid,$id,self::digest($binding,$secret),json_encode($scopes),$kind,time()]);
                 $this->db->query('INSERT INTO app_keys VALUES(?,?,?)',[$kid,$id,$binding]);
+                // A rotated key keeps its label; a new key takes the optional one given (D10).
+                $label=isset($old) ? (KeyMeta::all($this->db,$id)[$old['id']]['label'] ?? '') : ($in['label'] ?? '');
+                if ($label!=='' && KeyMeta::ready($this->db)) KeyMeta::label($this->db,$kid,$label);
                 return ['secret'=>$secret];
+            case 'key-label':
+                $key=$this->db->one('SELECT id FROM keys WHERE pid=? AND id=?',[$id,Fault::text($in['key_id'] ?? '',16)]);
+                Fault::check((bool)$key,'unknown_key',404);
+                KeyMeta::label($this->db,$key['id'],$in['label'] ?? '');
+                break;
             case 'draft':
                 $this->db->query('UPDATE projects SET draft=? WHERE id=?',[Flags::compile($in['draft'] ?? null),$id]);
                 break;

@@ -10,7 +10,7 @@ function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException
 $api=realpath(__DIR__.'/../api.almhdy24.com');
 // 1. The schema file parses, and it includes every table the migrations create (the file is the full current schema).
 $expected=SchemaCheck::expected(file_get_contents($api.'/app/Cloud/control-mysql.sql'));
-verify(count($expected)===44 && in_array('trashed_at',$expected['projects'],true) && $expected['keys']===['id','pid','digest','scopes','kind','created','revoked'],'schema parsed');
+verify(count($expected)===45 && isset($expected['key_meta']) && in_array('trashed_at',$expected['projects'],true) && $expected['keys']===['id','pid','digest','scopes','kind','created','revoked'],'schema parsed');
 foreach (glob($api.'/app/Cloud/migrations/*.mysql.sql') as $m) {
     if (str_contains($m,'rollback')) continue;
     foreach (SchemaCheck::expected(file_get_contents($m)) as $t=>$cols) {
