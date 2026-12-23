@@ -784,6 +784,13 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/250,000 · No limit requests/.test(t)&&!/Big<\/bdi> is at/.test(r.html),'an unlimited app shows its count with no limit and no warning: '+t.slice(t.indexOf('Busiest'),t.indexOf('Busiest')+80))
  ok(/0 = unlimited/.test(readFileSync(join(here,'../../src/pages/Apps.vue'),'utf8')),'the Apps form explains 0')
 }
+// Rotating a key never sends the form's app; the one-time config names the key's own app.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const keys=readFileSync(join(here,'../../src/pages/Keys.vue'),'utf8'),apiSrc2=readFileSync(join(here,'../../src/api.ts'),'utf8')
+ ok(/if\(action\.value!=='issue'\)return change\(action\.value,\{password,key_id:id\.value\}\)/.test(keys),'rotate and revoke send only the key id')
+ ok(apiSrc2.includes('app:key?.app||input.app||undefined}'),'the secret dialog prefers the key\'s own app')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

@@ -26,7 +26,9 @@ function open(a:string,key=''){id.value=key;action.value=a;scopes.value=[];label
 function submit(password:string){
  if(action.value==='key-label')return change('key-label',{key_id:id.value,label:label.value})
  if(action.value==='key-delete')return change('key-delete',{key_id:id.value,password})
- return change(action.value,{password,key_id:id.value,kind:kind.value,app:app.value,scopes:scopes.value,...(action.value==='issue'&&label.value?{label:label.value}:{})})
+ // Rotate and revoke act on the key's own app (the server reads it from the key); the form's app is only for new keys.
+ if(action.value!=='issue')return change(action.value,{password,key_id:id.value})
+ return change(action.value,{password,key_id:id.value,kind:kind.value,app:app.value,scopes:scopes.value,...(label.value?{label:label.value}:{})})
 }
 if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 </script>
