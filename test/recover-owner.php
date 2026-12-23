@@ -11,10 +11,13 @@ $db=Control::init($root.'control.sqlite');
 $db->query('INSERT INTO sessions VALUES(?,?,?,?,?)',['d1',time(),time(),time()+3600,3600]);
 $db->query('UPDATE owner SET step=99999999 WHERE id=1');
 file_put_contents($root.'rate-ab','{}');
-// proc_open with the whole environment: /bin/sh drops variables with dots in their names (database.default.* in CI).
+// proc_open, not a shell: /bin/sh drops variables with dots in their names (database.default.* in CI).
 $run=function (string $args): string {
     $argv=array_map(fn($a)=>trim($a,"'"),preg_split('/ (?=(?:[^\']*\'[^\']*\')*[^\']*$)/',$args));
-    $p=proc_open([PHP_BINARY,__DIR__.'/../tools/recover-owner.php',...$argv],[1=>['pipe','w'],2=>['pipe','w']],$pipes,null,getenv());
+    // getenv() without a name leaves out names with dots, so the database settings are added one by one.
+    $env=getenv();
+    foreach (['hostname','port','database','username','password','socket'] as $k) if (getenv('database.default.'.$k)!==false) $env['database.default.'.$k]=getenv('database.default.'.$k);
+    $p=proc_open([PHP_BINARY,__DIR__.'/../tools/recover-owner.php',...$argv],[1=>['pipe','w'],2=>['pipe','w']],$pipes,null,$env);
     $out=stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
     return $out.'[rc='.proc_close($p).']';
 };
