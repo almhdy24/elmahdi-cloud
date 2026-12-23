@@ -251,6 +251,7 @@ async function failure(fetcher,{signedIn=false}={}){
  const errors=[];const app=createSSRApp(Shell);app.use(router);app.config.errorHandler=e=>errors.push(e)
  const html=await renderToString(app)
  check('welcome shell',{html,errors})
+ cases++;if(!html.includes('id="trash-title"'))fail('Welcome must expose Trash without an environment')
  for(const needle of ['data-act="welcome-create"','Create your first project','Turn on services','Register the app'])if(!html.includes(needle.replace(/"/g,needle.startsWith('data-act')?'"':'"').replace(/"my-app"/,'&quot;my-app&quot;'))&&!html.includes(needle)){cases++;fail('welcome shell is missing: '+needle)}
 }
 // Licenses guide: SDK names come from sdk/dart (CloudLicenses, check, redeem)

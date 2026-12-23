@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrashPanel from './components/TrashPanel.vue'
 import ErrorChip from './components/ErrorChip.vue'
 import {ref,watch,computed,nextTick,onMounted,onBeforeUnmount,onErrorCaptured} from 'vue'
 import {RouterLink,useRoute,useRouter} from 'vue-router'
@@ -144,15 +145,16 @@ function skip(){document.getElementById('page')?.focus()}
     <button @click="retryFault">Retry</button>
     <template v-if="!view"><button @click="recoverScope">Open the default project</button> <button class="primary" @click="create()">Create your first project</button></template>
    </div>
-   <section v-if="!view&&!loading&&route.name==='welcome'" class="ui-card welcome" aria-labelledby="welcome-title">
+   <section v-if="!loading&&route.name==='welcome'" class="ui-card welcome" aria-labelledby="welcome-title">
     <h2 id="welcome-title" class="ui-card-title">Welcome to Elmahdi Cloud</h2>
-    <p>This install has no projects yet. Three steps get an app with licenses running.</p>
+    <p>Restore an environment from Trash below or create a project. Three steps get an app with licenses running.</p>
     <ol class="stepper">
      <li data-next><span class="step-text"><span>1. Create the project</span><small>A project holds your app. The first environment is <code>test</code>, a safe place to try things. Add <code>prod</code> for real users when the app is ready.</small></span></li>
      <li><span class="step-text"><span>2. Turn on services</span><small>In Project settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
      <li><span class="step-text"><span>3. Register the app, create a key, issue a license</span><small>The Licenses page then shows the setup guide with code for the app.</small></span></li>
     </ol>
     <div class="ui-empty-action"><button class="primary" type="button" data-act="welcome-create" @click="create()">Create your first project</button></div>
+    <TrashPanel/>
    </section>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
