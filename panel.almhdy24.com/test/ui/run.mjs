@@ -79,7 +79,7 @@ for(const fixture of fixtures){
    lastPurge:null,crypto:''})
   const out=await renderObj(comps.sync,'sync',view)
   check('sync loaded',out)
-  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off now','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
+  for(const want of ['c8c9cacb…','Refusing every request','Invalid','cannot check signatures','targeting rules','Turn sync off by default','Retention and quotas'])if(!out.html.includes(want))fail('sync loaded misses "'+want+'"')
   for(const full of ['c8c9cacbcccdcecfd0d1d2d3d4d5d6d7'])if(out.html.includes(full))fail('sync shows a full group id')
  }
 }
@@ -825,6 +825,17 @@ async function setupPage(component,props={}){
  globalThis.fetch=async url=>{calls.push(url.split('/').pop());return reply(200,{ok:true,selected:{project:'demo',env:'test'}})()}
  await w.register()
  cases++;if(w.step.value!==4||w.key.value||calls.join()!=='application,view')fail('server-only registration must finish and refresh without a key')
+}
+{
+ const page=await setupPage(comps.sync)
+ const {syncState}=await load('/sync.ts')
+ syncState.switches={effective:{sync_enabled:false,relay_enabled:false,min_protocol:8},published:{sync_enabled:{value:true,rules:1},sync_relay_enabled:{value:true,rules:1},sync_min_protocol:{value:2,rules:1}}}
+ page.openSwitches()
+ cases++;if(!page.switchForm.sync_enabled||!page.switchForm.sync_relay_enabled||page.switchForm.sync_min_protocol!==2)fail('sync editor must use published defaults')
+ let sent
+ globalThis.fetch=async(url,opt)=>{if(url.endsWith('/sync-switches'))sent=JSON.parse(opt.body);return reply(200,{ok:true})()}
+ await page.stopNow()
+ cases++;if(sent?.sync_enabled!==false||!sent.sync_relay_enabled||sent.sync_min_protocol!==2)fail('stop must preserve published relay and protocol')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
