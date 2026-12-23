@@ -723,6 +723,7 @@ for(const fx of ['full.json','no-apps.json']){
  {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.users=[]
   const r=await renderObj(comps.auth,'auth',raw);const t=r.html.replace(/<[^>]*>/g,' ')
   ok(/No users yet\./.test(t)&&!/latest 0 users/.test(t),'C5: no "latest 0 users"')}
+ ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('firebase.css')),'C7: sticky page actions clear the phone navigation bar')
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 await server.close()
