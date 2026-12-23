@@ -304,6 +304,10 @@ for(const fx of ['full.json','no-apps.json']){
   for(const n of d)if(!m.has(n))fail('prefers-color-scheme block lacks '+n+' that data-theme=dark defines')
   for(const n of m)if(!d.has(n))fail('data-theme=dark lacks '+n+' that the media block defines')
  }
+ cases++
+ if(!css['style.css'].includes('.brand b{background:var(--brand)')||!light.includes('--brand:var(--accent)'))fail('EC monogram follows the console accent')
+ cases++
+ if(css['style.css'].split('\n').some(line=>line.includes('var(--amber')&&!/prod-band|data-env=prod|warn/.test(line)))fail('amber is reserved for production and warnings')
  // hard-coded colours may live only in :root token blocks
  cases++
  const strip=t=>t.replace(/:root[^{]*\{[^}]*\}/g,'').replace(/@media\s*\(prefers-color-scheme:dark\)\{\s*\}/g,'')
