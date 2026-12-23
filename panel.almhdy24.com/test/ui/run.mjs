@@ -858,6 +858,25 @@ async function setupPage(component,props={}){
  await page.send('').catch(()=>{})
  cases++;if(sends)fail('send requires a current dry run')
 }
+{
+ const out=await render(comps.apps,'apps','full.json')
+ cases++;if(!out.html.includes('>Delete app<'))fail('active app delete action missing')
+ for(const failed of [false,true]){
+  const page=await setupPage(comps.apps)
+  api.ctx.env='prod'
+  page.life.value={mode:'delete',app:{name:'Example App',slug:'example'}}
+  const calls=[]
+  globalThis.fetch=async(url,opt)=>{
+   const action=url.split('/').pop()
+   calls.push([action,JSON.parse(opt.body)])
+   return failed&&action==='app-delete'?reply(409,{ok:false,code:'stale'})():reply(200,{ok:true})()
+  }
+  cases++;if(page.lifeTyped?.value!=='Example App')fail('production delete requires app name')
+  await page.runLife('test-password').catch(()=>{})
+  cases++;if(calls.map(c=>c[0]).join()!=='app-archive,app-delete,view'||calls[1][1].version!==calls[0][1].version+1||calls[1][1].confirm!=='example'||calls.slice(0,2).some(([,b])=>b.password!=='test-password'||b.app!=='example'))fail('archive then schedule with new version')
+  cases++;if(failed&&!/archived.*deletion/i.test(api.error.value))fail('partial deletion outcome missing')
+ }
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
