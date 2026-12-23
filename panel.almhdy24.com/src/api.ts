@@ -243,8 +243,9 @@ export function describeAction(action:string):string{
  if(typeof action!=='string')return action
  if(Object.hasOwn(actions,action))return actions[action]
  // Owner-level Trash rows carry the item: "trash-purge:my-app/prod".
- const [head,item]=action.split(':')
- return item&&Object.hasOwn(actions,head)?actions[head]+' · '+item:action
+ // Some rows carry more parts: "app-archive:temp-app", "license-api:issue:<key id>".
+ const [head,...rest]=action.split(':')
+ return rest.length&&Object.hasOwn(actions,head)?actions[head]+' · '+rest.join(' · '):action
 }
 export interface TrashItem {project:string;env:string;name:string;trashed_at:number;purge_after:number;days_left:number;purging:boolean;erasable_at:number;bytes:number;remote_files:number}
 export interface TrashList {items:TrashItem[];schema_outdated:boolean;retention_days:number}

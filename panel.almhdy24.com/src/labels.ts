@@ -31,6 +31,7 @@ export const scopeInfo:Record<string,string>={
 
 /** Toast after a successful owner action. */
 export const done:Record<string,string>={
+ 'app-archive':'App archived. Its keys stopped working; restore brings them back.','app-restore':'App restored. Its keys work again.','app-delete':'App scheduled for deletion. It is erased after the retention period.','app-purge':'App erased permanently.','sync-link':'Sync link saved.','key-label':'Label saved.',
  draft:'Draft saved. Apps do not see it until you publish.',publish:'Published. Apps read it now.',rollback:'Rolled back. The previous revision is live.',
  settings:'Settings saved.',application:'App saved.',revoke:'Key revoked. It stopped working immediately.',backup:'Backup created.',
  restore:'Backup restored. Resume the environment when you have checked it.',user:'User updated.',file:'File deleted permanently.',document:'Document updated.',
@@ -41,6 +42,7 @@ export const done:Record<string,string>={
 }
 /** Audit log wording. */
 export const actions:Record<string,string>={
+ 'app-archive':'Archive app','app-restore':'Restore app','app-delete':'Delete app','app-purge':'Erase app permanently','sync-link':'Change sync link','license-api':'License admin API',
  create:'Create environment',application:'Save app',settings:'Update environment settings',issue:'Issue key',rotate:'Rotate key',revoke:'Revoke key','key-label':'Label key',
  draft:'Save draft',publish:'Publish config',rollback:'Roll back config',user:'Change user status or sessions',file:'Change files',
  collection:'Save collection',document:'Edit document',license:'License action','license-policy':'Update license policy','trial-settings':'Update trial settings','trial-reset':'Reset a trial',backup:'Create backup',
