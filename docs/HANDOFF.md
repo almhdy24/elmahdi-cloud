@@ -220,3 +220,24 @@ Owner manual checks: after deploying, run the curl block in step 8 of the guide,
 3. The body-size check in `docs/SYNC_RELAY.md` ("Hosting settings") answers JSON `denied` 403, not an HTML error.
 4. Console, Sync on a phone browser at 400 px: switches, Sync link card and its two dialogs (password), groups table.
 5. Two real devices (Windows PC on `waraqatak-windows`, phone on `waraqatak`) after the link: pair, sync both ways, unlink; then "Turn sync off now" stops both.
+
+## Review fixes (branch `fix/review-2026-12-23`, Claude Code, 23 Dec 2026)
+
+Plan and per-item status: `docs/AUDIT/REVIEW-2026-12-23.md`. Phases A, B and C done; phase D (owner's requests: scale to about
+20,000 users, events, API key labels) done except D3/D4 (decided: no code, see the plan) and part of D9. Every fix has a test that
+failed on the old code. Final run: 46 of 46 PHP suites (PHP 8.5.12, SQLite), panel type check and build, UI harness 3,117 of
+3,117, license-admin 42 of 42, `dart analyze` clean with the SDK tests passing. Nothing pushed, merged or deployed.
+
+Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql` and `migrations/2026-12-23-event-insights.mysql.sql`
+(both additive; `preflight.php` now lists anything missing). SDK 2.4.0 is drop-in; events **with properties** need this server.
+
+### Manual checks for the owner: review fixes
+
+- [ ] Run `preflight.php` once on production (HelioHost, Plesk Scheduled Task): every line PASS with the MySQL console database (A6).
+- [ ] Console, Activity, Backups: Create backup lists the shared store and every app with private data, with counts; download one app's backup (A1).
+- [ ] Overview at an app's 80 % and 100 % of its daily limit shows the warning with the reset time in Khartoum time (A3).
+- [ ] Sync page on a phone (360 px): the sticky buttons sit above the navigation bar (C7). Keys and Licenses are shorter (C8).
+- [ ] Shared carrier addresses (B6): watch `refused.too_many` in Analytics for the first days after deploy.
+- [ ] Point an uptime monitor at `GET /api/v1/health/ready` (B5).
+- [ ] GitHub: push the branch and check that `.github/workflows/ci.yml` passes, including the MariaDB job (B8).
+- [ ] Waraqatak: re-vendor SDK 2.4.0 (commit c696b20); ship events with properties only after this server is deployed.
