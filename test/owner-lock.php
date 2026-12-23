@@ -45,8 +45,10 @@ try {
         $raw=(string)curl_exec($c);
         return [curl_getinfo($c,CURLINFO_RESPONSE_CODE),json_decode($raw,true)];
     };
+    file_put_contents("$tree/writable/logs/log-2020-01-01.log",'old');
     [$s,$j]=$owner('view',[],false);
     verify($s===401 && $j['code']==='session','server up, anonymous view refused '.json_encode($j));
+    verify(is_file("$tree/writable/logs/log-2020-01-01.log"),'an anonymous request does not touch the logs');
     $app=fopen($root.'gate.lock','c');
     verify(flock($app,LOCK_SH|LOCK_NB),'the test holds the shared lock like a running app request');
     foreach (['restore','trash-purge'] as $action) {
@@ -61,6 +63,7 @@ try {
     flock($app,LOCK_UN);fclose($app);
     [$s,$j]=$owner('restore',['project'=>'shop','env'=>'prod','version'=>$projects->find('shop','prod')['version'],'digest'=>str_repeat('a',64),'password'=>$password],true);
     verify($s!==503 && in_array($j['code'] ?? '',['pause_first','wrong_digest'],true),'with no app request running the restore runs '.json_encode($j));
+    verify(!is_file("$tree/writable/logs/log-2020-01-01.log"),'a signed-in owner request removes logs older than 30 days');
     echo "PASS owner lock: anonymous or wrong-password restore and trash-purge never take the exclusive lock; a real restore still does\n";
 } finally {
     if ($server) { proc_terminate($server); proc_close($server); }

@@ -185,6 +185,8 @@ final class Gateway extends BaseController
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
             if ($done!==null) return $done;
+            // Signed-in owner only: old CodeIgniter log files are removed lazily, at most once a day (no scheduler on the host).
+            \App\Cloud\Logs::prune(WRITEPATH.'logs');
             if (in_array($action,['restore','trash-purge'],true)) {
                 // Replacing or erasing data files must not overlap app requests. The exclusive lock is taken only now, after the
                 // session and the password were accepted (A5): an anonymous flood can no longer make every app answer busy.
