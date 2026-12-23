@@ -28,6 +28,17 @@ const rawEnglishError=/<p[^>]*role="alert"[^>]*>[^<]*[A-Za-z]{4,} [A-Za-z]{3,}/
 const fixtures=readdirSync(join(here,'fixtures')).filter(f=>f.endsWith('.json')).sort()
 let failures=0,cases=0
 function fail(msg){failures++;console.error('FAIL',msg)}
+// Explicit column semantics must survive heading changes.
+{
+ const Grid=(await load('/components/Grid.vue')).default
+ const props={headers:['Key','Result','Total','Reference'],columnTypes:['text','status','number','id'],cells:r=>r,secondary:['Reference'],density:'compact'}
+ const html=await renderToString(createSSRApp(Grid,{...props,rows:[['enabled','Active',12,'A123']]}))
+ cases++
+ if(!html.includes('data-density="compact"')||!html.includes('class="numeric"')||!html.includes('class="status"')||!html.includes('Copy Reference')||html.includes('Copy Key')||!html.includes('>Details</button>'))fail('typed grid columns and phone details')
+ const empty=await renderToString(createSSRApp(Grid,{...props,rows:[],filtered:true}))
+ cases++
+ if(!empty.includes('No matches')||empty.includes('<svg'))fail('compact filtered grid should contain a short text explanation')
+}
 async function render(component,name,fixture,query={}){
  return renderObj(component,name,JSON.parse(readFileSync(join(here,'fixtures',fixture),'utf8')),query)
 }

@@ -77,7 +77,7 @@ const limits=[['daily','API requests (0 = unlimited)',0,1000000],['ai_daily','AI
 </script>
 <template>
 <div class="tools"><p>Each app has its own identity and scopes in this environment.</p><PageAction><button class="primary" @click="wizard=true">Add app</button></PageAction></div>
-<Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',statusOf(a)]" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
+<Grid :row-key="a=>a.slug" :row-label="a=>a.name||a.slug" :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',statusOf(a)]" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
 <button @click="info=row">SDK setup</button><button v-if="!row.lifecycle" @click="edit(row)">Edit</button>
 <button v-if="!row.lifecycle" @click="life={app:row,mode:'archive'}">Archive</button>
 <button v-if="!row.lifecycle&&row.enabled" class="danger" @click="life={app:row,mode:'delete'}">Delete app</button>

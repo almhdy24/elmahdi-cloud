@@ -64,12 +64,12 @@ function range(length:number){
 <template v-if="ins"><h2>Active installations</h2>
 <p class="hint">Installations that sent at least one event with their installation key (<code>trackEvents(..., installationKey: ...)</code>). Counted once a day; only an HMAC of the key is stored.</p>
 <dl class="facts"><dt>Latest day</dt><dd>{{activeTotals.latest?activeTotals.latest.active+' active ('+activeTotals.latest.day+')':'No data yet'}}</dd><dt>New in this period</dt><dd>{{activeTotals.new}}</dd></dl>
-<Grid :rows="ins.active" :headers="['Day','Active','New']" :cells="r=>[r.day,r.active,r.new]" empty="No installation sent events with its key in this period."/></template>
+<Grid :column-types="['text','number','number']" :rows="ins.active" :headers="['Day','Active','New']" :cells="r=>[r.day,r.active,r.new]" empty="No installation sent events with its key in this period."/></template>
 <h2>Usage by app</h2>
-<Grid :headers="['App',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="No activity in this period. Check that the app uses a valid key."/>
+<Grid :column-types="['text',...columns.map(()=>'number' as const)]" :headers="['App',...columns]" :rows="apps" :cells="r=>[r.name,...cells(r)]" empty="No activity in this period. Check that the app uses a valid key."/>
 <small>Cost is an estimate from route prices and may include requests without confirmed usage.</small>
 <h2>Daily activity</h2>
-<Grid :headers="['Day',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="No active days in this period."/>
+<Grid :column-types="['text',...columns.map(()=>'number' as const)]" :headers="['Day',...columns]" :rows="days" :cells="r=>[r.name,...cells(r)]" empty="No active days in this period."/>
 <h2>Custom events</h2>
 <div class="tools"><input v-if="report.events.length" type="search" v-model.trim="search" placeholder="Search this page" aria-label="Search events"></div>
 <Grid :rows="report.events.filter(e=>String(e.name).includes(search.toLowerCase()))" :headers="ins?['Event','Count','Unique installations','Last seen']:['Event','Count','Last seen']" :cells="r=>ins?[r.name,r.total,uniques.get(r.name)??'—',r.latest]:[r.name,r.total,r.latest]" empty="No matching events. To send events, add the events.write scope and call track." inline v-slot="{row}">
