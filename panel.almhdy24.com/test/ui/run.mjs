@@ -276,7 +276,7 @@ for(const fx of ['full.json','no-apps.json']){
  theme.setTheme('dark');if(store.get('cloud.theme')!=='dark'||theme.theme.value!=='dark')fail('theme.setTheme(dark) did not store or update')
  theme.setTheme('system');if(store.has('cloud.theme')||theme.theme.value!=='system')fail('theme.setTheme(system) did not clear the choice')
  const srcDir=join(here,'../../src'),css={}
- for(const f of ['style.css','ui.css','firebase.css'])css[f]=readFileSync(join(srcDir,f),'utf8')
+ for(const f of ['style.css'])css[f]=readFileSync(join(srcDir,f),'utf8')
  const vues=[];(function walk(d){for(const e of readdirSync(d,{withFileTypes:true})){const q=join(d,e.name);if(e.isDirectory())walk(q);else if(e.name.endsWith('.vue'))vues.push(q)}})(srcDir)
  const all=Object.values(css).join('\n')+vues.map(f=>readFileSync(f,'utf8')).join('\n')
  const declared=new Set([...all.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m=>m[1])),used=new Set([...all.matchAll(/var\((--[a-z0-9-]+)/g)].map(m=>m[1]))
@@ -287,7 +287,7 @@ for(const fx of ['full.json','no-apps.json']){
  const names=t=>new Set([...t.matchAll(/(--[a-z0-9-]+):/g)].map(m=>m[1]))
  cases++;if(!dark||!media)fail('dark theme blocks are missing in style.css')
  else{
-  const same=new Set(['--on-amber','--radius-card','--radius-control','--radius-pill','--radius-dialog','--elev','--brand','--brand-soft','--info','--info-soft','--info-ink','--on-accent'])
+  const same=new Set(['--type-title','--type-section','--type-body','--type-label','--type-small','--font-sans','--font-mono','--space-1','--space-2','--space-3','--space-4','--space-5','--space-6','--target','--radius','--radius-lg','--shadow','--on-amber','--radius-card','--radius-control','--radius-pill','--radius-dialog','--elev','--brand','--brand-soft','--info','--info-soft','--info-ink','--on-accent'])
   const d=names(dark),m=names(media)
   for(const n of names(light))if(!same.has(n)&&!['--on-accent'].includes(n)){if(!d.has(n))fail('dark block lacks '+n);if(!m.has(n))fail('prefers-color-scheme block lacks '+n)}
   for(const n of d)if(!m.has(n))fail('prefers-color-scheme block lacks '+n+' that data-theme=dark defines')
@@ -611,7 +611,7 @@ for(const fx of ['full.json','no-apps.json']){
  const ov=await renderObj(comps.overview,'overview',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')));check('overview round 8',ov)
  ok(/Cloudflare R2/.test(ov.html)&&!/>r2</.test(ov.html),'overview names providers')
  ok(/2 collections/.test(ov.html),'overview pluralises collections')
- const dlg=readFileSync(join(here,'../../src/ui.css'),'utf8')
+ const dlg=readFileSync(join(here,'../../src/style.css'),'utf8')
  ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
 }
 }
@@ -726,9 +726,9 @@ for(const fx of ['full.json','no-apps.json']){
  {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.users=[]
   const r=await renderObj(comps.auth,'auth',raw);const t=r.html.replace(/<[^>]*>/g,' ')
   ok(/No users yet\./.test(t)&&!/latest 0 users/.test(t),'C5: no "latest 0 users"')}
- ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('firebase.css')),'C7: sticky page actions clear the phone navigation bar')
+ ok(/\.actions:not\(dialog \.actions\)\{inset-block-end:calc\(var\(--tab-height\)/.test(src('style.css')),'C7: sticky page actions clear the phone navigation bar')
  {const o=src('pages/Overview.vue');ok(o.indexOf('id="att-title"')<o.indexOf('<InlineBanner v-if="singleEnv"'),'C9: Needs attention comes before the Add environment banner')}
- ok(/@media\(min-width:1024px\)\{\.block-btn\{inline-size:auto/.test(src('ui.css')),'C9: single buttons are not stretched on desktop')
+ ok(/@media\(min-width:1024px\)\{[^@]*\.block-btn\{inline-size:auto/.test(src('style.css')),'C9: single buttons are not stretched on desktop')
  ok(/<details[^>]*><summary>Connect your app: SDK snippets<\/summary><SdkSnippets\/><\/details>/.test(src('pages/Keys.vue')),'C8: Keys SDK snippets behind a disclosure')
  ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
  {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.logs=[{id:9,action:'revoke:ab12cd34ef56ab78',created:1766400000}];raw.logs_more=true
