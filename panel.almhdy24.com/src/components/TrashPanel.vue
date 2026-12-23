@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {useRoute,useRouter} from 'vue-router'
 import {ref,onMounted} from 'vue'
-import {request,run,refresh,inform,date,formatBytes,friendly,type TrashItem,type TrashList} from '../api'
+import {request,run,refreshAfterSave,inform,date,formatBytes,friendly,type TrashItem,type TrashList} from '../api'
 import Grid from './Grid.vue'
 import Dialog from './Dialog.vue'
 import CodeSnippet from './ui/CodeSnippet.vue'
@@ -23,7 +23,7 @@ async function restore(i:TrashItem){
   const params={project:i.project,env:i.env}
   if(!await run(()=>request('trash-restore',params)))return
   if(route.name==='welcome')await router.replace({name:'overview',params})
-  else{await load();await refresh()}
+  else{await load();if(!await refreshAfterSave())return}
   inform('Restored. Apps can reach '+key(i)+' again.')
  }catch(e){if(route.name==='welcome')loadError.value=friendly(e)}
 }

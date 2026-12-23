@@ -877,6 +877,21 @@ async function setupPage(component,props={}){
   cases++;if(failed&&!/archived.*deletion/i.test(api.error.value))fail('partial deletion outcome missing')
  }
 }
+{
+ await setupPage(comps.apps)
+ api.dismissToast()
+ const actions=[]
+ globalThis.fetch=async url=>{
+  const action=url.split('/').pop()
+  actions.push(action)
+  return action==='view'?reply(503,{ok:false})():reply(200,{ok:true})()
+ }
+ await api.change('draft',{draft:[]})
+ cases++;if(!api.error.value.includes('Saved, but the page could not be refreshed')||api.toast.value&&api.toastTone.value==='ok')fail('saved plus failed refresh needs persistent warning without success toast')
+ globalThis.fetch=async url=>{actions.push(url.split('/').pop());return reply(200,{ok:true})()}
+ await api.refresh()
+ cases++;if(api.error.value||actions.join()!=='draft,view,view')fail('retry must only repeat read')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

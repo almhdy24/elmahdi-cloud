@@ -204,6 +204,16 @@ export async function refresh(){
  }catch(e){if(id===epoch){if(loadedKey!==viewKey())view.value=undefined;error.value=friendly(e)}}
  finally{if(id===epoch){loading.value=false;refreshing.value=false}}
 }
+export async function refreshAfterSave(){
+ const pending=refresh()
+ const id=epoch
+ await pending
+ if(id!==epoch)return false
+ if(!error.value)return true
+ error.value='Saved, but the page could not be refreshed. '+error.value
+ dismissToast()
+ return false
+}
 export async function run(work:()=>Promise<unknown>){
  if(busy.value)return
  busy.value=true;error.value='';errorCode.value=''
@@ -228,8 +238,7 @@ export async function change(action:string,body:object={},headers:Record<string,
    secretTitle.value=r.until?'One-time code, valid until '+date(Number(r.until)):'Copy the key now'
    secret.value=String(r.secret)
   }
-  await refresh()
-  if(!secret.value)inform(Object.hasOwn(done,action)?done[action]:'Saved.')
+  if(await refreshAfterSave()&&!secret.value)inform(Object.hasOwn(done,action)?done[action]:'Saved.')
  })
 }
 export async function choose(project:string,env:string,target=''){

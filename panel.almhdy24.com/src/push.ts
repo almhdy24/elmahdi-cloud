@@ -1,7 +1,7 @@
 import {featureContext} from './featureContext'
 // Push notifications: state and calls for the Push tab. Uses request() and refresh() from api.ts and adds nothing to its exports.
 import {reactive,ref} from 'vue'
-import {ctx,request,refresh,view,run,inform,UiError} from './api'
+import {ctx,request,refreshAfterSave,view,run,inform,UiError} from './api'
 
 export interface PushMessage {id:string;app:string;created:number;title:string;body:string;link:string;ttl:number;priority:string;audience:Audience;state:string;total:number;targeted:number;accepted:number;failed:number;removed:number;finished:number|null;error:string|null}
 export interface PushDevice {id:number;installation:string;platform:string;app_version:string;locale:string;account:string|null;enabled:boolean;created:number;seen:number;token_tail:string}
@@ -93,7 +93,7 @@ export async function startSend(body:{app:string;audience:Audience;[key:string]:
  const r=await request<Record<string,unknown>>('push-send',{...scoped(),version:view.value?.selected.version,...body},{'Idempotency-Key':newKey()})
  if(!current())return
  afterChunk(r)
- await refresh()   // the project version moved
+ await refreshAfterSave()   // the project version moved
  return pushState.current
 }
 export async function continueSend(id:string){
