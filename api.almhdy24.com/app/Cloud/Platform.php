@@ -70,7 +70,8 @@ final class Platform
         if ($section==='notifications') {
             $out['notices']=$this->db->rows('SELECT * FROM notices WHERE pid=? ORDER BY id DESC LIMIT 50',[$pid]);
         }
-        if ($section==='analytics') $out['crashes']=Crashes::list($this->db,$pid);
+        // The console always sends `report` with Analytics, which turns the section into `analytics-report` (B1).
+        if ($section==='analytics' || $section==='analytics-report') $out['crashes']=Crashes::list($this->db,$pid);
         if ($section==='objects') $out['objects']=$this->db->rows('SELECT id,app,name,bytes,mime,state,created FROM remote_files WHERE pid=? ORDER BY created DESC LIMIT 100',[$pid]);
         if (in_array($section,['overview','apps','analytics','ai','providers','objects'],true)) {
             $since=gmdate('Y-m-d',time()-($section==='analytics'?29:0)*86400);
