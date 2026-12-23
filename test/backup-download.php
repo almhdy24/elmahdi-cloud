@@ -29,5 +29,5 @@ verify(refused(fn()=>BackupDownload::open($files,'../../etc/passwd'),'wrong_dige
 verify(refused(fn()=>BackupDownload::open($files,strtoupper(hash('sha256',$b))),'wrong_digest'),'uppercase is not a digest');
 verify(refused(fn()=>BackupDownload::open([],hash('sha256',$b)),'wrong_digest'),'no backups');
 // The password gate is on the list of re-authenticated actions (Owner source), so a stolen session alone cannot download.
-verify(str_contains(file_get_contents(__DIR__.'/../api.almhdy24.com/app/Cloud/Owner.php'),"'app-purge','backup-download']"),'password-gated');
+verify(str_contains(file_get_contents(__DIR__.'/../api.almhdy24.com/app/Cloud/Owner.php'),"'app-purge','backup-download'"),'password-gated');
 echo "PASS backup download: digest choice, chunked stream, rotation safe, refusals\n";

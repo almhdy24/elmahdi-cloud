@@ -45,6 +45,7 @@ export const done:Record<string,string>={
 export const licenseEvents:Record<string,string>={issued:'Issued',invited:'Code issued',redeemed:'Redeemed',extend:'Extended',revoke:'Revoked',release:'Device released',cancel:'Code canceled'}
 /** Audit log wording. */
 export const actions:Record<string,string>={
+ 'provider-test':'Test provider',
  'alert-settings':'Change alert email',
  'app-archive':'Archive app','app-restore':'Restore app','app-delete':'Delete app','app-purge':'Erase app permanently','sync-link':'Change sync link','license-api':'License admin API',
  create:'Create environment',application:'Save app',settings:'Update environment settings',issue:'Issue key',rotate:'Rotate key',revoke:'Revoke key','key-label':'Label key',

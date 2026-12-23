@@ -44,7 +44,7 @@ export const errors:Record<string,string>={
  backup_exists:'A backup with that name exists. Try again.',below_usage:'The quota is below current usage. Raise it or delete files.',
  invalid_budget:'The budget is not valid. The critical level must be above the warning level.',disk_busy:'A disk measurement is running. Try again shortly.',
  store_missing:'The data of this environment is missing on the server. If you just set up the console database, import control-mysql.sql in Plesk, Databases, phpMyAdmin, Import. Otherwise restore a backup in Activity and backups.',invalid_store:'The data of this environment is damaged or from another version. Restore a backup in Activity and backups.',
- invalid_funnel:'Choose up to 5 events for the funnel, in order.',backup_key_missing:'The off-host backup key is missing or invalid in .env (backup.key).',invalid_range:'The range must fall within the last 30 days (UTC).',
+ invalid_funnel:'Choose up to 5 events for the funnel, in order.',backup_key_missing:'The off-host backup key is missing or invalid in .env (backup.key).',model_required:'Enter a model name, or add an AI route for this provider first.',invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
  vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
  invalid_secret:'The secret is not valid. Paste the whole value exactly as given. For Firebase, paste the whole JSON file.',invalid_provider:'The provider settings are not valid.',connector_disabled:'The provider is disabled. Turn it on in Providers.',

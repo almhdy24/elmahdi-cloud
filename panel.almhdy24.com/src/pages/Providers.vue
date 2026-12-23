@@ -29,11 +29,29 @@ function test(){return guarded(async()=>{
  try{const r=await request<{project_id:string}>('push-test',{project:ctx.project,env:ctx.env});inform('Firebase accepted the service account for project '+r.project_id+'.')}
  finally{testing.value=false}
 })}
+// End-to-end provider test (provider-test): one real email, an R2 write/read/delete, or one short AI prompt.
+const testable=['resend','r2','openai','gemini']
+const probe=ref({service:'',to:'',model:''})
+function openTest(service:string){probe.value={service,to:data.value.alerts?.email??'',model:data.value.routes.find(r=>r.provider===service)?.model??''}}
+const testText=(r:Record<string,unknown>)=>r.service==='resend'?'Resend accepted the test email to '+r.to+' (id '+r.message_id+'). Delivery shows in Email when the webhook is set.'
+ :r.service==='r2'?'R2 wrote, read back and deleted a test file ('+r.bytes+' bytes, '+r.ms+' ms).'
+ :String(r.model)+' answered "'+String(r.reply)+'" ('+r.ms+' ms, '+r.input_tokens+' + '+r.output_tokens+' tokens).'
+async function runTest(password:string){
+ const r=await request<Record<string,unknown>>('provider-test',{project:ctx.project,env:ctx.env,service:probe.value.service,password,
+  ...(probe.value.service==='resend'?{to:probe.value.to}:{}),...(['openai','gemini'].includes(probe.value.service)?{model:probe.value.model}:{})})
+ inform(testText(r))
+ probe.value.service=''
+}
 </script>
 <template>
 <p class="hint">Credentials belong to this environment. Enter the secret only when you set up or replace it.</p>
-<Grid :headers="['Provider','Status','Last updated']" :rows="rows" inline :cells="r=>[identity(r),r.provider?(r.provider.enabled?'Enabled':'Disabled'):'Not configured',date(r.provider?.updated||0)]" v-slot="{row}"><button @click="edit(row)">{{row.provider?'Manage':'Set up'}}</button><button v-if="row.service==='fcm'&&row.provider?.enabled" :disabled="testing" @click="test">{{testing?'Testing…':'Test'}}</button></Grid>
+<Grid :headers="['Provider','Status','Last updated']" :rows="rows" inline :cells="r=>[identity(r),r.provider?(r.provider.enabled?'Enabled':'Disabled'):'Not configured',date(r.provider?.updated||0)]" v-slot="{row}"><button v-if="testable.includes(row.service)&&row.provider?.enabled" type="button" @click="openTest(row.service)">Test</button><button @click="edit(row)">{{row.provider?'Manage':'Set up'}}</button><button v-if="row.service==='fcm'&&row.provider?.enabled" :disabled="testing" @click="test">{{testing?'Testing…':'Test'}}</button></Grid>
 <p class="hint">SMTP is set in <code>.env</code> on the server. Choose the provider per app in <RouterLink :to="link('email')">Email</RouterLink>. Firebase Cloud Messaging powers push notifications, sent from <RouterLink :to="link('notifications',{tab:'push'})">Notifications</RouterLink>.</p>
+<Dialog v-if="probe.service" :title="'Test '+labels[probe.service]" confirm="Run test" password :submit="runTest" @close="probe.service=''"
+ :description="probe.service==='resend'?'Sends one real email from the configured sender.':probe.service==='r2'?'Writes a small file under ec/_provider-test/, reads it back and deletes it.':'Asks the model one short question. It uses a few tokens on your provider account.'">
+<label v-if="probe.service==='resend'">Send to<input id="probe-to" required type="email" autocomplete="email" v-model.trim="probe.to"></label>
+<label v-if="probe.service==='openai'||probe.service==='gemini'">Model<input id="probe-model" required dir="ltr" maxlength="80" v-model.trim="probe.model" placeholder="For example gemini-2.5-flash"><small>Prefilled from your AI routes when one uses this provider.</small></label>
+</Dialog>
 <Dialog confirm="Save provider" v-if="f.service" :title="labels[f.service]" password :submit="save" @close="f.service='';f.secret='';f.access=''">
 <label class="check"><input type="checkbox" v-model="f.enabled">Enabled</label>
 <template v-if="f.service==='r2'">

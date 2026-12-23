@@ -410,6 +410,10 @@ final class Projects
             $budget=new StorageBudget($this->db,$this->root);
             return $action==='storage-budget' ? $budget->summary($p['id']) : $budget->save($p['id'],$in);
         }
+        if ($action==='provider-test') {
+            Fault::check($this->secret!=='','disabled',403);
+            return (new ProviderTest($this->db,new Connectors($this->db,$this->secret),$this->http ?? new ProviderHttp()))->run($this->find($project,$env),$in);
+        }
         if ($action==='alert-settings') {
             $p=$this->find($project,$env);
             $saved=(new OwnerAlerts($this->db,$this->secret,$this->http))->save($in);

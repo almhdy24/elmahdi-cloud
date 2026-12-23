@@ -378,7 +378,8 @@ for(const fx of ['full.json','no-apps.json']){
  r=await renderObj(comps.providers,'providers',withPush(full));check('providers with FCM',r)
  ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('my-app-1a2b3')&&r.html.includes('Test'),'providers lists Firebase with its project and a Test button')
  r=await renderObj(comps.providers,'providers',withPush(full,{provider:false}));check('providers without FCM',r)
- ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('Not configured')&&!r.html.includes('>Test<'),'an unconfigured Firebase has no Test button')
+ {const fcmRow=(r.html.match(/<tr\b(?:(?!<\/tr>)[\s\S])*Firebase Cloud Messaging(?:(?!<\/tr>)[\s\S])*<\/tr>/)||[''])[0]
+ ok(fcmRow.includes('Not configured')&&!fcmRow.includes('>Test<'),'an unconfigured Firebase has no Test button')}
  // no app name as an example, scope and error wording
  const {errors}=await load('/messages.ts')
  for(const c of ['invalid_token','invalid_topic','topic_limit','device_limit','invalid_audience','invalid_push','invalid_push_data','invalid_push_link','empty_audience','audience_too_large','push_not_found','push_finished','fcm_auth','fcm_denied','fcm_rejected','fcm_unreachable','not_registered','invalid_platform','invalid_locale'])ok(!!errors[c],'missing message for '+c)
@@ -754,6 +755,15 @@ for(const fx of ['full.json','no-apps.json']){
  raw.report=rep
  const old=await renderObj(comps.analytics,'analytics',raw);check('analytics without insights',old)
  ok(!/Active installations|Retention|Unique installations/.test(old.html),'no insights sections before the migration')
+}
+// Provider tests: a Test button on each configured, enabled provider that has an end-to-end test.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ raw.providers=[{service:'r2',enabled:1,settings:{account:'a'.repeat(32),bucket:'b'},updated:1},{service:'gemini',enabled:1,settings:{},updated:1},{service:'openai',enabled:0,settings:{},updated:1}]
+ const r=await renderObj(comps.providers,'providers',raw);check('providers with tests',r)
+ ok((r.html.match(/>Test</g)||[]).length===2,'Test on R2 and Gemini, not on the disabled OpenAI or unconfigured Resend')
+ ok(typeof (await load('/labels.ts')).actions['provider-test']==='string','audit label for provider tests')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
