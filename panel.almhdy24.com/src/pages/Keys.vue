@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import {useRoute} from 'vue-router'
 import {link} from '../api'
 import Grid from '../components/Grid.vue'
@@ -33,7 +34,7 @@ function submit(password:string){
 if(useRoute().query.intent==='issue'&&data.value.apps.length)open('issue')
 </script>
 <template>
-<div class="tools"><select v-model="filter" aria-label="Filter by app"><option value="">All keys</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">Register an app to issue keys</RouterLink><button v-else class="primary" @click="open('issue')">Create key</button></div>
+<div class="tools"><select v-model="filter" aria-label="Filter by app"><option value="">All keys</option><option v-for="a in data.apps" :value="a.slug" :key="a.slug">{{a.name}}</option></select><RouterLink v-if="!data.apps.length" :to="link('apps')">Register an app to issue keys</RouterLink><PageAction v-else><button class="primary" @click="open('issue')">Create key</button></PageAction></div>
 <Grid empty="No keys yet. Create a key to connect your app." :headers="['Label','Key ID','App','Type','Scopes','Last used','Status']" :secondary="['Scopes']" :rows="data.keys.filter(k=>!filter||k.app===filter)" :cells="k=>[k.label||'No label',k.id,k.app||'Project',k.kind==='server'?'Server (secret)':'Public',parseList(k.scopes).join(', '),data.key_labels?lastUsed(k):'—',status(k)]" ><template #default="{row}">
 <button v-if="data.key_labels" @click="open('key-label',row.id)">{{row.label?'Rename':'Add label'}}</button><template v-if="!row.revoked"><button @click="open('rotate',row.id)">Rotate</button><button class="danger" @click="open('revoke',row.id)">Revoke</button></template><button v-else class="danger" @click="open('key-delete',row.id)">Delete</button></template><template #empty><RouterLink v-if="!data.apps.length" :to="link('apps')">Register an app first</RouterLink><button v-else class="primary" @click="open('issue')">Create your first key</button></template></Grid>
 <details v-if="data.apps.length" class="ui-card sdk-disclosure"><summary>Connect your app: SDK snippets</summary><SdkSnippets/></details>

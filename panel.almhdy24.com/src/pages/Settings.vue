@@ -73,10 +73,10 @@ async function trash(password:string){
 }
 </script>
 <template>
-<div class="linkbar">
+<nav class="tabs" aria-label="Settings sections">
  <RouterLink :aria-current="route.query.tab!=='trash'?'page':undefined" :to="link('settings')">Settings</RouterLink>
  <RouterLink :aria-current="route.query.tab==='trash'?'page':undefined" :to="link('settings',{tab:'trash'})">Trash</RouterLink>
-</div>
+</nav>
 <TrashPanel v-if="route.query.tab==='trash'"/>
 <template v-else>
 <form id="settings" @submit.prevent="review">

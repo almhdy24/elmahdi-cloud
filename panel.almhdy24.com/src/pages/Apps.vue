@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import {link,isProd,run,request,refresh,error,inform,friendly} from '../api'
 import Grid from '../components/Grid.vue'
 import CodeSnippet from '../components/ui/CodeSnippet.vue'
@@ -75,7 +76,7 @@ const localLeft=computed(()=>Math.max(0,localMax.value-(Number(f.value.local_mb)
 const limits=[['daily','API requests (0 = unlimited)',0,1000000],['ai_daily','AI requests (0 = disabled)',0,5000],['ai_budget','AI budget (µUSD, 0 = disabled)',0,100000000],['mail_daily','Emails (0 = disabled)',0,500]] as const
 </script>
 <template>
-<div class="tools"><p>Each app has its own identity and scopes in this environment.</p><button class="primary" @click="wizard=true">Add app</button></div>
+<div class="tools"><p>Each app has its own identity and scopes in this environment.</p><PageAction><button class="primary" @click="wizard=true">Add app</button></PageAction></div>
 <Grid :rows="data.apps" :secondary="['Authentication','Database','Default storage']" :headers="['App','App ID','Platform','Identity','Authentication','Database','Default storage','Status']" :cells="a=>[a.name,a.slug,formatPlatform(a.platform),a.client,a.share_auth?'Shared':'Private',a.share_data?'Shared':'Private',a.default_storage==='local'?'Local':a.default_storage==='r2'?'R2':'None',statusOf(a)]" empty="No apps yet. Register an app to get its connection settings." ><template #default="{row}">
 <button @click="info=row">SDK setup</button><button v-if="!row.lifecycle" @click="edit(row)">Edit</button>
 <button v-if="!row.lifecycle" @click="life={app:row,mode:'archive'}">Archive</button>

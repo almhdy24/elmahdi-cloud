@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Redesign 2 | place page actions beside titles and unify local tabs | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 1 | consolidate console styles and design tokens | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | UI critical | Context changes, registration, sync defaults, push preview, Trash, app deletion, refresh errors and JSON validation | local checks passed | fix/ui-critical | vue-tsc and 3,156 SSR checks passed. Browser and phone verification pending. |
 | Docs | correct the SDK path and panel map and record verification gaps | local checks passed | this commit | Check all 19 pages, English errors and API telemetry fields against the guide. Passed repository-docs and reran SQLite scale-limits, meter-concurrency and quota-isolation. |

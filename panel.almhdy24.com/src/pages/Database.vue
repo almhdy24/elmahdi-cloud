@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
@@ -29,7 +30,7 @@ async function submit(){
 <div class="tools"><span>SQLite · {{formatBytes(data.bytes)}}</span><button @click="open('collection')">Create collection</button></div>
 <div class="tools"><button v-for="c in data.collections" :key="c.name" :aria-pressed="ctx.collection===c.name" @click="choose(c.name)">{{c.name}}</button></div>
 <template v-if="ctx.collection"><details><summary>Schema · v{{collection?.version}}</summary><pre>{{schema}}</pre><button @click="open('schema')">Schema and indexes</button></details>
-<div class="tools"><input type="search" placeholder="Search this page" aria-label="Search documents" v-model="q"><button class="primary" @click="open('create')">Add document</button></div>
+<div class="tools"><input type="search" placeholder="Search this page" aria-label="Search documents" v-model="q"><PageAction><button class="primary" @click="open('create')">Add document</button></PageAction></div>
 <Grid :rows="(data.documents||[]).filter(d=>JSON.stringify(d).toLowerCase().includes(q.toLowerCase()))" :headers="['Data','Owner','Revision']" :cells="d=>[JSON.stringify(d.data),d.subject,d.revision]" v-slot="{row}">
 <button @click="open('edit',row)">Edit</button><button class="danger" @click="open('delete',row)">Delete</button></Grid>
 <div class="tools"><button v-if="ctx.after" @click="choose(ctx.collection)">First page</button><button v-if="data.next" @click="choose(ctx.collection,data.next)">Next</button></div></template>

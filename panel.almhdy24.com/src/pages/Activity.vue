@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import {computed,ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {p,data,date,formatBytes,change,link,typedFor,isProd,run,downloadBackup,inform,request,ctx,busy,type BackupCounts,type View} from '../api'
@@ -33,11 +34,11 @@ async function submit(password:string){
 }
 </script>
 <template>
-<div class="linkbar">
+<nav class="tabs" aria-label="Activity sections">
  <RouterLink :aria-current="!route.query.tab?'page':undefined" :to="link('activity')">Audit log</RouterLink>
  <RouterLink :aria-current="route.query.tab==='sessions'?'page':undefined" :to="link('activity',{tab:'sessions'})">Sessions</RouterLink>
  <RouterLink :aria-current="route.query.tab==='backups'?'page':undefined" :to="link('activity',{tab:'backups'})">Backups</RouterLink>
-</div>
+</nav>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">
 <p class="hint">Create backup copies every data store of this environment: the shared store and each app that keeps its data private. Each copy holds that store's accounts, documents, Local files and app backups. Project settings, licenses, keys and R2 files are not included.</p>
@@ -51,7 +52,7 @@ async function submit(password:string){
  <p v-else :class="{danger:!empty(set.live)}">{{empty(set.live)?'No backup yet. This store is empty.':'No backup yet, and this store holds data.'}}</p>
 </div>
 <p v-if="!data.backup_sets.length">No backups yet. Create a backup to protect this environment.</p>
-<div class="tools"><button @click="op='backup'" class="primary">Create backup</button></div>
+<PageAction><button @click="op='backup'" class="primary">Create backup</button></PageAction>
 <small v-if="data.backup_sets.some(x=>x.backups.length) && p.enabled">Pause the environment in <RouterLink :to="link('settings')">Project settings</RouterLink> before you restore.</small>
 
 <Dialog v-if="op" :title="downloading?'Download backup?':restoring?'Restore backup?':'Create backup?'"

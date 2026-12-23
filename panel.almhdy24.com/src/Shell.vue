@@ -158,11 +158,10 @@ function skip(){document.getElementById('page')?.focus()}
    </section>
    <div v-if="loading" class="page-skeleton"><Skeleton :lines="1" height="32px"/><Skeleton :lines="4" height="64px"/></div>
    <template v-else-if="view&&ctx.project===p.project&&ctx.env===p.env&&route.name===ctx.section">
-    <div class="page-head">
-     <nav class="crumbs" aria-label="Breadcrumb"><ol><li v-if="ctx.section!=='usage'"><span>{{ctx.project}}</span></li><li v-if="ctx.section!=='usage'"><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span></li><li v-if="targetArea&&ctx.target"><span>{{ctx.target}}</span></li><li aria-current="page">{{titles[ctx.section]}}</li></ol></nav>
-     <h1 tabindex="-1">{{titles[ctx.section]}}</h1>
-     <p v-if="pageInfo[ctx.section]" class="page-about">{{pageInfo[ctx.section].about}}</p>
-     <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p>{{pageInfo[ctx.section].help}}</p></details>
+    <div class="page-head" :key="ctx.section">
+     <nav class="crumbs" aria-label="Breadcrumb"><ol><li v-if="ctx.section!=='usage'"><span>{{ctx.project}}</span></li><li v-if="ctx.section!=='usage'"><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span></li><li v-if="targetArea&&ctx.target"><span>{{ctx.target}}</span></li><li v-if="ctx.section==='usage'">Hosting</li></ol></nav>
+     <div class="page-title"><h1 tabindex="-1">{{titles[ctx.section]}}</h1><div id="page-action"></div></div>
+     <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p class="page-about">{{pageInfo[ctx.section].about}}</p><p>{{pageInfo[ctx.section].help}}</p></details>
      <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="Page sections"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
     </div>
     <div v-if="dataArea&&data.apps.length" class="page-scope"><label>Data of<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">

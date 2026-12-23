@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageAction from "../components/PageAction.vue"
 import {useRoute} from 'vue-router'
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
@@ -57,7 +58,7 @@ if(useRoute().query.intent==='publish'&&p.value.draft!==data.value.published)ope
 </script>
 <template>
 <div class="tools"><input v-model="query" type="search" aria-label="Search keys" placeholder="Search the draft">
-<button data-act="flag" @click="open('add')">Add value</button><button data-act="publish" class="primary" title="No changes in the draft" :disabled="p.draft===data.published" @click="open('publish')">Publish</button><small v-if="p.draft===data.published" role="status">No changes to publish</small></div>
+<button data-act="flag" @click="open('add')">Add value</button><PageAction><button data-act="publish" class="primary" title="No changes in the draft" :disabled="p.draft===data.published" @click="open('publish')">Publish</button></PageAction><small v-if="p.draft===data.published" role="status">No changes to publish</small></div>
 <p class="hint">Published revision {{p.revision}} · {{p.draft===data.published?'Draft matches published':'Unpublished changes'}} · Values are visible to apps.</p>
 <section class="ui-card gate" aria-label="App status">
 <h2 class="ui-card-title">What users see in apps</h2>
