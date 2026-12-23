@@ -35,6 +35,8 @@ jobs:
           (cd api.almhdy24.com && EC_PREVIEW=test env 'app.baseURL=http://127.0.0.1:8788/' 'app.forceGlobalSecureRequests=false' php -S 127.0.0.1:8788 -t public public/index.php > ../api.log 2>&1 &)
           php -S 127.0.0.1:8787 -t panel.almhdy24.com/dist > panel.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8788/api/v1/health >/dev/null && curl -sf http://127.0.0.1:8787/ >/dev/null && break; sleep 1; done
+          echo "health: $(curl -s http://127.0.0.1:8788/api/v1/health)"; echo "ready: $(curl -s http://127.0.0.1:8788/api/v1/health/ready)"
+          curl -s -o /dev/null -w "owner/view without session: %{http_code}\n" -X POST -H 'X-Cloud-Console: 1' -H 'Origin: http://127.0.0.1:8787' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8788/api/v1/owner/view
       - name: Playwright (CI only, outside the panel's dependencies)
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.49.1 >/dev/null

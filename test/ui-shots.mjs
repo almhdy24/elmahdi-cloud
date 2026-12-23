@@ -18,11 +18,19 @@ for(const [name,viewport] of [['desktop',{width:1366,height:900}],['phone',{widt
   const ctx=await browser.newContext({viewport,colorScheme:scheme,deviceScaleFactor:1})
   const page=await ctx.newPage()
   page.on('pageerror',e=>problems.push(name+'/'+scheme+': '+e.message))
+  const failed=[];page.on('requestfailed',r=>failed.push(r.method()+' '+r.url()+' '+(r.failure()?.errorText||'')))
+  page.on('console',m=>{if(m.type()==='error')failed.push('console: '+m.text().slice(0,300))})
   await page.goto('http://127.0.0.1:8787/')
   await page.locator('[name="password"]').fill(login[2])
   await page.locator('[name="otp"]').fill(otp())
-  await page.locator('#signin button').first().click()
-  await page.waitForURL(/#\/p\//,{timeout:20000})
+  await page.locator('#signin [type="submit"], #signin button.primary, #signin button').first().click()
+  try{await page.waitForURL(/#\/p\//,{timeout:20000})}
+  catch(e){
+   // Leave evidence for the next attempt instead of a bare timeout.
+   await page.screenshot({path:path.join(out,'login-failure-'+name+'-'+scheme+'.jpg'),fullPage:true,type:'jpeg',quality:60})
+   fs.writeFileSync(path.join(out,'login-failure.txt'),'url: '+page.url()+'\n\n'+(await page.locator('body').innerText()).slice(0,3000)+'\n\nfailed requests and console errors:\n'+failed.join('\n')+'\n')
+   throw e
+  }
   const env=new URL(page.url()).hash.split('/').slice(2,4).join('/')
   for(const s of sections){
    if(scheme==='dark'&&!dark.has(s))continue
