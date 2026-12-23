@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-use App\Cloud\{BackupDownload,Control,Store,Fault,Projects};
+use App\Cloud\{BackupDownload,Control,Db,Store,Fault,Projects};
 require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 umask(0077);
@@ -64,10 +64,32 @@ verify(refused(fn()=>$projects->backupDownload($base+['digest'=>$a['digest']]),'
 // Restore of one app leaves the others untouched.
 $fill($projects->storeFor($p,$alpha,'data'),0,3);$fill($projects->storeFor($p,$beta,'data'),0,4);
 $projects->handle('settings',$base+['version'=>$v(),'name'=>'Shop','enabled'=>false,'quota'=>5,'services'=>['config','auth','database','storage']]);
+$probe=new class($control,$root) implements Db {
+    public int $copies=0;
+    public bool $race=false;
+    public function __construct(private Db $inner,private string $root) {}
+    public function query(string $sql,array $values=[]): \PDOStatement { return $this->inner->query($sql,$values); }
+    public function rows(string $sql,array $values=[]): array { return $this->inner->rows($sql,$values); }
+    public function one(string $sql,array $values=[]): ?array { return $this->inner->one($sql,$values); }
+    public function atomic(callable $work): mixed { verify(count(glob($this->root.'*.tmp'))===$this->copies,'copies staged before console transaction');
+        if ($this->race) $this->inner->query('UPDATE projects SET version=version+1');
+        return $this->inner->atomic($work); }
+    public function has(string $kind,string $name): bool { return $this->inner->has($kind,$name); }
+    public function hasColumn(string $table,string $column): bool { return $this->inner->hasColumn($table,$column); }
+    public function check(): string { return $this->inner->check(); }
+};
+$projects=new Projects($probe,$root,str_repeat('k',64));
+$probe->copies=2;
 $projects->handle('restore',$base+['version'=>$v(),'target'=>'alpha','digest'=>$a['digest']]);
 verify($projects->storeFor($p,$alpha,'data')->one('SELECT count(*) n FROM documents')['n']===5,'alpha restored to 5 documents');
 verify($projects->storeFor($p,$beta,'data')->one('SELECT count(*) n FROM documents')['n']===5,'beta keeps its 1+4 documents');
 // A targeted backup still makes exactly one backup and says which store.
+$probe->copies=1;
 $one=$projects->handle('backup',$base+['version'=>$v(),'target'=>'beta']);
 verify(count($one['stores'])===1 && $one['stores'][0]['app']==='beta' && $one['stores'][0]['documents']===5,'targeted backup');
+$probe->race=true;
+$before=$control->one('SELECT count(*) n FROM audit');
+verify(refused(fn()=>$projects->handle('backup',$base+['version'=>$v(),'target'=>'beta']),'stale'),'stale during copy');
+verify(!glob($root.'*.tmp') && !is_file($projects->location($p,$beta,'data').'.3.backup') &&
+    $before===$control->one('SELECT count(*) n FROM audit'),'no stale publication or audit');
 echo "PASS environment backup: every private store, per-store counts, download by target, overview warning, isolated restore\n";

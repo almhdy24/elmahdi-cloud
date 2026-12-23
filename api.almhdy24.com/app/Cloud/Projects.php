@@ -260,24 +260,104 @@ final class Projects
         return $out;
     }
 
-    /** Makes one backup of a store and rotates its kept backups. Keep the last three; the oldest is dropped only by a fourth. */
-    private function snapshotStore(array $store): array
+    /** Prepare complete SQLite files before taking the console lock. Only publish a current version. */
+    private function snapshots(string $action,array $p,array $in): array
     {
-        $path=$store['path'];
-        $temp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
+        Fault::check($p['version']===($in['version'] ?? null),'stale',409);
+        $target=$this->target($p,$in);
+        $path=$this->location($p,$target,'data');
+        $temps=[];
+        $publish=function (callable $install) use ($action,$p,$in) {
+            return $this->db->atomic(function () use ($action,$p,$in,$install) {
+                $current=$this->find($p['project'],$p['env']);
+                Fault::check($current['id']===$p['id'] && $current['version']===$p['version'],'stale',409);
+                $result=$install();
+                $this->db->query('UPDATE projects SET version=version+1 WHERE id=?',[$p['id']]);
+                $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],self::auditLabel($action,$in),time()]);
+                return $result;
+            });
+        };
         try {
-            (new Store($path.'.sqlite'))->snapshot($temp);
-            $hash=hash_file('sha256',$temp);
-            $dropped=is_file($path.'.3.backup');
-            foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
-                if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
+            if ($action==='backup') {
+                $stores=$target ? [['app'=>$target['slug'],'name'=>$target['name'],'path'=>$path]] : $this->dataStores($p);
+                $staged=[];
+                foreach ($stores as $store) {
+                    $temps[]=$temp=$store['path'].'.'.bin2hex(random_bytes(6)).'.tmp';
+                    (new Store($store['path'].'.sqlite'))->snapshot($temp);
+                    $staged[]=[$store['path'],$temp,['app'=>$store['app'],'name'=>$store['name'],
+                        'digest'=>hash_file('sha256',$temp)]+self::counts($temp)];
+                }
+                return $publish(function () use ($staged) {
+                    $made=[];
+                    clearstatcache();
+                    foreach ($staged as [$path,$temp,$info]) {
+                        $dropped=is_file($path.'.3.backup');
+                        foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
+                            if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
+                        }
+                        Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
+                        $made[]=$info+['kept'=>count($this->backups($path)),'dropped'=>$dropped];
+                    }
+                    return ['digest'=>$made[0]['digest'],'kept'=>$made[0]['kept'],'dropped'=>$made[0]['dropped'],'stores'=>$made];
+                });
             }
-            Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
+            // Gateway holds the exclusive restore gate through publication.
+            $temps[]=$temp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
+            $safe=null;
+            Fault::check(!$p['enabled'],'pause_first',409);
+            $source = null;
+            foreach ($this->backups($path) as $file) {
+                if (hash_equals(hash_file('sha256',$file),(string)($in['digest'] ?? ''))) {$source=$file;break;}
+            }
+            Fault::check($source!==null,'wrong_digest');
+            (new Store($source))->snapshot($temp);
+            $restored = new Store($temp);
+            Fault::check($restored->one('SELECT sum(bytes) n FROM files')['n'] <= $p['quota']*1048576,'below_usage');
+            // Restoring application data must not reset passwords or lift suspensions.
+            if (is_file($path.'.sqlite')) {
+                $restored->query('ATTACH DATABASE ? AS live',[$path.'.sqlite']);
+                $restored->query('UPDATE main.users SET
+                    active=COALESCE((SELECT active FROM live.users u WHERE u.id=main.users.id),0),
+                    password=COALESCE((SELECT password FROM live.users u WHERE u.id=main.users.id),password),
+                    verified=COALESCE((SELECT verified FROM live.users u WHERE u.id=main.users.id),0)');
+                // A client holding a pre-restore revision must reload before editing.
+                $restored->query('UPDATE main.documents SET revision=max(revision,coalesce(
+                    (SELECT revision FROM live.documents d WHERE d.id=main.documents.id),0))+1');
+                // The change feed must keep moving forward for clients that synced before the restore: sequence numbers
+                // continue above the live ones, every restored document is announced again and every document that
+                // only existed live is announced as deleted. Without this a client never sees the rollback and new
+                // changes could reuse sequence numbers it has already passed.
+                $restored->query('CREATE TABLE IF NOT EXISTS main.changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,collection TEXT NOT NULL,id TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL)');
+                $restored->query('CREATE INDEX IF NOT EXISTS main.change_feed ON changes(collection,subject,seq)');
+                $liveFeed=$restored->one("SELECT 1 FROM live.sqlite_master WHERE type='table' AND name='changes'")
+                    ? (int)$restored->one('SELECT coalesce(max(seq),0) n FROM live.changes')['n'] : 0;
+                $base=max($liveFeed,(int)$restored->one('SELECT coalesce(max(seq),0) n FROM main.changes')['n']);
+                $restored->query("DELETE FROM main.sqlite_sequence WHERE name='changes'");
+                $restored->query("INSERT INTO main.sqlite_sequence(name,seq) VALUES('changes',?)",[$base]);
+                $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT collection,id,subject,? FROM main.documents ORDER BY id',[time()]);
+                $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT d.collection,d.id,d.subject,? FROM live.documents d
+                    WHERE NOT EXISTS (SELECT 1 FROM main.documents m WHERE m.id=d.id) ORDER BY d.id',[time()]);
+                $restored->query('DETACH DATABASE live');
+            } else {
+                $restored->query('UPDATE users SET active=0,verified=0');
+            }
+            $restored->query('DELETE FROM tokens');
+            $restored->query('DELETE FROM challenges');
+            unset($restored);
+            // Keep the data being replaced so a wrong restore can be undone by hand. One slot, newest wins.
+            if (is_file($path.'.sqlite')) {
+                $temps[]=$safe = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
+                (new Store($path.'.sqlite'))->snapshot($safe);
+            }
+            return $publish(function () use ($safe,$temp,$path,$p,$target) {
+                if ($safe!==null) Fault::check(rename($safe,$path.'.prerestore.backup'),'restore_failed',503);
+                Fault::check(rename($temp,$path.'.sqlite'),'restore_failed',503);
+                $this->reconcile($p,$target,$path);
+                return [];
+            });
         } finally {
-            if (is_file($temp)) unlink($temp);
+            foreach ($temps as $file) if (is_file($file)) unlink($file);
         }
-        clearstatcache();
-        return ['app'=>$store['app'],'name'=>$store['name'],'digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped]+self::counts($path.'.backup');
     }
 
     /** Kept backups, newest first. Names: id.backup, id.2.backup, id.3.backup. */
@@ -366,6 +446,9 @@ final class Projects
             // Sending is slow outbound I/O, so it never runs inside the console write lock; PushAdmin takes its own short transactions.
             Fault::check($this->secret!=='','disabled',403);
             return (new PushAdmin($this->db,$this->find($project,$env),$this->platform(),new Connectors($this->db,$this->secret),$this->http ?? new ProviderHttp()))->handle($action,$in);
+        }
+        if (in_array($action,['backup','restore'],true)) {
+            return $this->snapshots($action,$this->find($project,$env),$in);
         }
         return $this->db->atomic(function () use ($action,$in,$project,$env) {
             $result = [];
@@ -504,72 +587,6 @@ final class Projects
                 Fault::check($body!==null,'unknown_revision');
                 $this->db->query('INSERT INTO releases VALUES(?,?,?,?,?)',[$id,$p['revision']+1,$body,Fault::text($in['reason'] ?? '',180),time()]);
                 $this->db->query('UPDATE projects SET revision=revision+1,draft=? WHERE id=?',[$body,$id]);
-                break;
-            case 'backup':
-            case 'restore':
-                $path = $this->location($p,$target,'data');
-                $temp = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
-                try {
-                    if ($a==='backup') {
-                        // Environment scope covers the shared store and every private app store; a target covers that app only.
-                        // The first entry keeps the historic reply fields (digest, kept, dropped) of the store the scope names.
-                        $stores=$target ? [['app'=>$target['slug'],'name'=>$target['name'],'path'=>$path]] : $this->dataStores($p);
-                        $made=[];
-                        foreach ($stores as $store) $made[]=$this->snapshotStore($store);
-                        return ['digest'=>$made[0]['digest'],'kept'=>$made[0]['kept'],'dropped'=>$made[0]['dropped'],'stores'=>$made];
-                    }
-                    Fault::check(!$p['enabled'],'pause_first',409);
-                    $source = null;
-                    foreach ($this->backups($path) as $file) {
-                        if (hash_equals(hash_file('sha256',$file),(string)($in['digest'] ?? ''))) {$source=$file;break;}
-                    }
-                    Fault::check($source!==null,'wrong_digest');
-                    (new Store($source))->snapshot($temp);
-                    $restored = new Store($temp);
-                    Fault::check($restored->one('SELECT sum(bytes) n FROM files')['n'] <= $p['quota']*1048576,'below_usage');
-                    // Restoring application data must not reset passwords or lift suspensions.
-                    if (is_file($path.'.sqlite')) {
-                        $restored->query('ATTACH DATABASE ? AS live',[$path.'.sqlite']);
-                        $restored->query('UPDATE main.users SET
-                            active=COALESCE((SELECT active FROM live.users u WHERE u.id=main.users.id),0),
-                            password=COALESCE((SELECT password FROM live.users u WHERE u.id=main.users.id),password),
-                            verified=COALESCE((SELECT verified FROM live.users u WHERE u.id=main.users.id),0)');
-                        // A client holding a pre-restore revision must reload before editing.
-                        $restored->query('UPDATE main.documents SET revision=max(revision,coalesce(
-                            (SELECT revision FROM live.documents d WHERE d.id=main.documents.id),0))+1');
-                        // The change feed must keep moving forward for clients that synced before the restore: sequence numbers
-                        // continue above the live ones, every restored document is announced again and every document that
-                        // only existed live is announced as deleted. Without this a client never sees the rollback and new
-                        // changes could reuse sequence numbers it has already passed.
-                        $restored->query('CREATE TABLE IF NOT EXISTS main.changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,collection TEXT NOT NULL,id TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL)');
-                        $restored->query('CREATE INDEX IF NOT EXISTS main.change_feed ON changes(collection,subject,seq)');
-                        $liveFeed=$restored->one("SELECT 1 FROM live.sqlite_master WHERE type='table' AND name='changes'")
-                            ? (int)$restored->one('SELECT coalesce(max(seq),0) n FROM live.changes')['n'] : 0;
-                        $base=max($liveFeed,(int)$restored->one('SELECT coalesce(max(seq),0) n FROM main.changes')['n']);
-                        $restored->query("DELETE FROM main.sqlite_sequence WHERE name='changes'");
-                        $restored->query("INSERT INTO main.sqlite_sequence(name,seq) VALUES('changes',?)",[$base]);
-                        $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT collection,id,subject,? FROM main.documents ORDER BY id',[time()]);
-                        $restored->query('INSERT INTO main.changes(collection,id,subject,created) SELECT d.collection,d.id,d.subject,? FROM live.documents d
-                            WHERE NOT EXISTS (SELECT 1 FROM main.documents m WHERE m.id=d.id) ORDER BY d.id',[time()]);
-                        $restored->query('DETACH DATABASE live');
-                    } else {
-                        $restored->query('UPDATE users SET active=0,verified=0');
-                    }
-                    $restored->query('DELETE FROM tokens');
-                    $restored->query('DELETE FROM challenges');
-                    unset($restored);
-                    // Keep the data being replaced so a wrong restore can be undone by hand. One slot, newest wins.
-                    if (is_file($path.'.sqlite')) {
-                        $safe = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
-                        (new Store($path.'.sqlite'))->snapshot($safe);
-                        Fault::check(rename($safe,$path.'.prerestore.backup'),'restore_failed',503);
-                    }
-                    Fault::check(rename($temp,$path.'.sqlite'),'restore_failed',503);
-                    $this->reconcile($p,$target,$path);
-                } finally {
-                    if (is_file($temp)) unlink($temp);
-                    if (isset($safe) && is_file($safe)) unlink($safe);
-                }
                 break;
             case 'collection':
                 return $this->database($this->storeFor($p,$target,'data'),null)->define($in);
