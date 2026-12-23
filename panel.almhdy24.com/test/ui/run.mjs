@@ -623,7 +623,10 @@ for(const fx of ['full.json','no-apps.json']){
  api.inform('Plain.');ok(api.toastAction.value===null,'a plain toast has no action')
  api.dismissToast()
  const ov=await renderObj(comps.overview,'overview',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')));check('overview round 8',ov)
- ok(/Cloudflare R2/.test(ov.html)&&!/>r2</.test(ov.html),'overview names providers')
+ ok(ov.html.includes('/providers')&&!ov.html.includes('Cloudflare R2'),'overview links to provider details')
+ ok(ov.html.includes('Environment services')&&!ov.html.includes('All systems operational')&&!ov.html.includes('Recent activity'),'overview reports service state without duplicating the audit log')
+ const diagnostics=await renderObj(comps.activity,'activity',JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8')),{tab:'diagnostics'})
+ ok(diagnostics.html.includes('Server checks')&&diagnostics.html.includes('Not checked'),'diagnostics do not claim server health without a result')
  ok(/2 collections/.test(ov.html),'overview pluralises collections')
  const dlg=readFileSync(join(here,'../../src/style.css'),'utf8')
  ok(/html:has\(dialog\[open\]\)\{overflow:hidden\}/.test(dlg),'open dialogs lock page scroll')
@@ -687,9 +690,10 @@ for(const fx of ['full.json','no-apps.json']){
  const t=ov.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
  ok(!/All systems operational/.test(t)&&/Action required/.test(t),'an app at 100% is not green')
  ok(/Shop is at 1,000 of 1,000 requests today/.test(t)&&/GMT\+2, Khartoum/.test(t),'names the app and the reset time in Khartoum time: '+t.slice(t.indexOf('Shop is'),t.indexOf('Shop is')+200))
+ ok(t.indexOf('Shop is at')<t.indexOf('Half is at'),'critical app precedes warnings')
  ok(/Half is at 85 of 100 requests today/.test(t),'warning from 80%')
  ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
- ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the tile measures one app, not a sum over apps')
+ ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the summary measures one app, not a sum over apps')
 }
 // D10: key labels, last use and status.
 {

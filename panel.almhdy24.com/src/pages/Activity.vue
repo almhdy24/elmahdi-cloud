@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Diagnostics from '../components/Diagnostics.vue'
 import PageAction from "../components/PageAction.vue"
 import {computed,ref} from 'vue'
 import {useRoute} from 'vue-router'
@@ -38,8 +39,10 @@ async function submit(password:string){
  <RouterLink :aria-current="!route.query.tab?'page':undefined" :to="link('activity')">Audit log</RouterLink>
  <RouterLink :aria-current="route.query.tab==='sessions'?'page':undefined" :to="link('activity',{tab:'sessions'})">Sessions</RouterLink>
  <RouterLink :aria-current="route.query.tab==='backups'?'page':undefined" :to="link('activity',{tab:'backups'})">Backups</RouterLink>
+ <RouterLink :aria-current="route.query.tab==='diagnostics'?'page':undefined" :to="link('activity',{tab:'diagnostics'})">Diagnostics</RouterLink>
 </nav>
 <OwnerSessions v-if="route.query.tab==='sessions'"/>
+<Diagnostics v-else-if="route.query.tab==='diagnostics'"/>
 <section v-else-if="route.query.tab==='backups'" class="surface">
 <p class="hint">Create backup copies every data store of this environment: the shared store and each app that keeps its data private. Each copy holds that store's accounts, documents, Local files and app backups. Environment settings, licenses, keys and R2 files are not included.</p>
 <div v-for="set in data.backup_sets" :key="set.app||'shared'" class="backup-set">

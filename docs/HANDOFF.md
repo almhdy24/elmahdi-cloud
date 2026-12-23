@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Redesign 6 | focus Overview on service state and urgent issues | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 5 | group services by workflow and localize app scope | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 4 | add typed grid columns and compact resource rows | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 3 | standardize form fields and action hierarchy | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
