@@ -87,6 +87,7 @@ final class Identity
                 else {
                     $db->query('UPDATE users SET password=? WHERE id=?',[$hash,$row['subject']]);
                     $db->query('DELETE FROM tokens WHERE subject=?',[$row['subject']]);
+                    self::forget($db,$row['subject']);
                 }
                 return [];
             });
@@ -132,9 +133,14 @@ final class Identity
             case 'me': return ['user'=>$db->one('SELECT id,email,name,verified FROM users WHERE id=?',[$id])];
             case 'profile':$db->query('UPDATE users SET name=? WHERE id=?',[Fault::text($in['name'] ?? '',80),$id]);break;
             case 'sessions':return ['sessions'=>$db->rows('SELECT id,device,until_at FROM tokens WHERE subject=? AND until_at>?',[$id,time()])];
-            case 'revoke':$db->query('DELETE FROM tokens WHERE subject=? AND id=?',[$id,Fault::text($in['id'] ?? '',20)]);break;
-            case 'logout':$db->query('DELETE FROM tokens WHERE access=?',[hash('sha256',$token)]);break;
-            case 'logout-all':$db->query('DELETE FROM tokens WHERE subject=?',[$id]);break;
+            case 'revoke':
+                $sid=Fault::text($in['id'] ?? '',20);
+                self::forgetSession($db,$id,$db->one('SELECT refresh FROM tokens WHERE subject=? AND id=?',[$id,$sid])['refresh'] ?? null);
+                $db->query('DELETE FROM tokens WHERE subject=? AND id=?',[$id,$sid]);break;
+            case 'logout':
+                self::forgetSession($db,$id,$db->one('SELECT refresh FROM tokens WHERE access=?',[hash('sha256',$token)])['refresh'] ?? null);
+                $db->query('DELETE FROM tokens WHERE access=?',[hash('sha256',$token)]);break;
+            case 'logout-all':$db->query('DELETE FROM tokens WHERE subject=?',[$id]);self::forget($db,$id);break;
             default: throw new Fault('unknown_action',404);
         }
         return [];
@@ -158,6 +164,7 @@ final class Identity
         if ($purge) $purge($id);
         $auth->atomic(function () use ($auth,$id) {
             $auth->query('DELETE FROM tokens WHERE subject=?',[$id]);
+            self::forget($auth,$id);
             $auth->query('DELETE FROM challenges WHERE subject=?',[$id]);
             $auth->query('DELETE FROM users WHERE id=?',[$id]);
         });
@@ -172,7 +179,21 @@ final class Identity
             Fault::check(in_array($op,['enable','disable','disconnect'],true));
             if ($op!=='disconnect') Fault::check($db->query('UPDATE users SET active=? WHERE id=?',[(int)($op==='enable'),$id])->rowCount(),'not_found',404);
             $db->query('DELETE FROM tokens WHERE subject=?',[$id]);
+            self::forget($db,$id);
             $db->query('DELETE FROM challenges WHERE subject=?',[$id]);
         });
+    }
+
+    /** C11: spent refresh tokens must not reopen sessions that were ended on purpose (logout-all, reset, suspend, delete). */
+    private static function forget(Store $db,string $subject): void
+    {
+        if ($db->has('table','used_refresh')) $db->query('DELETE FROM used_refresh WHERE subject=?',[$subject]);
+    }
+
+    /** C11 for one session (logout, revoke): forget the spent tokens that were exchanged for it. */
+    private static function forgetSession(Store $db,string $subject,?string $refresh): void
+    {
+        if ($refresh!==null && $db->has('table','used_refresh') && $db->hasColumn('used_refresh','replaced_by'))
+            $db->query('DELETE FROM used_refresh WHERE subject=? AND replaced_by=?',[$subject,$refresh]);
     }
 }
