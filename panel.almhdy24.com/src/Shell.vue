@@ -188,9 +188,9 @@ function skip(){document.getElementById('page')?.focus()}
      <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p class="page-about">{{pageInfo[ctx.section].about}}</p><p>{{pageInfo[ctx.section].help}}</p></details>
      <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="Page sections"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
     </div>
-    <div v-if="targetArea&&data.apps.length" class="page-scope"><label>Data of<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+    <div v-if="targetArea&&data.apps.length" class="page-scope"><label>Data store<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
      <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}{{dataArea&&privateFor(a)?' (own data)':''}}</option>
-    </select></label><span v-if="dataArea&&selected" class="hint">{{privateFor(selected)?'Private to this app':'Shared across the environment'}}</span></div>
+    </select></label><span v-if="ctx.section==='overview'" class="hint">Collections and local storage reflect this store. Daily usage covers the whole environment.</span><span v-else-if="dataArea&&selected" class="hint">{{privateFor(selected)?'Private to this app':'Shared across the environment'}}</span></div>
     <p v-if="dataArea&&noun[ctx.section]&&elsewhere.some(s=>s.count)" class="warning" role="note">Some apps keep their own {{noun[ctx.section]}}, not shown here:
      <template v-for="(s,i) in elsewhere.filter(x=>x.count)" :key="s.app">{{i?', ':' '}}<RouterLink :to="{name:ctx.section,params:{project:ctx.project,env:ctx.env},query:{app:s.app}}"><bdi dir="auto">{{s.name}}</bdi></RouterLink> ({{s.count}})</template>.</p>
     <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>This page could not be displayed</h2>

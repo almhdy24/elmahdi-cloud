@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import {data,p,ctx,link,creating,service,usd,formatQty,qtyBytes,titles,clock,lastRefresh,tzLabel,type BackupStore} from '../api'
+import {data,p,ctx,link,creating,service,usd,num,formatQty,qtyBytes,titles,clock,lastRefresh,tzLabel,type BackupStore} from '../api'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
 import Icon from '../components/ui/Icon.vue'
@@ -21,7 +21,7 @@ const appLoad=computed(()=>data.value.apps.filter(a=>a.enabled).map(a=>{
 }))
 /** Daily counters reset at 00:00 UTC; shown in Khartoum time. */
 const resetAt=computed(()=>clock((Math.floor(Date.now()/86400000)+1)*86400000))
-const refusalText=(by:Record<string,number>)=>Object.entries(by).map(([c,n])=>(c==='daily_limit'?'daily limit':c==='too_many'?'too many from one address':c.replace(/_/g,' '))+' '+n).join(', ')
+const refusalText=(by:Record<string,number>)=>Object.entries(by).map(([c,n])=>(c==='daily_limit'?'daily limit':c==='too_many'?'too many from one address':c.replace(/_/g,' '))+' '+num(n)).join(', ')
 /** Stores whose backup is missing or older than 7 days. The shared store always counts; a private app store only when it holds data. */
 const uncovered=computed(()=>{
  const stores:BackupStore[]=data.value.backup_stores.length?data.value.backup_stores:[{app:null,name:'',has_data:true,backup:data.value.backup??null}]
@@ -40,7 +40,7 @@ const attention=computed(()=>{
  for(const a of appLoad.value){
   if(a.percent>=80)add(a.percent>=100?'Critical':'Warning',' is at '+formatQty(a.used,a.daily)+' requests today',
    (a.percent>=100?'Most calls from this app are refused (licenses, config and flags keep their own allowance)':'Calls will be refused at the limit')+' until '+resetAt.value+' ('+tzLabel+'). Raise its daily limit in Apps if this is normal use.','apps','Open Apps',a.name)
-  if(a.refused)add('Warning',' refused '+a.refused+' request'+(a.refused===1?'':'s')+' today',refusalText(a.refusedBy)+'.','analytics','Open Analytics',a.name)
+  if(a.refused)add('Warning',' refused '+num(a.refused)+' request'+(a.refused===1?'':'s')+' today',refusalText(a.refusedBy)+'.','analytics','Open Analytics',a.name)
  }
  if(local.value>=80)add(local.value>=95?'Critical':'Warning','Local storage is at '+Math.round(local.value)+'%','Review files before you hit the limit.','storage','Open Storage')
  return rows.sort((a,b)=>Number(b.level==='Critical')-Number(a.level==='Critical'))
@@ -48,7 +48,7 @@ const attention=computed(()=>{
 const services=computed(()=>[
  ['config','Revision '+(p.value.revision??0)+(pending.value?' · Unpublished draft':'')],
  ['auth',p.value.registration?'Registration open':'Registration closed'],
- ['database',data.value.collection_count+(data.value.collection_count===1?' collection':' collections')],
+ ['database',num(data.value.collection_count)+(data.value.collection_count===1?' collection':' collections')],
  ['storage',qtyBytes(data.value.used,quota.value)+' local'],
  ['licenses',service('require_storage')||service('require_database')?'License required':'Optional']
 ])
@@ -103,15 +103,15 @@ const setupOpen=computed(()=>firstRun.value||!steps.value[0].done||!data.value.k
   </li>
  </ul>
  <div class="tools"><RouterLink :to="link('settings')">Configure services</RouterLink>
-  <RouterLink :to="link('providers')">Providers ({{data.providers.filter(r=>r.enabled).length}} enabled)</RouterLink>
+  <RouterLink :to="link('providers')">Providers ({{num(data.providers.filter(r=>r.enabled).length)}} enabled)</RouterLink>
  </div>
 </section>
 <section v-if="!firstRun" aria-labelledby="usage-title">
  <h2 id="usage-title">Usage today (UTC)</h2>
  <dl class="strip-stats">
-  <div><dt>Requests</dt><dd>{{today.requests}}</dd></div>
-  <div><dt>Refused</dt><dd>{{today.refused}}</dd></div>
-  <div><dt>AI and email errors</dt><dd>{{today.errors}}</dd></div>
+  <div><dt>Requests</dt><dd>{{num(today.requests)}}</dd></div>
+  <div><dt>Refused</dt><dd>{{num(today.refused)}}</dd></div>
+  <div><dt>AI and email errors</dt><dd>{{num(today.errors)}}</dd></div>
   <div><dt>Estimated AI cost</dt><dd>{{formatQty(usd(cost),budget?usd(budget):0,'','blocked')}}</dd></div>
  </dl>
  <p v-if="busiest">Busiest app today: <bdi dir="auto">{{busiest.name}}</bdi> · {{formatQty(busiest.used,busiest.daily)}} requests</p>

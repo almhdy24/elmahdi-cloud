@@ -697,6 +697,7 @@ for(const fx of ['full.json','no-apps.json']){
  ok(t.indexOf('Shop is at')<t.indexOf('Half is at'),'critical app precedes warnings')
  ok(/Half is at 85 of 100 requests today/.test(t),'warning from 80%')
  ok(/Shop refused 34 requests today/.test(t)&&/daily limit 34/.test(t),'refused requests are shown')
+ ok(/Requests 1,085/.test(t),'environment request total uses the same grouping as the app quota')
  ok(/Busiest app today: Shop/.test(t.replace(/ : /g,': '))&&!/201,100/.test(t),'the summary measures one app, not a sum over apps')
 }
 // D10: key labels, last use and status.
@@ -727,7 +728,7 @@ for(const fx of ['full.json','no-apps.json']){
  const r=await renderObj(Shell,'auth',raw)
  check('auth with private stores',r)
  const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
- ok(/class="page-scope"/.test(r.html)&&/Data of/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
+ ok(/class="page-scope"/.test(r.html)&&/Data store/.test(t)&&/Own \(own data\)/.test(t),'visible scope picker on the page')
  ok(/Some apps keep their own users, not shown here/.test(t)&&/Own \(3\)/.test(t)&&/app=own/.test(r.html),'points to the app that holds the users')
  const d=await renderObj(Shell,'database',raw)
  ok(/Some apps keep their own documents/.test(d.html.replace(/<[^>]*>/g,' '))&&/\(5\)/.test(d.html),'database too')
