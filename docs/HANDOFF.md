@@ -239,6 +239,7 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 - [ ] Sync page on a phone (360 px): the sticky buttons sit above the navigation bar (C7). Keys and Licenses are shorter (C8).
 - [ ] Shared carrier addresses (B6): watch `refused.too_many` in Analytics for the first days after deploy.
 - [ ] Point an uptime monitor at `GET /api/v1/health/ready` (B5).
+- [ ] Off-host backups: follow docs/OFFSITE-BACKUP.md (key offline, R2 bucket and token, .env, daily Scheduled Task), then Run Now and decrypt one file with tools/offsite-decrypt.php.
 - [ ] Settings, Alerts: enter your email; with a Resend provider (or SMTP in .env) you get one email when an app hits its daily limit.
 - [ ] GitHub: push the branch and check that `.github/workflows/ci.yml` passes, including the MariaDB job (B8).
 - [ ] Waraqatak: re-vendor SDK 2.4.1 (commit 58d8081); ship events with properties only after this server is deployed.
