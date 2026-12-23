@@ -3,7 +3,7 @@ import {ref,reactive,computed,watch,onMounted,onBeforeUnmount} from 'vue'
 import {data,date,ctx,link,isProd,typedFor,run,change,formatPlatform,relTime,busy} from '../api'
 import Grid from './Grid.vue'
 import Dialog from './Dialog.vue'
-import {pushContext,pushState,loadDevices,loadMessages,dryRun,startSend,continueSend,cancelSend,guarded,bytes,newKey,audienceText,stateWord,type Audience,type PushMessage,type PushDevice} from '../push'
+import {pushContext,pushState,loadDevices,loadMessages,invalidatePreview,previewMatches,dryRun,startSend,continueSend,cancelSend,guarded,bytes,newKey,audienceText,stateWord,type Audience,type PushMessage,type PushDevice} from '../push'
 // Push tab of Notifications: devices, composer with a live audience count, preview, confirm, history, clean-up.
 const pushApps=computed(()=>data.value.apps.filter(a=>a.enabled&&a.scopes.includes('push.register')))
 const fcmReady=computed(()=>data.value.providers.some(r=>r.service==='fcm'&&r.enabled))
@@ -47,13 +47,16 @@ const problem=computed(()=>{
 })
 const preview=computed(()=>pushState.preview)
 const count=computed(()=>preview.value?.audience??0)
-const canSend=computed(()=>!problem.value&&fcmReady.value&&!!preview.value&&preview.value.allowed&&!pushState.current)
+const canSend=computed(()=>!problem.value&&fcmReady.value&&previewMatches(app.value,audience.value)&&!pushState.current)
 const wide=computed(()=>audience.value.type==='all')
 const danger=computed(()=>wide.value&&isProd.value)
 const confirmOpen=ref(false)
 let timer=0
-function refreshPreview(){clearTimeout(timer);timer=window.setTimeout(()=>{if(audienceReady.value)dryRun(app.value,audience.value);else pushState.preview=null},250)}
-watch([app,()=>JSON.stringify(audience.value)],refreshPreview)
+function refreshPreview(){
+ invalidatePreview();confirmOpen.value=false;clearTimeout(timer)
+ timer=window.setTimeout(()=>{if(audienceReady.value)dryRun(app.value,audience.value)},250)
+}
+watch([app,()=>JSON.stringify(audience.value)],refreshPreview,{flush:'sync'})
 watch(app,a=>{
  pushContext.reset(a)
  confirmOpen.value=false;clean.open=false;page.value=0;search.value='';platform.value=''
@@ -65,6 +68,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);pushContext.reset()})
 // Any audience beyond a single installation asks for the owner password again (the server enforces the same rule).
 const needsPassword=computed(()=>audience.value.type!=='installation')
 const send=(password:string)=>run(async()=>{
+ if(!canSend.value)return
  const current=pushContext.capture()
  await startSend({app:app.value,...(needsPassword.value?{password}:{}),audience:audience.value,title:form.title.trim(),body:form.body.trim(),...(form.link.trim()?{link:form.link.trim()}:{}),
   data:dataObject.value,ttl:form.ttl,priority:form.priority})
@@ -115,7 +119,7 @@ const ttlChoices=[[3600,'1 hour'],[86400,'1 day'],[604800,'7 days'],[2419200,'28
 <section class="ui-card push-compose" aria-labelledby="push-new"><h2 id="push-new" class="ui-card-title">New push message</h2>
 <div v-if="pushState.current" class="ui-banner" data-tone="warn" role="status" data-test="push-progress"><div><p><bdi>{{pushState.current.title}}</bdi>: {{pushState.current.targeted}} of {{pushState.current.total}} devices handled, {{pushState.current.accepted}} accepted. Each step sends up to {{lim.chunk}} devices.</p>
 <div class="actions"><button class="primary" :disabled="busy" @click="guarded(()=>continueSend(pushState.current!.id))">Continue</button><button @click="guarded(()=>cancelSend(pushState.current!.id))">Cancel send</button></div></div></div>
-<div class="push-layout"><form @submit.prevent="confirmOpen=true" class="push-form">
+<div class="push-layout"><form @submit.prevent="canSend&&(confirmOpen=true)" class="push-form">
 <fieldset><legend>Audience</legend>
 <label>Send to<select v-model="aud.type"><option value="all">All devices of the app</option><option value="topic">A topic</option><option value="platform">A platform</option><option value="version">An app version range</option><option value="account">One account</option><option value="installation">One installation</option></select></label>
 <label v-if="aud.type==='topic'">Topic<input dir="ltr" v-model.trim="aud.topic" placeholder="news" maxlength="40" required></label>
@@ -145,7 +149,7 @@ const ttlChoices=[[3600,'1 hour'],[86400,'1 day'],[604800,'7 days'],[2419200,'28
 <p class="hint">Accepted means Firebase took the message, not that the phone showed it. Removed devices had a token Firebase reported as no longer valid.</p>
 </section>
 
-<Dialog v-if="confirmOpen" :tone="danger?'danger':'default'" :typed="danger?typedFor():undefined" confirm="Send now" :password="needsPassword" :title="danger?'Send to every device in Production?':'Send this message?'" :submit="send" @close="confirmOpen=false"
+<Dialog v-if="confirmOpen&&canSend" :tone="danger?'danger':'default'" :typed="danger?typedFor():undefined" confirm="Send now" :password="needsPassword" :title="danger?'Send to every device in Production?':'Send this message?'" :submit="send" @close="confirmOpen=false"
  :description="'This sends to '+count+' '+(count===1?'device':'devices')+' of '+appName+(wide?'':' ('+audienceText(audience)+')')+'. A sent message cannot be recalled.'">
 <div class="push-card"><strong dir="auto">{{form.title.trim()}}</strong><p dir="auto">{{form.body.trim()}}</p></div>
 <p v-if="count>lim.chunk" class="hint">The send runs in steps of {{lim.chunk}} devices. After this one, press Continue until it finishes.</p>

@@ -837,6 +837,26 @@ async function setupPage(component,props={}){
  await page.stopNow()
  cases++;if(sent?.sync_enabled!==false||!sent.sync_relay_enabled||sent.sync_min_protocol!==2)fail('stop must preserve published relay and protocol')
 }
+{
+ const push=await load('/push.ts')
+ const page=await setupPage((await load('/components/PushPanel.vue')).default)
+ globalThis.fetch=reply(200,{ok:true,allowed:true,audience:5})
+ await push.dryRun('one',{type:'all'})
+ cases++;if(!push.pushState.preview?.allowed)fail('fresh dry run missing')
+ let release
+ globalThis.fetch=()=>new Promise(resolve=>release=()=>resolve(reply(200,{ok:true,allowed:true})()))
+ const old=push.dryRun('one',{type:'all'})
+ page.confirmOpen.value=true
+ page.refreshPreview()
+ clearTimeout(page.timer)
+ cases++;if(push.pushState.preview||page.confirmOpen.value)fail('invalidate preview and confirmation before debounce')
+ release();await old
+ cases++;if(push.pushState.preview)fail('ignore superseded dry run')
+ let sends=0
+ globalThis.fetch=async()=>{sends++;return reply(200,{ok:true})()}
+ await page.send('').catch(()=>{})
+ cases++;if(sends)fail('send requires a current dry run')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

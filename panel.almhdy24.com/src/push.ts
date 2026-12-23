@@ -62,23 +62,33 @@ export async function loadMessages(app='',before?:number){
   pushState.problem=''
  }catch(e){if(current())pushState.problem=e instanceof Error?e.message:'Could not load messages.'}
 }
-let previewSeq=0
+let previewKey=''
+export function invalidatePreview(){
+ pushContext.begin('preview')
+ previewKey=''
+ pushState.preview=null
+}
+export function previewMatches(app:string,audience:Audience){
+ return !!pushState.preview?.allowed&&previewKey===JSON.stringify([app,audience])
+}
 /** Live audience count. Safe to call on every keystroke: only the latest answer is kept. */
 export async function dryRun(app:string,audience:Audience){
+ invalidatePreview()
+ if(!app)return
  const current=pushContext.begin('preview',app)
- const seq=++previewSeq
- if(!app){pushState.preview=null;return}
+ const key=JSON.stringify([app,audience])
  try{
   const r=await request<Record<string,unknown>>('push-send',{...scoped(),app,audience,dry_run:true})
-  if(seq!==previewSeq)return
   if(!current())return
   limits(r)
+  previewKey=key
   pushState.preview={audience:Number(r.audience)||0,installations:Number(r.installations)||0,opted_out:Number(r.opted_out)||0,allowed:!!r.allowed}
- }catch(e){if(current()&&seq===previewSeq){pushState.preview=null;pushState.problem=e instanceof Error?e.message:''}}
+ }catch(e){if(current()){pushState.preview=null;pushState.problem=e instanceof Error?e.message:''}}
 }
 
 /** Starts a send. The first chunk goes out in this call; while `more` is true the owner presses Continue. */
-export async function startSend(body:object){
+export async function startSend(body:{app:string;audience:Audience;[key:string]:unknown}){
+ if(!previewMatches(body.app,body.audience))throw new UiError('Preview this audience again before sending.')
  const current=pushContext.capture()
  const r=await request<Record<string,unknown>>('push-send',{...scoped(),version:view.value?.selected.version,...body},{'Idempotency-Key':newKey()})
  if(!current())return
