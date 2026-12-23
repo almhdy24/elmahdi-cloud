@@ -38,6 +38,16 @@ final class Meter
         $this->reserve('requests.core',$limit,0,null,'requests');
     }
 
+    /** One atomic statement, independent of admission counters and named locks. */
+    public function response(string $service,int $status): void
+    {
+        $scope=[$this->app['pid'],$this->app['slug'],$this->day];
+        $this->db->query('INSERT INTO usage_daily(pid,app,day,metric,count,units_in,units_out,cost,failures)
+            VALUES(?,?,?,?,1,0,0,0,0),(?,?,?,?,1,0,0,0,0)
+            ON CONFLICT(pid,app,day,metric) DO UPDATE SET count=count+1',
+            [...$scope,'svc.'.$service,...$scope,'status.'.intdiv($status,100).'xx']);
+    }
+
     /** One refused request of this app today, by code (`refused.daily_limit`, `refused.too_many`, ...). Never fails the caller. */
     public function refused(string $code): void
     {

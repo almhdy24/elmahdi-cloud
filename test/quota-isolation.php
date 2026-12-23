@@ -70,12 +70,14 @@ try {
     rename($store.'.away',$store);
 
     $seed('requests',0);
+    verify($count('svc.config')===1 && $count('svc.licenses')===1 && $count('status.2xx')===2,'service and status counts');
     // 1. A flood of junk, unsigned sync calls, more than the whole daily allowance.
     $codes=[];
     for ($i=0;$i<$daily+20;$i++) { [$s,$j]=$http($A.'sync/hello','{}',$junk+$json); $codes[$j['code'] ?? $s]=($codes[$j['code'] ?? $s] ?? 0)+1; }
     verify($count('requests')===0 && $count('sync')===0,'junk sync is not metered: requests '.$count('requests').', sync '.$count('sync'));
     verify(($codes['too_many'] ?? 0)>0,'junk sync is cut off per address after a few failures '.json_encode($codes));
     verify($count('refused.too_many')>0,'refusals are counted per app and code');
+    verify($count('svc.sync')===$daily+20 && $count('status.4xx')===$daily+20,'rejected requests counted');
     // 2. The real licence check still answers.
     [$s,$j]=$http($A.'licenses/check','{}',$json);
     verify($s===200 && $j['ok']===true,'licenses/check after a junk sync flood '.json_encode($j));

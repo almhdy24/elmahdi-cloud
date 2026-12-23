@@ -35,6 +35,8 @@ try {
     [$code,$out]=$run(['EC_OFFSITE_DIR'=>$r2]);
     verify($code===0 && str_contains($out,'files: 3'),'backup run: '.$out);
     verify(!str_contains($out,$key),'the key is never printed');
+    $job=App\Cloud\Operations::report($root)['jobs']['offsite_backup'];
+    verify(!$job['failed'] && !$job['stale'] && $job['result']['files']===3,'fresh backup');
     $day=gmdate('Y-m-d');
     $names=array_map('basename',glob("$r2/offsite/$day/*"));sort($names);
     $want=$mysql ? [$pid.'.sqlite.enc','console-mysql.jsonl.enc','manifest.json.enc','owner.php.enc'] : [$pid.'.sqlite.enc','control.sqlite.enc','manifest.json.enc','owner.php.enc'];

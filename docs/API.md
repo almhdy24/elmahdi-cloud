@@ -190,3 +190,11 @@ Owner actions, see `docs/TRASH.md` for the full behaviour.
 ## App config files
 
 Built by the console in the browser while a public key is on screen; no server route. Format and rules: `docs/CLOUD-CONFIG.md`.
+
+### Owner operations
+
+Owner `health` and `view` with `section=overview` include `operations`. Public health responses are unchanged.
+
+- `operations.counters` holds best-effort local totals since the counter file was created. `console_failures` counts failed console opens, `lock_waits` counts contended MySQL named locks, `lock_timeouts` counts named lock timeouts and MySQL lock wait timeouts, and `sqlite_busy` counts SQLite busy or locked errors reaching the gateway.
+- `operations.jobs.sync_purge` and `operations.jobs.offsite_backup` each report `last_run` and `last_success` (Unix seconds or null), `failed` (latest completed attempt), `stale` (no success within 26 hours), and `result` (counts or an empty array). Only CLI runs update these records. Offsite counts are `files`, encrypted `bytes` and `removed`. Purge counts are `visited` groups and removed `entries`, `pairs`, `nonces`, `uploads`, `groups`, `usage`, `links` and `counters`.
+- Daily usage adds `svc.<service>` (requested route, including `files` and `feedback-files`) and `status.<class>` (such as `status.2xx`, `status.3xx`, `status.4xx`, `status.5xx`). Each response after app lookup contributes once to each dimension, including refusals. Recording is best effort during outages. These metrics do not spend quota.

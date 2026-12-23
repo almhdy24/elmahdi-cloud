@@ -3,10 +3,11 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Operations,EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
+    private ?string $service=null;
     private bool $local = false;
     private Projects $projects;
     private array $auth;
@@ -94,6 +95,7 @@ final class Gateway extends BaseController
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
+            if ($e instanceof \PDOException && in_array((int)($e->errorInfo[1]??0),[5,6],true)) Operations::count($root,'sqlite_busy');
             if ($e instanceof \PDOException && str_contains($e->getMessage(),'database is locked')) $e = new Fault('busy',503);
             if (!$e instanceof Fault) {
                 log_message('error','Cloud failure {type} at {file} line {line}',[
@@ -109,6 +111,13 @@ final class Gateway extends BaseController
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
         } finally {
+            if ($this->service!==null && $this->refusedApp!==null) {
+                try {
+                    (new Meter($this->projects->db,$this->refusedApp))->response($this->service,$this->response->getStatusCode());
+                } catch (\Throwable) {
+                    // Best effort, including when the database that failed is the console.
+                }
+            }
             if (isset($lock) && is_resource($lock)) fclose($lock);
         }
     }
@@ -265,6 +274,7 @@ final class Gateway extends BaseController
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
             $this->refusedApp=$app;
+            $this->service=$service;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             if ($service==='sync') return $this->sync($p,$app,$slug,$part);
             $core=in_array($service,['config','flags'],true) ||
@@ -638,6 +648,8 @@ final class Gateway extends BaseController
             $sig = hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$id.'/'.$expires,$this->auth['sign']);
             $signed = $expires>=time() && hash_equals($sig,(string)$this->request->getGet('sig'));
             $app=$this->projects->platform()->app($p['id'],$slug);
+            $this->refusedApp=$app;
+            $this->service='files';
             StoragePolicy::resolve($app,['backend'=>'local']);
             Fault::check(in_array('files.read',$app['scopes'],true),'denied',403);
             (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
@@ -658,6 +670,8 @@ final class Gateway extends BaseController
             $meta=$this->projects->db->one('SELECT id FROM feedback_files WHERE id=? AND pid=? AND app=?',[$id,$p['id'],$slug]);
             Fault::check($meta,'not_found',404);
             $app=$this->projects->platform()->app($p['id'],$slug,false);
+            $this->refusedApp=$app;
+            $this->service='feedback-files';
             $row=$this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND subject LIKE ?',[$id,'fb:%']);
             return $this->fileResponse($row);
         });

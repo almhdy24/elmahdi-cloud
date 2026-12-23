@@ -151,6 +151,7 @@ final class Projects
             $out['report']=Analytics::report($this->db,$p+['id'=>$id],$in['report']);
         }
         if ($section==='overview') {
+            $out['operations']=Operations::report($this->root);
             $store=new Store($dataPath.'.sqlite');
             $out['used']=$store->one('SELECT coalesce(sum(bytes),0) n FROM files')['n'];
             $out['collection_count']=$store->one('SELECT count(*) n FROM collections')['n'];

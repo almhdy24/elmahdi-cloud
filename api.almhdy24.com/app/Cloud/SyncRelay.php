@@ -741,8 +741,36 @@ final class SyncRelay
     public static function purge(SyncDb $db, int $nowMs, ?callable $appExists = null, int $budget = 5000): array
     {
         $done = ['entries' => 0, 'pairs' => 0, 'nonces' => 0, 'uploads' => 0, 'groups' => 0, 'usage' => 0, 'links' => 0];
-        foreach ($db->rows('SELECT id,pid,app FROM sync_groups ORDER BY id') as $g) {
-            if ($budget <= 0) break;
+        $limit=max(1,min(5000,$budget));
+        $budget=$limit;
+        $page=min(50,$limit);
+        $cursor=(int)$db->meta('purge_group');
+        $groups=$db->rows('SELECT id,pid,app FROM sync_groups WHERE id>? ORDER BY id LIMIT ?',[$cursor,$page]);
+        // Resolve this page before destructive work. A console error aborts the page.
+        $exists=[];
+        if ($appExists) {
+            $after=(int)$db->meta('purge_link');
+            $links=$db->rows('SELECT rowid AS pos,pid,app,host FROM sync_links WHERE rowid>? ORDER BY rowid LIMIT ?',[$after,$page]);
+            foreach ([...$groups,...$links] as $row) {
+                foreach (array_unique([$row['app'],$row['host']??$row['app']]) as $slug) {
+                    $exists[$row['pid']][$slug]??=$appExists($row['pid'],$slug);
+                }
+            }
+        }
+        $visited=0;
+        foreach ($groups as $g) {
+            if ($budget<=0) break;
+            $visited++;
+            $cursor=(int)$g['id'];
+            if ($appExists && !$exists[$g['pid']][$g['app']]) {
+                self::deleteGroup($db,$cursor);
+                $done['groups']++;
+                if (!$db->one('SELECT 1 FROM sync_groups WHERE pid=? AND app=? LIMIT 1',[$g['pid'],$g['app']])) {
+                    $db->query('DELETE FROM sync_settings WHERE pid=? AND app=?',[$g['pid'],$g['app']]);
+                    $db->query('DELETE FROM sync_pairs WHERE pid=? AND app=?',[$g['pid'],$g['app']]);
+                }
+                continue;
+            }
             $cut = $nowMs - self::settings($db, $g['pid'], $g['app'])['retention_days'] * 86400000;
             $n = $db->atomic(function () use ($db, $g, $cut, $budget) {
                 $rows = $db->rows('SELECT cursor,size FROM sync_entries WHERE grp=? AND at<? ORDER BY cursor LIMIT ?', [$g['id'], $cut, $budget]);
@@ -757,39 +785,37 @@ final class SyncRelay
             $done['entries'] += $n;
             $budget -= $n;
         }
-        $done['pairs'] = $db->query('DELETE FROM sync_pairs WHERE at<?', [$nowMs - self::DEFAULTS['pair_ttl_ms']])->rowCount();
-        $done['nonces'] = $db->query('DELETE FROM sync_nonces WHERE at<?', [$nowMs - self::DEFAULTS['nonce_ttl_ms']])->rowCount();
-        foreach ($db->rows('SELECT id FROM sync_uploads WHERE done=0 AND started<?', [$nowMs - 3600000]) as $u) {
+        $db->meta('purge_group',(string)($visited===count($groups) && $visited<$page ? 0 : $cursor));
+        $done['visited']=$visited;
+        foreach (['pairs'=>self::DEFAULTS['pair_ttl_ms'],'nonces'=>self::DEFAULTS['nonce_ttl_ms']] as $table=>$ttl) {
+            $done[$table]=$db->query("DELETE FROM sync_$table WHERE rowid IN (SELECT rowid FROM sync_$table WHERE at<? LIMIT ?)",[$nowMs-$ttl,$limit])->rowCount();
+        }
+        foreach ($db->rows('SELECT id FROM sync_uploads WHERE done=0 AND started<? LIMIT ?', [$nowMs - 3600000,$page]) as $u) {
             $db->atomic(fn() => self::dropUpload($db, (int)$u['id']));
             $done['uploads']++;
         }
         if ($appExists !== null) {
-            // Links of deleted apps (contract 8.0): a deleted guest's devices become tombstones in the host's groups and its link
-            // goes; a link to a deleted host goes (the host's groups are deleted just below).
-            foreach ($db->rows('SELECT pid,app,host FROM sync_links ORDER BY pid,app') as $l) {
-                $guest = $appExists($l['pid'], $l['app']);
-                if ($guest && $appExists($l['pid'], $l['host'])) continue;
-                $db->atomic(function () use ($db, $l, $guest, $nowMs) {
+            foreach ($links as $l) {
+                $after=(int)$l['pos'];
+                $guest = $exists[$l['pid']][$l['app']];
+                if ($guest && $exists[$l['pid']][$l['host']]) continue;
+                $db->atomic(function () use ($db, $l, $guest, $nowMs, $page, &$done) {
                     if (!$guest) {
-                        foreach ($db->rows('SELECT d.grp,d.device FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=? AND d.origin=? AND d.revoked=0',
-                            [$l['pid'], $l['host'], $l['app']]) as $d) self::tombstone($db, (int)$d['grp'], $d['device'], $nowMs);
+                        $devices=$db->rows('SELECT d.grp,d.device FROM sync_devices d JOIN sync_groups g ON g.id=d.grp WHERE g.pid=? AND g.app=? AND d.origin=? AND d.revoked=0 LIMIT ?',
+                            [$l['pid'], $l['host'], $l['app'],$page]);
+                        foreach ($devices as $d) self::tombstone($db, (int)$d['grp'], $d['device'], $nowMs);
+                        if (count($devices)===$page) return;
                     }
                     $db->query('DELETE FROM sync_links WHERE pid=? AND app=?', [$l['pid'], $l['app']]);
+                    $done['links']++;
                 });
-                $done['links'] = ($done['links'] ?? 0) + 1;
             }
-            foreach ($db->rows('SELECT DISTINCT pid,app FROM sync_groups ORDER BY pid,app') as $a) {
-                if ($appExists($a['pid'], $a['app'])) continue;
-                foreach ($db->rows('SELECT id FROM sync_groups WHERE pid=? AND app=?', [$a['pid'], $a['app']]) as $g) {
-                    self::deleteGroup($db, (int)$g['id']);
-                    $done['groups']++;
-                }
-                $db->query('DELETE FROM sync_settings WHERE pid=? AND app=?', [$a['pid'], $a['app']]);
-                $db->query('DELETE FROM sync_pairs WHERE pid=? AND app=?', [$a['pid'], $a['app']]);
-            }
+            $db->meta('purge_link',(string)(count($links)<$page ? 0 : $after));
         }
-        $done['usage'] = $db->query('DELETE FROM sync_usage WHERE day<?', [gmdate('Y-m-d', intdiv($nowMs, 1000) - 90 * 86400)])->rowCount();
-        $db->query('DELETE FROM sync_counters WHERE day<?', [gmdate('Y-m-d', intdiv($nowMs, 1000) - 2 * 86400)]);
+        foreach (['usage'=>90,'counters'=>2] as $table=>$days) {
+            $done[$table]=$db->query("DELETE FROM sync_$table WHERE rowid IN (SELECT rowid FROM sync_$table WHERE day<? LIMIT ?)",
+                [gmdate('Y-m-d',intdiv($nowMs,1000)-$days*86400),$limit])->rowCount();
+        }
         $db->shrink();
         $db->meta('last_purge_ms', (string)$nowMs);
         return $done;

@@ -172,6 +172,8 @@ links of deleted apps, pairing slots after 5 minutes, nonces after 10 minutes, u
 exist (asked one by one from the console database; if it cannot answer, nothing is deleted), usage rows after 90 days, then
 `incremental_vacuum` gives space back.
 
+Each scheduled run processes one page of up to 50 groups and 50 links. The relay saves cursors in sync_meta to rotate through idle groups too. A run removes at most 5,000 expired entries and 5,000 rows per age-based cleanup category, plus up to 50 abandoned uploads. Orphan group deletion remains atomic per group. SQLite quick_check still reads the database. Check the exit code and owner operations data for completion. A success covers one batch, and a backlog can require further runs.
+
 There is no scheduler in this platform, so the relay runs it itself, at most every 15 minutes, after a sync request. A Plesk
 Scheduled Task makes it independent of traffic (optional, daily is enough, safe any number of times):
 
