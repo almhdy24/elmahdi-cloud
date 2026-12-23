@@ -9,6 +9,7 @@ import Icon from '../components/ui/Icon.vue'
 import {ref,computed,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {data,service,ctx,change,refresh,date,parseList,featureProblem,api,type License,type Trial} from '../api'
+import {licenseEvents} from '../labels'
 const route=useRoute()
 const tab=computed(()=>['trials','api'].includes(String(route.query.tab))?String(route.query.tab):'licenses')
 const hasApp=computed(()=>data.value.apps.length>0)
@@ -157,7 +158,7 @@ async function save(password:string){
 <CodeSnippet lang="bash" label="Issue a license" :code="adminCurl"/>
 <small>Never put a server key in an app or a web page. Errors use the usual JSON shape and HTTP status (see docs/API.md).</small>
 </details></section>
-<template v-if="tab==='licenses'"><h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,r.action,date(r.created)]"/></template>
+<template v-if="tab==='licenses'"><h2>Recent activity</h2><Grid :rows="data.events" :headers="['License','Action','Time']" :cells="r=>[r.label,licenseEvents[r.action]||r.action,date(r.created)]"/></template>
 <Dialog v-if="op==='detail'&&current" :title="current.label" @close="op=''">
 <p>{{names[current.mode]}} <Badge :tone="current.status==='active'?'ok':current.status==='pending'?'warn':current.status==='revoked'?'danger':'neutral'">{{states[current.status]}}</Badge> <small v-if="current.mode!=='account'">Hardware ID: {{hardwareText[current.hardware]||current.hardware}}</small></p><pre>{{current.id}}</pre>
 <template v-if="current.subject"><p>User</p><pre>{{data.users.find(u=>u.id===current?.subject)?.email||current.subject}}</pre></template>

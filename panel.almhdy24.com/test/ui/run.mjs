@@ -717,6 +717,7 @@ for(const fx of ['full.json','no-apps.json']){
  for(const [raw,want] of [['sync-link','Change sync link'],['app-archive:temp-app','Archive app · temp-app'],['app-delete:temp-app','Delete app · temp-app'],['app-restore:x','Restore app · x'],['app-purge:x','Erase app permanently · x'],['license-api:issue:ab12','License admin API · issue · ab12']])
   ok(api.describeAction(raw)===want,'C2: audit label for '+raw+': '+api.describeAction(raw))
  for(const a of ['app-archive','app-restore','app-delete','app-purge','sync-link','key-label'])ok(typeof labels.done[a]==='string'&&labels.done[a]!=='Saved.','C2: toast for '+a)
+ ok(labels.licenseEvents.invited==='Code issued'&&labels.licenseEvents.extend==='Extended'&&/licenseEvents\[r\.action\]/.test(src('pages/Licenses.vue')),'C3: license events use license-admin wording')
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 await server.close()

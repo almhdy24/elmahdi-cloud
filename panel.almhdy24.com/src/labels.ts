@@ -40,6 +40,8 @@ export const done:Record<string,string>={
  'ai-route':'Route saved.','disk-settings':'Quota saved.','storage-budget-settings':'Storage budget saved.','push-purge':'Push data removed.','backup-settings':'Backup settings saved.','sync-settings':'Sync settings saved.','sync-switches':'Sync switches published.','sync-group-delete':'Sync group deleted.',
  trash:'Moved to Trash. Apps can no longer reach it.','trash-restore':'Restored from Trash.','trash-purge':'Deleted permanently.'
 }
+/** License timeline wording, the same as license-admin (license-admin/src/views.js EVENTS). */
+export const licenseEvents:Record<string,string>={issued:'Issued',invited:'Code issued',redeemed:'Redeemed',extend:'Extended',revoke:'Revoked',release:'Device released',cancel:'Code canceled'}
 /** Audit log wording. */
 export const actions:Record<string,string>={
  'app-archive':'Archive app','app-restore':'Restore app','app-delete':'Delete app','app-purge':'Erase app permanently','sync-link':'Change sync link','license-api':'License admin API',
