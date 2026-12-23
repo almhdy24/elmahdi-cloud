@@ -1,6 +1,6 @@
 # API reference (current behaviour)
 
-Base: `https://api.almhdy24.com`. Nothing is deployed yet; contracts may still change. Times are UTC epoch seconds; Khartoum (UTC+2, no DST) is a display concern for clients.
+Base: `https://api.almhdy24.com`. Production is live and used by Waraqatak 1.6.2: changes to routes, fields and error codes are additive only. Times are UTC epoch seconds; Khartoum (UTC+2, no DST) is a display concern for clients.
 
 ## Envelope
 

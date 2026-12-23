@@ -51,7 +51,7 @@ Verify per domain; the screenshot was for `almhdy24.com` and the API/panel subdo
 
 ## Hard rules
 
-1. **Never deploy, never touch production, never use live credentials.** Nothing in this repo has been deployed. Keep it that way.
+1. **Never deploy, never touch production, never use live credentials.** Production is live: `api.almhdy24.com` serves the Waraqatak apps (`waraqatak`, `waraqatak-windows`, version 1.6.2) with real users. Every change to a public route, field or error code must be **additive** (new optional fields, new routes, new codes); never rename or remove one an installed app may use. Deploying is the owner's job, with the checklist in `docs/SYNC_RELAY.md`.
 2. Never commit secrets: `.env`, signing keys, API keys, SQLite files, backups, snapshots. Check `git status` before every commit.
 3. Do not change an API request/response contract silently. If you must, update the API doc and the tests in the same commit.
 4. `Dialog.vue`, `Grid.vue`, `Scopes.vue` and `api.ts` exports are used by **all 15 pages**, including pages you may not be touching. Change them **additively** (new optional props, new exports). Do not rename or remove existing exports/props. After any change to them, grep every page for usages.

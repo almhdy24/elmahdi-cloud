@@ -1,6 +1,6 @@
 # Handoff
 
-Flow: **Codex implements** (this document, `UI-REDESIGN.md`, `DISK-USAGE.md`) then **Claude Code verifies** (`REVIEW-CHECKLIST.md`). One owner, personal use. Nothing is deployed to production.
+Flow: **Codex implements** (this document, `UI-REDESIGN.md`, `DISK-USAGE.md`) then **Claude Code verifies** (`REVIEW-CHECKLIST.md`). One owner, personal use. Production is live (Waraqatak 1.6.2 uses the API): API changes must be additive, see `AGENTS.md` rule 1.
 
 ## State before this task (Codex's last report, 19 Dec 2026)
 
