@@ -91,7 +91,7 @@ export const errors:Record<string,string>={
  schema_mismatch:'The app uses another sync data version. Update the app.',clock_skew:'The device clock is wrong by more than 5 minutes. Fix the date and time on the device.',
  bad_signature:'The device signature did not match. The request was refused.',replayed_request:'The same signed request was sent twice. The copy was refused.',
  unknown_device:'This device is not linked to the sync group.',device_revoked:'This device was unlinked from its sync group.',not_admin:'Only an admin device of the group can do this.',
- licence_required:'Sync needs an active licence or trial on the device.',hello_required:'The device must check its licence again (it says hello and retries).',
+ licence_required:'Sync needs an active license or trial on the device.',hello_required:'The device must check its license again (it says hello and retries).',
  sync_linked:'This app is linked: retention and quotas are set on the app it joins.',invalid_sync_link:'This link is not allowed: an app cannot link to itself, and a linked app cannot be the target of another link or have links to it.',
  sync_link_in_use:'Not possible yet: the app has sync groups of its own, or devices of it are still linked in the other app (tick to unlink them too).',invalid_group:'The sync group id is not valid.',group_mismatch:'The request belongs to another sync group.',
  group_exists:'This sync group already exists.',group_quota:'The sync storage quota is full. Raise it in Sync, or lower the retention.',device_cap:'The sync group already has the maximum number of devices.',

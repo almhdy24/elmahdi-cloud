@@ -68,5 +68,5 @@ final appBase = Uri.parse(
   'https://api.almhdy24.com/api/v1/projects/${project}/envs/${env}/apps/${app}/',
 );
 // X-Project-Key: a public key of this app that holds sync.use.
-// X-Installation-Key: the installation key used for the licence check.`
+// X-Installation-Key: the installation key used for the license check.`
 }

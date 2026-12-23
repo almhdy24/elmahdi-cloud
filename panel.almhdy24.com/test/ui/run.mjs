@@ -718,6 +718,8 @@ for(const fx of ['full.json','no-apps.json']){
   ok(api.describeAction(raw)===want,'C2: audit label for '+raw+': '+api.describeAction(raw))
  for(const a of ['app-archive','app-restore','app-delete','app-purge','sync-link','key-label'])ok(typeof labels.done[a]==='string'&&labels.done[a]!=='Saved.','C2: toast for '+a)
  ok(labels.licenseEvents.invited==='Code issued'&&labels.licenseEvents.extend==='Extended'&&/licenseEvents\[r\.action\]/.test(src('pages/Licenses.vue')),'C3: license events use license-admin wording')
+ for(const f of ['messages.ts','sync.ts','pages/Sync.vue'])ok(!/(?<![A-Za-z_])[Ll]icences?(?![A-Za-z_])/.test(src(f)),'C4: UI text says license in '+f)
+ ok(/licence_required:/.test(src('messages.ts')),'C4: the API code licence_required is kept')
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 await server.close()

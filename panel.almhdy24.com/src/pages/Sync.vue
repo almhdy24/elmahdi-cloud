@@ -54,7 +54,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
 </section>
 <template v-else>
  <InlineBanner tone="info">The relay forwards encrypted batches between the devices of one business. It cannot read them: it sees only group and device ids, sizes and times. A device needs a public key with <code>sync.use</code>; turning the scope on in Apps never changes keys you already issued.</InlineBanner>
- <InlineBanner v-if="!licensesOn" tone="warn">Licenses are off in this environment, so no device can create or join a sync group (the relay checks the licence or trial of the installation). Turn Licenses on in Project settings.</InlineBanner>
+ <InlineBanner v-if="!licensesOn" tone="warn">Licenses are off in this environment, so no device can create or join a sync group (the relay checks the license or trial of the installation). Turn Licenses on in Project settings.</InlineBanner>
  <label v-if="apps.length>1">App<select v-model="app" aria-label="App"><option v-for="a in apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
  <p v-if="ss.problem" class="warning" role="alert">{{ss.problem}} <button type="button" @click="loadSync(app)">Retry</button></p>
  <div v-if="!ss.loaded&&!ss.problem" class="page-skeleton"><Skeleton :lines="3" height="48px"/></div>
@@ -78,7 +78,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
 
   <section class="ui-card" aria-labelledby="sy-link" data-test="sync-link"><h2 id="sy-link" class="ui-card-title">Sync link</h2>
    <template v-if="linked">
-    <p>Devices of <bdi dir="auto">{{appName}}</bdi> join the sync groups of <strong><bdi dir="auto">{{nameOf(ss.link.host!)}}</bdi></strong>. Groups, retention and quotas below are that app's; switches, keys, licences and usage stay this app's own. Either app's switches can stop these devices.</p>
+    <p>Devices of <bdi dir="auto">{{appName}}</bdi> join the sync groups of <strong><bdi dir="auto">{{nameOf(ss.link.host!)}}</bdi></strong>. Groups, retention and quotas below are that app's; switches, keys, licenses and usage stay this app's own. Either app's switches can stop these devices.</p>
     <p class="hint">{{ss.link.ownDevices}} device{{ss.link.ownDevices===1?'':'s'}} of this app {{ss.link.ownDevices===1?'is':'are'}} linked there now.</p>
     <div class="actions"><button type="button" class="danger-action" :disabled="busy" @click="openUnlink">Remove link…</button></div>
    </template>
@@ -134,7 +134,7 @@ const removeLink=(pw:string)=>change('sync-link',{app:app.value,host:null,revoke
 <Dialog v-if="editing==='stop'" title="Turn sync off now?" tone="danger" confirm="Turn sync off" :submit="stopNow" @close="editing=''"
  description="Devices stop syncing at once, through the relay and on the local network. Nothing is deleted: turning it on again continues where it stopped."/>
 <Dialog v-if="editing==='link'" title="Link sync to another app?" confirm="Link" password :submit="saveLink" @close="editing=''"
- description="Devices of this app will join the sync groups of the app you choose, in this environment only. Each app keeps its own key, licence, switches and usage. This app must have no sync group of its own.">
+ description="Devices of this app will join the sync groups of the app you choose, in this environment only. Each app keeps its own key, license, switches and usage. This app must have no sync group of its own.">
  <label>Join the groups of<select v-model="linkForm.host" aria-label="Host app" required><option v-for="a in hosts" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
 </Dialog>
 <Dialog v-if="editing==='unlink'" title="Remove the sync link?" tone="danger" confirm="Remove link" password :submit="removeLink" @close="editing=''"
