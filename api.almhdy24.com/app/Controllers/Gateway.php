@@ -258,7 +258,15 @@ final class Gateway extends BaseController
             $this->refusedApp=$app;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             if ($service==='sync') return $this->sync($p,$app,$slug,$part);
-            $this->limit('public',120);
+            // B6: behind a carrier or office NAT many phones share one address. With an installation key the limit is that
+            // installation's (120 a minute) and the address only has a 10 times higher guard; without one, 120 per address.
+            $installation=$this->request->getHeaderLine('X-Installation-Key');
+            if (preg_match('/^[a-f0-9]{64}$/D',$installation)===1) {
+                $this->limit('public-guard',1200);
+                Budget::check($this->projects->root,'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
+            } else {
+                $this->limit('public',120);
+            }
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $in = $this->request->getMethod()==='GET' ? ['op'=>'list']+$this->request->getGet() :
@@ -387,7 +395,13 @@ final class Gateway extends BaseController
                 return $licenses->access($subject,$key,$fp,$slug);
             }
             if ($service==='auth') {
-                $this->limit('identity',12);
+                // B6: refresh is frequent and harmless to repeat, so it does not share the sign-in budget. Account calls get 30 a
+                // minute per address (shared addresses); sign-in keeps its limit of 10 a minute per account, from any address.
+                if ($part==='refresh') {
+                    $this->limit('identity-refresh',120);
+                } else {
+                    $this->limit('identity',30);   // sign-in also has its per-account limit (login-email, below)
+                }
                 if ($part==='register') {
                     Fault::check(!in_array('closed_registration',$p['services'],true),'registration_closed',403);
                     Budget::check($this->projects->root,'registration',$p['id'],15);
