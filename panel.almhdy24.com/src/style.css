@@ -465,7 +465,7 @@ aside{position:fixed;inset-inline-start:0;display:flex;flex-direction:column;ove
 aside nav a{display:flex;align-items:center;gap:var(--space-4);min-block-size:40px;padding-block:0;padding-inline:20px var(--space-4);margin:0;margin-inline-end:var(--space-3);border:0;border-radius:0;border-start-end-radius:var(--radius-control);border-end-end-radius:var(--radius-control);color:var(--text);font-size:var(--type-body);line-height:20px;font-weight:400}
 aside nav a:hover{background:var(--hover)}
 aside nav a.router-link-active,.more-nav a.router-link-active{background:var(--accent-soft);color:var(--accent-ink);font-weight:500}
-aside nav small{display:block;margin:var(--space-4) 0 var(--space-1);padding:0 20px;border:0;font-size:var(--type-small);line-height:16px;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:.2px}
+aside nav small{display:block;margin-block:var(--space-3) var(--space-1);padding:0 20px;border:0;font-size:var(--type-small);line-height:16px;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:.2px}
 aside nav small:first-child{margin-block-start:var(--space-1)}
 
 /* Workspace and resource surfaces */
@@ -692,8 +692,8 @@ dialog.palette li[aria-selected=true]{background:var(--accent-soft);color:var(--
  .phone-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;inset-block-end:0;padding-block-end:env(safe-area-inset-bottom);z-index:5;background:var(--surface-2);border-block-start:1px solid var(--line);padding-block:0 env(safe-area-inset-bottom);align-items:stretch;min-block-size:var(--tab-height);box-shadow:none}
  .phone-tabs a,.phone-tabs button{display:flex;align-items:center;border:0;flex-direction:column;justify-content:center;gap:var(--space-1);min-block-size:var(--tab-height);padding:var(--space-3) var(--space-1) var(--space-4);font-size:var(--type-small);line-height:16px;font-weight:500;letter-spacing:.5px;color:var(--muted);background:transparent;box-shadow:none;border-radius:0}
  .phone-tabs a:hover,.phone-tabs button:hover{background:transparent}
- .phone-tabs a[aria-current=page],.phone-tabs button[aria-expanded=true]{background:transparent;box-shadow:none;color:var(--text)}
- .phone-tabs a[aria-current=page] .tab-ind,.phone-tabs button[aria-expanded=true] .tab-ind{background:var(--accent-soft);color:var(--accent-ink)}
+ .phone-tabs a[aria-current=page],.phone-tabs button:is([aria-expanded=true],[aria-current=true]){background:transparent;box-shadow:none;color:var(--text)}
+ .phone-tabs a[aria-current=page] .tab-ind,.phone-tabs button:is([aria-expanded=true],[aria-current=true]) .tab-ind{background:var(--accent-soft);color:var(--accent-ink)}
  button:not(.icon-btn):not(.copy-mini),.ui-btn{min-block-size:48px}
  #shell .phone-tabs a,#shell .phone-tabs button{min-block-size:var(--tab-height)}
  .ui-seg button{min-block-size:48px;padding-inline:var(--space-2)}

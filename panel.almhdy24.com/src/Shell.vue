@@ -50,6 +50,19 @@ watch([()=>view.value,()=>ctx.section],()=>{
 const updated=computed(()=>clock(lastRefresh.value))
 const tabs:Record<string,string>={overview:'Overview',apps:'Apps',config:'Config',activity:'Activity'}
 const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'General',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
+const moreSelected=computed(()=>moreGroups.value.some(g=>g.items.includes(ctx.section==='objects'?'storage':ctx.section)))
+const sidebar=ref<HTMLElement>()
+function revealDestination(){
+ const panel=sidebar.value
+ const active=panel?.querySelector<HTMLElement>('a.router-link-active')
+ if(!panel?.clientHeight||!active)return
+ const bounds=panel.getBoundingClientRect(),item=active.getBoundingClientRect()
+ if(item.top<bounds.top)panel.scrollTop+=item.top-bounds.top
+ else if(item.bottom>bounds.bottom)panel.scrollTop+=item.bottom-bounds.bottom
+}
+watch([()=>route.fullPath,()=>ctx.section,()=>ctx.project,()=>ctx.env],revealDestination,{flush:'post'})
+onMounted(()=>{revealDestination();window.addEventListener('resize',revealDestination)})
+onBeforeUnmount(()=>window.removeEventListener('resize',revealDestination))
 const pageFailed=ref(false)
 router.onError(()=>{pageFailed.value=true})
 function retryPage(){window.location.reload()}
@@ -139,7 +152,7 @@ function skip(){document.getElementById('page')?.focus()}
    </div>
   </header>
  </div>
- <aside>
+ <aside ref="sidebar">
   <nav v-if="ctx.project&&ctx.env" aria-label="Platform sections">
    <template v-for="g in menu" :key="g.name">
     <small v-if="g.name">{{g.name}}</small>
@@ -190,7 +203,7 @@ function skip(){document.getElementById('page')?.focus()}
  </main>
  <nav class="phone-tabs" aria-label="Quick navigation" v-if="view">
   <RouterLink v-for="(title,k) in tabs" :key="k" :to="link(k)"><span class="tab-ind"><NavIcon :name="k"/></span>{{title}}</RouterLink>
-  <button :aria-expanded="sheet==='more'" @click="sheet='more'"><span class="tab-ind"><NavIcon name="more"/></span>More</button>
+  <button :aria-current="moreSelected?'true':undefined" :aria-expanded="sheet==='more'" @click="sheet='more'"><span class="tab-ind"><NavIcon name="more"/></span>More</button>
  </nav>
  <Dialog v-if="sheet==='more'" title="More" @close="sheet=''">
   <nav aria-label="All pages" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
