@@ -26,10 +26,12 @@ jobs:
         run: for f in $(git ls-files 'api.almhdy24.com/app/*.php' 'api.almhdy24.com/*.php' 'test/*.php'); do php -l "$f" >/dev/null || exit 1; done
       - name: All PHP suites (SQLite console database)
         run: |
+          failed=""
           for f in test/*.php; do
             case "$(basename "$f" .php)" in sync-support|licensing-fixture) continue;; esac
-            echo "== $f"; php "$f" || exit 1
+            echo "== $f"; php "$f" || failed="$failed $f"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
   php-mariadb:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -63,10 +65,12 @@ jobs:
       - name: All PHP suites (MariaDB console database)
         # sync-relay holds one SQLite-only assertion (docs/AUDIT/REVIEW-2026-12-23.md, B8); it runs in php-sqlite.
         run: |
+          failed=""
           for f in test/*.php; do
             case "$(basename "$f" .php)" in sync-support|licensing-fixture|sync-relay) continue;; esac
-            echo "== $f"; php "$f" || exit 1
+            echo "== $f"; php "$f" || failed="$failed $f"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
   license-admin:
     runs-on: ubuntu-latest
     defaults:

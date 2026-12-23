@@ -43,20 +43,23 @@ try {
     verify($s===200 && $j['status']==='online','liveness unchanged');
     [$s,$j]=$get('/api/v1/health/ready');
     verify($s===200 && $j===['ok'=>true,'status'=>'ready'],'ready '.json_encode($j));
-    // The console database goes missing: liveness still answers, readiness fails once the short cache expires.
-    rename($root.'control.sqlite',$root.'control.moved');
+    // The console database goes missing (SQLite) or the data folder becomes read-only (a MySQL console database cannot be
+    // removed from here): liveness still answers, readiness fails once the short cache expires.
+    $mysql=Control::configured()!==null;
+    if ($mysql) { @unlink($root.'ready.cache'); chmod($root,0500); } else rename($root.'control.sqlite',$root.'control.moved');
     usleep(3200000);
     [$s,$j,$raw]=$get('/api/v1/health/ready');
     verify($s===503 && $j===['ok'=>false,'status'=>'unavailable'],'not ready without the console database '.$raw);
     verify(!str_contains($raw,'control') && !str_contains($raw,'sqlite'),'no details');
     [$s]=$get('/api/v1/health');
     verify($s===200,'liveness stays cheap');
-    rename($root.'control.moved',$root.'control.sqlite');
+    if ($mysql) chmod($root,0700); else rename($root.'control.moved',$root.'control.sqlite');
     usleep(3200000);
     [$s]=$get('/api/v1/health/ready');
     verify($s===200,'ready again');
     echo "PASS health: /health stays cheap, /health/ready checks the console database and folder, 503 without details\n";
 } finally {
+    @chmod($root,0700);
     if ($server) { proc_terminate($server); proc_close($server); }
     $rm=function (string $d) use (&$rm) { foreach (scandir($d) as $f) { if ($f==='.'||$f==='..') continue; $p="$d/$f"; is_dir($p)&&!is_link($p) ? $rm($p) : unlink($p); } rmdir($d); };
     $rm($tmp);
