@@ -22,7 +22,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `files/{id}` | GET | none, signed or public | signed links last 5 minutes |
 | `events` | POST | `events.write` | up to 25 names per call, 40 distinct per day |
 | `mail` | POST | `mail.send` | server keys only |
-| `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
+| `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number; a Flutter `1.6.2+38` is accepted and stored as `1.6.2`) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
 | `feedback/{send,attach,mine}` | POST (`mine` also GET) | `feedback.write` | public key only, `X-Installation-Key` required, optional `Authorization` links the account; bug reports and ideas with up to 3 attachments. See `docs/FEEDBACK.md` |
 | `backup/{put,list,get,delete}` | POST (`list`, `get` also GET) | `backup.use` | public key plus `Authorization: Bearer` (auth service); per-account opaque backups, versions, quotas. See `docs/APP-BACKUP.md` |

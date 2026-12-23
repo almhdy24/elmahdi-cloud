@@ -53,6 +53,15 @@ final class Flags
         Fault::check(is_string($v) && (!$v || preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v)), 'invalid_version');
     }
 
+    /**
+     * C13: Flutter reports `1.6.2+38` (version plus build number). The build part is dropped so rules, the update gate and crash
+     * folding see `1.6.2`. Anything that is not a dotted number with an optional `+build` is returned unchanged for the usual check.
+     */
+    public static function coreVersion(mixed $v): mixed
+    {
+        return is_string($v) && preg_match('/^(\d{1,6}(?:\.\d{1,6}){0,3})\+[A-Za-z0-9.-]{1,32}$/D',$v,$m) ? $m[1] : $v;
+    }
+
     /** Compares dotted versions as four numbers, so "2.0" equals "2.0.0" (PHP's version_compare says "2.0" < "2.0.0"). */
     public static function older(string $version,string $than): bool
     {
@@ -67,6 +76,7 @@ final class Flags
      */
     public static function gate(object $values, string $version): array
     {
+        $version=(string)self::coreVersion($version);
         $v=(array)$values;
         $min=is_string($v['min_version'] ?? null) && preg_match('/^\d{1,6}(\.\d{1,6}){0,3}$/D',$v['min_version']) ? $v['min_version'] : '';
         return [
@@ -80,7 +90,7 @@ final class Flags
     public static function resolve(string $id, string $body, array $context): object
     {
         $platform = $context['platform'] ?? '';
-        $version = $context['version'] ?? '';
+        $version = self::coreVersion($context['version'] ?? '');
         $install = Fault::text($context['installation'] ?? '',96,true);
         self::platform($platform);
         self::version($version);
