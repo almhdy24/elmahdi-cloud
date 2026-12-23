@@ -109,15 +109,40 @@ final class SqliteDatabase implements DatabaseAdapter
         if ($this->feed) return;
         $this->db->query('CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,collection TEXT NOT NULL,id TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL)');
         $this->db->query('CREATE INDEX IF NOT EXISTS change_feed ON changes(collection,subject,seq)');
+        $this->db->query('CREATE INDEX IF NOT EXISTS change_doc ON changes(collection,id,seq)');
+        if (!$this->db->has('table','change_meta')) {
+            // Once per store (A4). The horizon is the highest sequence a client may have missed a deletion at: the old feed
+            // pruned every row older than 30 days, so a cursor below its oldest surviving row (or, with no rows, below the last
+            // sequence ever handed out) could have missed one. Then every live document without a row gets one, so a new or
+            // reset client receives it.
+            $this->db->query('CREATE TABLE change_meta(name TEXT PRIMARY KEY,value INTEGER NOT NULL)');
+            $oldest=$this->db->one('SELECT min(seq) n FROM changes')['n'];
+            $issued=$this->db->has('table','sqlite_sequence') ? (int)($this->db->one("SELECT seq FROM sqlite_sequence WHERE name='changes'")['seq'] ?? 0) : 0;
+            $this->db->query("INSERT INTO change_meta VALUES('horizon',?)",[$oldest===null ? $issued : max(0,(int)$oldest-1)]);
+            $this->db->query('INSERT INTO changes(collection,id,subject,created) SELECT d.collection,d.id,d.subject,? FROM documents d
+                WHERE NOT EXISTS (SELECT 1 FROM changes c WHERE c.collection=d.collection AND c.id=d.id) ORDER BY d.collection,d.id',[time()]);
+        }
         $this->feed=true;
+    }
+
+    private function horizon(): int
+    {
+        return (int)($this->db->one("SELECT value FROM change_meta WHERE name='horizon'")['value'] ?? 0);
     }
 
     private function record(string $collection,string $id,?string $subject): void
     {
         if ($subject===null) return;
         $this->db->query('INSERT INTO changes(collection,id,subject,created) VALUES(?,?,?,?)',[$collection,$id,$subject,time()]);
-        // Tombstones are kept 30 days. A client that was away longer is told to start over.
-        $this->db->query('DELETE FROM changes WHERE created<?',[time()-30*86400]);
+        // At most hourly, rows older than 30 days that are superseded by a newer row of the same document are dropped (A4).
+        // The newest row of every document is kept, tombstones included (about 100 bytes each), so a client starting from 0
+        // always receives every live document, and a returning client always learns about a deletion. Tombstones are not
+        // pruned on purpose: a pruned tombstone needs a reset horizon, and any horizon above a live row would reset a new
+        // client paging from 0 on its second page, again and again.
+        $now=time();
+        if ($now-(int)($this->db->one("SELECT value FROM change_meta WHERE name='pruned'")['value'] ?? 0)<3600) return;
+        $this->db->query("INSERT INTO change_meta VALUES('pruned',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",[$now]);
+        $this->db->query('DELETE FROM changes WHERE created<? AND seq<(SELECT max(x.seq) FROM changes x WHERE x.collection=changes.collection AND x.id=changes.id)',[$now-30*86400]);
     }
 
     /** Offline sync: what changed after a sequence number, deletions as tombstones, one entry per document. */
@@ -128,8 +153,9 @@ final class SqliteDatabase implements DatabaseAdapter
         Fault::check($after!==false && $after>=0 && $limit>=1 && $limit<=100,'invalid_limit');
         $scope=$this->subject!==null?' AND c.subject=?':'';
         $args=$this->subject!==null?[$name,$this->subject]:[$name];
-        $oldest=$this->db->one('SELECT min(seq) n FROM changes')['n'];
-        $reset=$after>0 && $oldest!==null && $after<$oldest-1;
+        // Only stores migrated from the old feed (which pruned every row after 30 days) have a horizon; every row kept or
+        // backfilled lies above it, so a client paging from 0 is never reset. Below it a deletion may have been missed.
+        $reset=$after>0 && $after<$this->horizon();
         $rows=$this->db->rows("SELECT c.seq,c.id,d.revision,d.data FROM changes c LEFT JOIN documents d ON d.id=c.id AND d.collection=c.collection
             WHERE c.collection=?$scope AND c.seq>? AND c.seq=(SELECT max(seq) FROM changes x WHERE x.collection=c.collection AND x.id=c.id)
             ORDER BY c.seq LIMIT ".($limit+1),[...$args,$after]);
