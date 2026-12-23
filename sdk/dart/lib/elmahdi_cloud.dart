@@ -253,11 +253,15 @@ final class CloudLicenses {
     try {
       return LicenseAccess._(await _post('redeem', {'code': code, 'name': deviceName}, accessToken,
           key == null ? const {} : {'Idempotency-Key': key}));
-    } on CloudError catch (e) {
+    } on CloudError catch (e, stack) {
       if (e.code != 'invalid_invite') rethrow;
-      final access = await check(accessToken: accessToken);
-      if (access.grants.isNotEmpty) return access;
-      rethrow;
+      // Only a working check() may turn invalid_invite into success; if it fails for any reason (network, 5xx, a reply
+      // that cannot be read), the person still sees the original invalid_invite, not an unrelated error.
+      try {
+        final access = await check(accessToken: accessToken);
+        if (access.grants.isNotEmpty) return access;
+      } catch (_) {}
+      Error.throwWithStackTrace(e, stack);
     }
   }
 

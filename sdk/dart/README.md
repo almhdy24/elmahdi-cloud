@@ -240,4 +240,5 @@ server answers `invalid_event` (422) to an event with properties. Plain events a
 
 `CloudLicenses.redeem` is now safe to retry after a network error: it sends an `Idempotency-Key` derived from the code and the
 installation (or account), and on `invalid_invite` it checks the license before throwing, so a code this installation already
-redeemed is not reported as wrong. No change is needed in the app.
+redeemed is not reported as wrong. No change is needed in the app. (2.4.1: if that check itself fails, the original
+`invalid_invite` is still what the app receives.)

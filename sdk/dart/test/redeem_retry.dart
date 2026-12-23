@@ -35,5 +35,26 @@ Future<void> main() async {
   // A code that really is wrong still fails, after the check finds no license.
   redeemed = false;
   try { await app.redeem('lic_${'e' * 48}'); check(false, 'a wrong code fails'); } on CloudError catch (e) { check(e.code == 'invalid_invite', 'wrong code keeps its error'); }
-  print('PASS redeem retry: idempotency key from code and installation, check before invalid_invite');
+  // The fallback check() failing (503, a reply that cannot be read, a network error) must not hide invalid_invite.
+  for (final broken in <http.Response Function()>[
+    () => http.Response('{"ok":false,"code":"unavailable"}', 503),
+    () => http.Response('{"ok":true,"features":[],"server_time":1}', 200),   // no grants: LicenseAccess cannot be built
+    () => throw http.ClientException('connection reset'),
+  ]) {
+    final flaky = MockClient((r) async {
+      final part = r.url.path.split('/licenses/').last;
+      if (part == 'redeem') return http.Response(jsonEncode({'ok': false, 'code': 'invalid_invite'}), 403);
+      return broken();
+    });
+    final c = CloudLicenses(project: 'demo', app: 'demo', publicKey: pub, installationKey: inst, client: flaky);
+    try {
+      await c.redeem(code);
+      check(false, 'must fail');
+    } on CloudError catch (e) {
+      check(e.code == 'invalid_invite' && e.status == 403, 'invalid_invite kept when check() fails, got ${e.code}');
+    } catch (e) {
+      check(false, 'invalid_invite replaced by $e');
+    }
+  }
+  print('PASS redeem retry: idempotency key from code and installation, check before invalid_invite, a failing check never hides invalid_invite');
 }
