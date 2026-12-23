@@ -62,6 +62,14 @@ try {
     $json=['Content-Type'=>'application/json','X-Project-Key'=>$key,'X-Installation-Key'=>str_repeat('ab',32)];
     $junk=['X-Sync-Group'=>sync_id(),'X-Sync-Device'=>sync_id(),'X-Sync-Timestamp'=>(string)(int)floor(microtime(true)*1000),
         'X-Sync-Nonce'=>SyncEnvelope::b64u(random_bytes(16)),'X-Sync-Signature'=>SyncEnvelope::b64u(random_bytes(64))];
+    // Config and installation checks need neither the environment store nor disk budget calculations.
+    $store=$root.$pid.'_books.sqlite';
+    rename($store,$store.'.away');
+    verify($http($A.'config','',$json,'GET')[0]===200,'config independent of storage');
+    verify($http($A.'licenses/check','{}',$json)[0]===200,'tokenless check independent of storage');
+    rename($store.'.away',$store);
+
+    $seed('requests',0);
     // 1. A flood of junk, unsigned sync calls, more than the whole daily allowance.
     $codes=[];
     for ($i=0;$i<$daily+20;$i++) { [$s,$j]=$http($A.'sync/hello','{}',$junk+$json); $codes[$j['code'] ?? $s]=($codes[$j['code'] ?? $s] ?? 0)+1; }

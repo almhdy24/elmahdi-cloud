@@ -67,7 +67,7 @@ final class Gateway extends BaseController
         return $this->response->setStatusCode(404)->setJSON(['ok'=>false,'code'=>'not_found','message_key'=>'not_found']);
     }
 
-    private function run(callable $work, bool $exclusive = false)
+    private function run(callable $work, bool $exclusive = false, bool $storage = true)
     {
         umask(0077);
         header_remove('X-Powered-By');
@@ -90,7 +90,7 @@ final class Gateway extends BaseController
             $fake=PHP_SAPI==='cli-server' ? getenv('EC_TEST_PROVIDER') : false;
             if (is_string($fake) && $fake!=='' && is_file($fake)) $http=require $fake;
             $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],$http);
-            StorageBudget::apply($this->projects->db);
+            if ($storage) StorageBudget::apply($this->projects->db);
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
@@ -256,7 +256,11 @@ final class Gateway extends BaseController
 
     public function appClient(string $project,string $env,string $slug,string $service,string $part='')
     {
-        return $this->run(function () use ($project,$env,$service,$part,$slug) {
+        $token = $this->request->getHeaderLine('Authorization');
+        $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
+        $licenseRead=$service==='licenses' && $part==='check' && $token==='';
+        $storage=!$licenseRead && !in_array($service,['config','flags'],true);
+        return $this->run(function () use ($project,$env,$service,$part,$slug,$licenseRead,$token) {
             $p = $this->projects->find($project,$env);
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
@@ -336,11 +340,9 @@ final class Gateway extends BaseController
                 Fault::check($kind==='server','server_only',403);
                 return (new TransactionalMail($this->projects->db,$vault,$transport,$this->auth['sign']))->send($app,$in);
             }
-            $db = $this->projects->storeFor($p,$app,'auth');
+            $db = $licenseRead ? null : $this->projects->storeFor($p,$app,'auth');
             $key=$this->request->getHeaderLine('X-Installation-Key');
             $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
-            $token = $this->request->getHeaderLine('Authorization');
-            $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
             if ($service==='push') {
                 // Public keys only: a server key has no installation and nothing to register.
                 Fault::check($kind==='public','denied',403);
@@ -492,7 +494,7 @@ final class Gateway extends BaseController
                 $out['query'] = '?expires='.$expires.'&sig='.hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$out['id'].'/'.$expires,$this->auth['sign']);
             }
             return $out;
-        });
+        },storage:$storage);
     }
 
     /**
