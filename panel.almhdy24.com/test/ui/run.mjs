@@ -730,6 +730,24 @@ for(const fx of ['full.json','no-apps.json']){
  ok(/<summary>Show the Dart code<\/summary><CodeSnippet lang="dart" label="Check or redeem a license"/.test(src('pages/Licenses.vue'))&&/:secondary="\['Features','Devices'\]"/.test(src('pages/Licenses.vue')),'C8: Licenses code behind a disclosure, long columns secondary on phones')
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
+// D5 to D9: Analytics shows actives, uniques, retention and the funnel when the report carries insights, and stays as before without.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const rep={...(raw.report||{}),from:'2026-12-01',to:'2026-12-10',today:'2026-12-23',minimum:'2026-11-24',app:'',offset:0,more:false,rows:[],environments:[],daily:[],event:'',
+  events:[{name:'app_open',total:1200,latest:'2026-12-10'},{name:'purchase',total:4,latest:'2026-12-01'}]}
+ raw.report={...rep,insights:{active:[{day:'2026-12-01',active:10,new:10},{day:'2026-12-02',active:4,new:0}],uniques:[{name:'app_open',uniques:1010},{name:'purchase',uniques:4}],
+  props:[],versions:[],retention:[{day:'2026-12-01',size:10,d1:4,d7:2},{day:'2026-12-22',size:5,d1:null,d7:null}],funnel:[]}}
+ const r=await renderObj(comps.analytics,'analytics',raw);check('analytics with insights',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/Active installations/.test(t)&&/4 active \(2026-12-02\)/.test(t)&&/New in this period 10/.test(t),'D6: daily actives')
+ ok(/Unique installations/.test(t)&&/1010/.test(t),'D6: unique installations column')
+ ok(/Retention/.test(t)&&/40%/.test(t)&&/20%/.test(t)&&/Not yet/.test(t),'D8: retention with not-yet cohorts')
+ ok(/Funnel/.test(t)&&/Step 1/.test(t)&&/Show funnel/.test(t),'D8: funnel builder')
+ raw.report=rep
+ const old=await renderObj(comps.analytics,'analytics',raw);check('analytics without insights',old)
+ ok(!/Active installations|Retention|Unique installations/.test(old.html),'no insights sections before the migration')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

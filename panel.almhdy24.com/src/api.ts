@@ -16,7 +16,10 @@ export interface License {id:string;label:string;subject:string|null;features:st
 export interface TrialSetting {app:string;enabled:boolean;days:number;features:string[]}
 export interface Trial {id:string;app:string;device:string;hardware:boolean;subject:string|null;features:string[];started:number;expires:number;status:string}
 export interface Metrics {requests:number;events:number;ai:number;cost:number;failures:number;input:number;output:number}
-export interface Report {event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
+/** Event insights (D5 to D8), present once the server has the tables. */
+export interface Insights {active:{day:string;active:number;new:number}[];uniques:{name:string;uniques:number}[];props:{prop:string;value:string;count:number}[];
+ versions:{version:string;count:number}[];retention:{day:string;size:number;d1:number|null;d7:number|null}[];funnel:{name:string;count:number}[]}
+export interface Report {insights?:Insights;event:string;daily:{day:string;app:string;count:number}[];from:string;to:string;today:string;minimum:string;app:string;offset:number;more:boolean;rows:(Metrics&{app:string;day:string})[];events:{name:string;total:number;latest:string}[];environments:(Metrics&{env:string})[]}
 export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:string}>
 export interface MailConfig {app:string;provider:string;sender:string;per_minute:number;retries:number;templates:Templates}
 export interface View {
