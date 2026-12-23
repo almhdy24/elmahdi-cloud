@@ -307,3 +307,9 @@ CREATE TABLE IF NOT EXISTS ev_firsts (
  pid VARCHAR(64) NOT NULL, app VARCHAR(40) NOT NULL, inst CHAR(64) NOT NULL, name VARCHAR(40) NOT NULL, day CHAR(10) NOT NULL,
  PRIMARY KEY (pid, app, inst, name), KEY ev_firsts_day (pid, app, name, day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Owner alerts (added 23 Dec 2026, migrations/2026-12-23-owner-alerts.mysql.sql).
+CREATE TABLE IF NOT EXISTS owner_alerts (
+ name VARCHAR(160) NOT NULL, value VARCHAR(255) NOT NULL, created BIGINT NOT NULL,
+ PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

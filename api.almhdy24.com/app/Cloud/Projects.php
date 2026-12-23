@@ -144,6 +144,7 @@ final class Projects
         Fault::check(is_string($section));
         $report=$section==='analytics' && isset($in['report']);
         $out+=$this->platform()->view($id,$report?'analytics-report':$section);
+        if ($section==='settings') $out['alerts']=['email'=>(new OwnerAlerts($this->db,$this->secret))->email()];
         if (in_array($section,['apps','settings','storage','overview'],true)) $out['storage_budget']=(new StorageBudget($this->db,$this->root))->summary($id);
         if ($report) {
             Fault::check(is_array($in['report']));
@@ -327,6 +328,12 @@ final class Projects
             $p=$this->find($project,$env);
             $budget=new StorageBudget($this->db,$this->root);
             return $action==='storage-budget' ? $budget->summary($p['id']) : $budget->save($p['id'],$in);
+        }
+        if ($action==='alert-settings') {
+            $p=$this->find($project,$env);
+            $saved=(new OwnerAlerts($this->db,$this->secret,$this->http))->save($in);
+            $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'alert-settings',time()]);
+            return $saved;
         }
         if (in_array($action,['disk','disk-settings'],true)) {
             $p=$this->find($project,$env);

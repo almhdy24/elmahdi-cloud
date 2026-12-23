@@ -52,4 +52,11 @@ foreach ($st4 as $one) {
 sort($made);$code=App\Cloud\EventInsights::TABLES;sort($code);
 verify($made===$code,'the migration creates exactly the tables the code uses');
 verify(preg_match_all('/DROP TABLE IF EXISTS (\w+)/',$down4,$dm4)===6 && !array_diff($dm4[1],$code) && !preg_match('/\b(DELETE|TRUNCATE|ALTER)\b/i',$down4),'event rollback drops only its tables');
+// Owner alerts migration (2026-12-23): one additive table, equal to the schema file and the SQLite definition.
+$up5=$strip(file_get_contents($dir.'migrations/2026-12-23-owner-alerts.mysql.sql'));
+$st5=array_values(array_filter(array_map('trim',explode(';',$up5))));
+verify(count($st5)===1 && preg_match('/^CREATE TABLE IF NOT EXISTS owner_alerts\b/',$st5[0]) && !preg_match('/\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|REPLACE|ALTER|RENAME|GRANT)\b/i',$up5),'owner_alerts: one additive statement');
+verify(preg_match('/CREATE TABLE IF NOT EXISTS owner_alerts \(.*?\) ENGINE=InnoDB[^;]*;/s',$full,$m5)===1 && $norm($m5[0])===$norm($st5[0]),'owner_alerts equals the schema file');
+verify($norm($strip(file_get_contents($dir.'migrations/2026-12-23-owner-alerts.rollback.mysql.sql')))==='DROP TABLE IF EXISTS owner_alerts','owner_alerts rollback');
+foreach (['name','value','created'] as $col) verify(str_contains(file_get_contents($dir.'OwnerAlerts.php'),$col),'owner_alerts column '.$col);
 echo "PASS migrations are additive, match control-mysql.sql, rollback is limited\n";

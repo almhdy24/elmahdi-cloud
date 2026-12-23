@@ -48,6 +48,10 @@ function review(){
  if(original.value.quota===f.value.quota && original.value.services.length===f.value.services.length&&!removed.value.length)return save()
  mode.value='save'
 }
+// Owner alerts: an email when an app starts refusing requests (at most once a day per app and reason).
+const alertEmail=ref(data.value.alerts?.email??'')
+watch(()=>data.value.alerts?.email,v=>{alertEmail.value=v??''})
+async function saveAlerts(){await change('alert-settings',{email:alertEmail.value})}
 const quotaMax=computed(()=>fieldMax(data.value.storage_budget?.figures.env_quota_max_mb??20,original.value.quota))
 const trashing=ref<'env'|'project'>()
 const trashTyped=computed(()=>trashing.value==='project'?ctx.project:ctx.project+'/'+ctx.env)
@@ -84,6 +88,10 @@ async function trash(password:string){
  <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>
+<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h">Alerts</h2>
+ <p class="hint">Get an email when an app starts refusing requests: when it reaches its daily limit, or when 500 requests a day are refused because too many came from one address. At most once a day per app and reason. Sent with the project's Resend provider, or SMTP from the server's .env.</p>
+ <form class="tools" @submit.prevent="saveAlerts"><label>Alert email<input type="email" v-model.trim="alertEmail" maxlength="254" autocomplete="email" placeholder="Empty: no alerts"></label><button class="primary" :disabled="busy||alertEmail===(data.alerts?.email??'')">Save alert email</button></form>
+</section>
 <section class="danger-zone">
  <h2 class="danger">Danger zone</h2>
  <p v-if="dirty">Save or discard the form changes first.</p>

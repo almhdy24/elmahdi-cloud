@@ -100,7 +100,10 @@ final class Gateway extends BaseController
                     'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
                 $e = new Fault('unavailable',503);
             }
-            if ($e->getCode()===429 && $this->refusedApp!==null && isset($this->projects)) (new Meter($this->projects->db,$this->refusedApp))->refused($e->getMessage());
+            if ($e->getCode()===429 && $this->refusedApp!==null && isset($this->projects)) {
+                (new Meter($this->projects->db,$this->refusedApp))->refused($e->getMessage());
+                (new \App\Cloud\OwnerAlerts($this->projects->db,$this->auth['sign']))->refused($this->refusedApp,$e->getMessage());
+            }
             if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
             if ($e->getCode()===503) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 3) : 3));
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]

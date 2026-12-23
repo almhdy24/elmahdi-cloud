@@ -24,6 +24,7 @@ export type Templates=Record<'reset'|'verify'|'message',{subject:string;text:str
 export interface MailConfig {app:string;provider:string;sender:string;per_minute:number;retries:number;templates:Templates}
 export interface View {
  storage_budget:StorageBudget|null
+ alerts?:{email:string}
  templates:Templates;email_settings:MailConfig[];suppressed:number
  deliveries:{app:string;purpose:string;provider:string;status:string;attempts:number;created:number;updated:number}[]
  mail_usage:{app:string;status:string;total:number}[]

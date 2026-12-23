@@ -732,6 +732,9 @@ for(const fx of ['full.json','no-apps.json']){
   const r=await renderObj(comps.activity,'activity',raw);check('activity audit filter',r)
   const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
   ok(/Filter activity/.test(r.html)&&/Revoke key · ab12cd34ef56ab78/.test(t)&&/Older/.test(t),'audit: item names, filter and paging')}
+ {const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));raw.alerts={email:'owner@example.com'}
+  const r=await renderObj(comps.settings,'settings',raw);check('settings alerts',r)
+  ok(/Alert email/.test(r.html)&&/owner@example\.com/.test(r.html),'alerts: the address is shown on Settings')}
  ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
 }
 // D5 to D9: Analytics shows actives, uniques, retention and the funnel when the report carries insights, and stays as before without.
