@@ -21,9 +21,29 @@ final class Meter
             [$this->app['pid'],$this->app['slug'],$this->day,$metric,$count,$input,$output,$cost,$failures]);
     }
 
-    public function reserve(string $metric,int $limit,int $estimate=0,?string $route=null): void
+    /**
+     * Licence checks, config and flags: counted on their own `requests.core` counter (capped at the app's daily allowance) and
+     * still shown in `requests`. Other services, or a flood on them, can therefore never use up what these reads need.
+     */
+    public function reserveCore(int $limit): void
     {
-        $this->db->atomic(function () use ($metric,$limit,$estimate,$route) {
+        $this->reserve('requests.core',$limit,0,null,'requests');
+    }
+
+    /** One refused request of this app today, by code (`refused.daily_limit`, `refused.too_many`, ...). Never fails the caller. */
+    public function refused(string $code): void
+    {
+        if (preg_match('/^[a-z_]{1,40}$/D',$code)!==1) return;
+        try {
+            $this->db->atomic(fn()=>$this->add('refused.'.$code,1));
+        } catch (\Throwable) {
+            // Bookkeeping only: the refusal itself is what the client must see.
+        }
+    }
+
+    public function reserve(string $metric,int $limit,int $estimate=0,?string $route=null,?string $also=null): void
+    {
+        $this->db->atomic(function () use ($metric,$limit,$estimate,$route,$also) {
             $row=$this->db->one('SELECT count,cost FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric=?',
                 [$this->app['pid'],$this->app['slug'],$this->day,$metric]);
             $wait=['retry_after'=>86400-time()%86400];   // counters reset at 00:00 UTC
@@ -33,7 +53,8 @@ final class Meter
             }
             $this->add($metric,1,0,0,$estimate);
             if ($route!==null) $this->add('route.'.$route,1,0,0,$estimate);
-            if ($metric==='requests' && (!$row || $row['count']%250===0)) {
+            if ($also!==null) $this->add($also,1);
+            if (($metric==='requests' || $also==='requests') && (!$row || $row['count']%250===0)) {
                 $this->db->query("DELETE FROM usage_daily WHERE rowid IN (SELECT rowid FROM usage_daily WHERE day<? LIMIT 200)",
                     [gmdate('Y-m-d',time()-29*86400)]);
             }

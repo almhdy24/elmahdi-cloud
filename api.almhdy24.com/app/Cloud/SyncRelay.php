@@ -102,9 +102,15 @@ final class SyncRelay
         Fault::check(strlen($body) <= self::bodyLimit($part), 'too_large', 413);
         $in = json_decode($body, true, 8);
         Fault::check(is_array($in) && str_starts_with(ltrim($body), '{'), 'invalid_json', 400);
-        if ($part === 'pair-post') return $this->pairPost($in);
-        if ($part === 'pair-get') return $this->pairGet($in);
+        // The gateway's meter (ctx 'meter', A2) runs only now: unsigned pairing on its own small counter, everything else
+        // after the device signature was accepted, so junk requests never use an app's allowance.
+        $meter = $this->ctx['meter'] ?? null;
+        if ($part === 'pair-post' || $part === 'pair-get') {
+            if ($meter) $meter(false);
+            return $part === 'pair-post' ? $this->pairPost($in) : $this->pairGet($in);
+        }
         [$group, $device, $actor] = $this->authenticate($part, $path, $headers, $body, $in);
+        if ($meter) $meter(true);
         if (in_array($part, self::FRESH, true)) {
             // Licence freshness (contract 8.2.1): the client says hello (which re-checks the licence) and retries once.
             Fault::check($this->now() - (int)$actor['licence_ms'] < $this->limits['licence_ms'], 'hello_required', 428);

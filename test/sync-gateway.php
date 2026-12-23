@@ -150,8 +150,10 @@ try {
     verify($s===204 && str_contains($h['access-control-allow-headers'] ?? '','X-Sync-Signature'),'CORS preflight allows the X-Sync-* headers');
     // Metering: the gateway's request meter, and sync's own counters by size and outcome only.
     $pid=$projects->find('shop','prod')['id'];
-    $req=(int)$control->one("SELECT coalesce(sum(count),0) n FROM usage_daily WHERE pid=? AND app='books' AND metric='requests'",[$pid])['n'];
-    verify($req>=20,'gateway request meter counts sync calls ('.$req.')');
+    // Since A2 (docs/AUDIT/REVIEW-2026-12-23.md) sync has its own counters: signed calls on `sync`, pairing on `sync.pair`,
+    // and neither touches the shared `requests` allowance (here only the trial start and licence calls count there).
+    $metric=fn(string $m)=>(int)$control->one("SELECT coalesce(sum(count),0) n FROM usage_daily WHERE pid=? AND app='books' AND metric=?",[$pid,$m])['n'];
+    verify($metric('sync')>=15 && $metric('sync.pair')===3 && $metric('requests')<=3,'sync is metered on its own counters (sync '.$metric('sync').', pair '.$metric('sync.pair').', requests '.$metric('requests').')');
     $u=SyncDb::open($root)->one("SELECT requests,errors,bytes_in,bytes_out FROM sync_usage WHERE app='books'");
     verify($u['requests']>=15 && $u['errors']>=5 && $u['bytes_in']>2*700000 && $u['bytes_out']>700000,'sync usage by size '.json_encode($u));
     // Privacy: nothing identifying or secret reaches the logs.

@@ -11,6 +11,15 @@ final class Gateway extends BaseController
     private Projects $projects;
     private array $auth;
     private $lock=null;
+    /** The app a 429 is counted against (Meter::refused), once the request has named a real app. */
+    private ?array $refusedApp=null;
+
+    /** Signed sync requests per app per day, on their own `sync` counter (A2: sync never uses the shared allowance). */
+    public const SYNC_DAILY=100000;
+    /** Unsigned pairing calls (pair/post, pair/get) per app per day, on `sync.pair`. A flood can only delay pairing. */
+    public const SYNC_PAIR_DAILY=2000;
+    /** Sync requests per address and minute that may fail before the device signature is accepted. */
+    public const SYNC_FAIL_PER_MINUTE=30;
 
     public function health()
     {
@@ -57,6 +66,7 @@ final class Gateway extends BaseController
                     'type'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()]);
                 $e = new Fault('unavailable',503);
             }
+            if ($e->getCode()===429 && $this->refusedApp!==null && isset($this->projects)) (new Meter($this->projects->db,$this->refusedApp))->refused($e->getMessage());
             if ($e->getCode()===429) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 60) : 60));
             if ($e->getCode()===503) $this->response->setHeader('Retry-After',(string)($e instanceof Fault ? ($e->details['retry_after'] ?? 3) : 3));
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
@@ -197,6 +207,7 @@ final class Gateway extends BaseController
             $p = $this->projects->find($project,$env);
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
+            $this->refusedApp=$app;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             if ($service==='sync') return $this->sync($p,$app,$slug,$part);
             $this->limit('public',120);
@@ -228,7 +239,9 @@ final class Gateway extends BaseController
             if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
-            $meter->reserve('requests',$app['daily']);
+            // Licence checks, config and flags have a counter of their own, so other services can never lock them out (A2).
+            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
+            else $meter->reserve('requests',$app['daily']);
             Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
             if ($service==='events') return $meter->events($in);
             if ($service==='crash') return (new Crashes($this->projects->db))->report($app,$in);
@@ -418,6 +431,11 @@ final class Gateway extends BaseController
         $registry=$this->projects->platform();
         // Behind a proxy every client may share one address, so this is only an outer guard (contract 8.5).
         $this->limit('sync',3000);
+        // Requests that never got past the device signature are cheap to send, so an address that keeps failing it is stopped
+        // early (A2). A signed request is never counted here.
+        $ip=$this->request->getIPAddress();
+        $failing=Budget::peek($this->projects->root,'sync-fail',$ip);
+        if ($failing!==null && $failing['used']>=self::SYNC_FAIL_PER_MINUTE) throw new Fault('too_many',429,['retry_after'=>max(1,$failing['resets_in'])]);
         $path=(string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''),PHP_URL_PATH);
         Fault::check(in_array($part,SyncRelay::PARTS,true) && str_ends_with($path,'/sync/'.str_replace('-','/',$part)),'not_found',404);
         Fault::check(strtolower(trim(explode(';',$this->request->getHeaderLine('Content-Type'))[0]))==='application/json','json_required',415);
@@ -426,8 +444,14 @@ final class Gateway extends BaseController
         $kind=$this->projects->authorize($p,$this->request->getHeaderLine('X-Project-Key'),'sync','sync.use',$app);
         Fault::check($kind==='public','denied',403);
         if ($app['platform']==='web') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
-        (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
-        Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
+        // Sync is metered on its own counters, and only once SyncRelay has accepted the device signature (or, for the
+        // unsigned pairing routes, on a small separate counter): it never uses the app's shared daily allowance (A2).
+        $metered=false;
+        $meter=function (bool $signed) use ($app,$p,$slug,&$metered): void {
+            $metered=true;
+            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
+            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,1200);
+        };
         Fault::check(Ed25519::available(),'unavailable',503);
         $body=(string)$this->request->getBody();
         Fault::check(strlen($body)<=$max,'too_large',413);
@@ -457,6 +481,7 @@ final class Gateway extends BaseController
             'licence'=>fn()=>$key!=='' && in_array('licenses',$p['services'],true)
                 && (new Licensing($this->projects->db,$p,$this->auth['sign']))->access(null,$key,$fp,$slug)['active']===true,
             'once'=>fn(string $scope,array $in,callable $work)=>$this->once($p['id'].'/'.$slug.'/'.$scope,'sync/push',$in,$work),
+            'meter'=>$meter,
         ]);
         $headers=[];
         foreach (['x-sync-group','x-sync-device','x-sync-timestamp','x-sync-nonce','x-sync-signature'] as $h) $headers[$h]=$this->request->getHeaderLine($h);
@@ -465,6 +490,12 @@ final class Gateway extends BaseController
             $out=$relay->handle($part,$path,$headers,$body);
             $failed=false;
             return $out;
+        } catch (Fault $e) {
+            // Refused before it was metered (bad body, bad or replayed signature, unknown device): count it against the address.
+            if (!$metered && $e->getCode()>=400 && $e->getCode()<500 && $e->getCode()!==429) {
+                try { Budget::check($this->projects->root,'sync-fail',$ip,PHP_INT_MAX); } catch (Fault) {}
+            }
+            throw $e;
         } finally {
             // Sizes and outcome only. Then, at most every 15 minutes, the bounded idempotent purge (no scheduler is needed).
             try {

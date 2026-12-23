@@ -65,9 +65,12 @@ WQS1-REQ\nPOST\n<path as sent>\n<group>\n<device>\n<timestamp>\n<nonce>\n<sha256
 ## Order of checks (every request)
 
 1. Gateway: project and app (archived 410, unknown 404), CORS for web apps, outer per-address guard (3000 a minute; behind a
-   proxy all clients may share an address, so this is only a guard), canonical path, `application/json`, `Content-Length`
-   against the route's limit, public key holding `sync.use` (`denied` 403; server keys can never hold it), web origin, daily
-   request meter, app budget (1200 a minute), Ed25519 available (else `unavailable` 503).
+   proxy all clients may share an address, so this is only a guard), an address that failed 30 sync requests before the
+   device signature in the current minute is refused (`too_many` 429), canonical path, `application/json`, `Content-Length`
+   against the route's limit, public key holding `sync.use` (`denied` 403; server keys can never hold it), web origin,
+   Ed25519 available (else `unavailable` 503). Metering (A2, since 23 Dec 2026): sync never uses the app's shared daily
+   `requests` allowance. Signed requests are counted on `sync` (100,000 a day per app) and the app budget (1200 a minute)
+   only **after** the device signature is accepted; the unsigned pairing routes on `sync.pair` (2,000 a day per app).
 2. Kill switches (all routes except `status`): `sync_disabled` / `relay_disabled` 503 with `Retry-After: 3600`,
    `protocol_mismatch` 422 when `sync_min_protocol` is above 1 or invalid.
 3. JSON body (`invalid_json` 400). Pairing routes stop here and apply their own limits.
@@ -183,7 +186,7 @@ so the device is refused and its batches stay refused; its unfinished uploads an
 
 The relay logs nothing of a sync request except, for an `equivocation`, the first 8 characters of the group and replica ids.
 Bodies, envelope bytes, keys, nonces and signatures are never logged; tested by scanning the logs after the HTTP test.
-Metering records sizes and outcomes only (`sync_usage`, plus the gateway's request meter). The console shows counts, sizes and
+Metering records sizes and outcomes only (`sync_usage`, plus the gateway's `sync` and `sync.pair` counters). The console shows counts, sizes and
 the first 8 characters of group ids; no device ids, no names (the relay holds none), no content.
 
 ## Hosting settings
