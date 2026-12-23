@@ -120,7 +120,22 @@ final class MysqlStore implements Db
     /** One writer at a time, like SQLite's BEGIN IMMEDIATE: a named lock wraps the transaction. */
     public function atomic(callable $work): mixed
     {
-        $got = $this->db->query("SELECT GET_LOCK('".self::LOCK."', 5)")->fetchColumn();
+        return $this->locked(self::LOCK, $work);
+    }
+
+    public static function meterLock(string $pid, string $app): string
+    {
+        return 'ec-meter-'.substr(hash('sha256', $pid."\0".$app), 0, 55);
+    }
+
+    public function metered(array $app, callable $work): mixed
+    {
+        return $this->locked(self::meterLock($app['pid'], $app['slug']), $work);
+    }
+
+    private function locked(string $name, callable $work): mixed
+    {
+        $got = $this->db->query("SELECT GET_LOCK('$name', 5)")->fetchColumn();
         Fault::check((int)$got === 1, 'busy', 503);
         try {
             $this->db->beginTransaction();
@@ -133,7 +148,7 @@ final class MysqlStore implements Db
                 throw $e;
             }
         } finally {
-            $this->db->query("DO RELEASE_LOCK('".self::LOCK."')");
+            $this->db->query("DO RELEASE_LOCK('$name')");
         }
     }
 

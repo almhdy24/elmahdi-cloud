@@ -12,6 +12,14 @@ final class Meter
         $this->day=gmdate('Y-m-d');
     }
 
+    // One scope covers coupled counters, AI adjustments and daily event cardinality.
+    public function transaction(callable $work): mixed
+    {
+        return $this->db instanceof MysqlStore
+            ? $this->db->metered($this->app, $work)
+            : $this->db->atomic($work);
+    }
+
     private function add(string $metric,int $count,int $input=0,int $output=0,int $cost=0,int $failures=0): void
     {
         $this->db->query('INSERT INTO usage_daily VALUES(?,?,?,?,?,?,?,?,?)
@@ -35,7 +43,7 @@ final class Meter
     {
         if (preg_match('/^[a-z_]{1,40}$/D',$code)!==1) return;
         try {
-            $this->db->atomic(fn()=>$this->add('refused.'.$code,1));
+            $this->transaction(fn()=>$this->add('refused.'.$code,1));
         } catch (\Throwable) {
             // Bookkeeping only: the refusal itself is what the client must see.
         }
@@ -43,7 +51,7 @@ final class Meter
 
     public function reserve(string $metric,int $limit,int $estimate=0,?string $route=null,?string $also=null): void
     {
-        $this->db->atomic(function () use ($metric,$limit,$estimate,$route,$also) {
+        $this->transaction(function () use ($metric,$limit,$estimate,$route,$also) {
             $row=$this->db->one('SELECT count,cost FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric=?',
                 [$this->app['pid'],$this->app['slug'],$this->day,$metric]);
             $wait=['retry_after'=>86400-time()%86400];   // counters reset at 00:00 UTC
@@ -63,7 +71,7 @@ final class Meter
 
     public function finish(string $metric,bool $failed,int $input=0,int $output=0,int $adjustment=0,?string $route=null): void
     {
-        $this->db->atomic(function () use ($metric,$failed,$input,$output,$adjustment,$route) {
+        $this->transaction(function () use ($metric,$failed,$input,$output,$adjustment,$route) {
             $this->add($metric,0,$input,$output,$adjustment,(int)$failed);
             if ($route!==null) $this->add('route.'.$route,0,$input,$output,$adjustment,(int)$failed);
         });
@@ -76,7 +84,7 @@ final class Meter
         foreach ($events as $e) Fault::check(is_string($e) && preg_match('/^[a-z][a-z0-9_]{1,39}$/D',$e),'invalid_event');
         $accepted=0;
         $dropped=0;
-        $this->db->atomic(function () use ($events,&$accepted,&$dropped) {
+        $this->transaction(function () use ($events,&$accepted,&$dropped) {
             // At most 40 distinct names a day. A name already counted today always passes; a new name passes while there is room.
             // Names beyond the cap are dropped one by one, so the valid names of the same batch are never lost with them.
             $known=array_column($this->db->rows("SELECT metric FROM usage_daily WHERE pid=? AND app=? AND day=? AND metric LIKE 'event.%'",
