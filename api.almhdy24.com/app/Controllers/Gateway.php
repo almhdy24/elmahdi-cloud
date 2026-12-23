@@ -263,14 +263,17 @@ final class Gateway extends BaseController
             $this->refusedApp=$app;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             if ($service==='sync') return $this->sync($p,$app,$slug,$part);
+            $core=in_array($service,['config','flags'],true) ||
+                ($service==='licenses' && in_array($part,['check','trial-status'],true));
+            $prefix=$core?'core-':'';
             // B6: behind a carrier or office NAT many phones share one address. With an installation key the limit is that
             // installation's (120 a minute) and the address only has a 10 times higher guard; without one, 120 per address.
             $installation=$this->request->getHeaderLine('X-Installation-Key');
             if (preg_match('/^[a-f0-9]{64}$/D',$installation)===1) {
-                $this->limit('public-guard',1200);
-                Budget::check($this->projects->root,'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
+                $this->limit($prefix.'public-guard',1200);
+                Budget::check($this->projects->root,$prefix.'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
             } else {
-                $this->limit('public',120);
+                $this->limit($prefix.'public',120);
             }
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
@@ -300,10 +303,9 @@ final class Gateway extends BaseController
             if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
-            // Licence checks, config and flags have a counter of their own, so other services can never lock them out (A2).
+            Budget::check($this->projects->root,$prefix.'app',$p['id'].'/'.$slug,self::appMinute($app));
             if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
             else $meter->reserve('requests',$app['daily']);
-            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
             if ($service==='events') {
                 // D5 to D8: names (as before) or {name, props}; an optional app version. The meter counts first; insights
                 // record only what it counted and never fail the request.
@@ -521,8 +523,8 @@ final class Gateway extends BaseController
         $metered=false;
         $meter=function (bool $signed) use ($app,$p,$slug,&$metered): void {
             $metered=true;
-            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
             Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
+            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
         };
         Fault::check(Ed25519::available(),'unavailable',503);
         $body=(string)$this->request->getBody();

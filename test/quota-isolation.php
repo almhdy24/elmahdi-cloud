@@ -100,6 +100,15 @@ try {
     verify($s===200,'licenses/check with sync at its cap');
     [$s,$j]=$http($A.'config','',$json,'GET');
     verify($s===200,'config with sync at its cap '.json_encode($j));
+    $bucket=hash('sha256',"app\0".$pid.'/books');
+    file_put_contents($root.'rate-'.substr($bucket,0,2),json_encode([$bucket=>[time()+60,1200]]));
+    $before=$count('requests');
+    [$s,$j]=$http($A.'notices','',$json,'GET');
+    verify($s===429 && $j['code']==='too_many' && $count('requests')===$before,'minute before daily');
+    [$s,$j]=$signed('status',[]);
+    verify($s===429 && $j['code']==='too_many','sync minute before daily');
+    verify($http($A.'licenses/check','{}',$json)[0]===200 && $http($A.'config','',$json,'GET')[0]===200,'protected minute');
+    foreach (glob($root.'rate-*') as $f) unlink($f);
     // 4. Licenses, config and flags keep working when the shared allowance is used up by other services.
     $seed('requests',$daily);
     [$s,$j]=$http($A.'notices','',$json,'GET');
