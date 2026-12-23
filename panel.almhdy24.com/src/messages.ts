@@ -6,7 +6,7 @@ export const errors:Record<string,string>={
  too_many:'Rate limit reached. Wait a minute and try again.',busy:'The server is busy. Try again in a few seconds.',unavailable:'The server is temporarily unavailable. Try again shortly.',
  not_initialized:'The platform is not set up on the server. Run php tools/init.php there, then reload.',unknown_action:'Unknown action. Refresh the page and try again.',
  too_large:'The request is larger than the limit. Reduce its size and try again.',invalid_json:'The JSON is not valid. Check its syntax.',invalid_input:'A value is missing or invalid. Check the fields.',
- budget_max:'That is above the maximum allowed for this app. The maximum is computed from your hosting quota in Usage and disk, Storage budget.',disk_low:'The server disk is almost full, so uploads are refused for now. Free space or move files to Cloudflare R2.',quota_required:'Enter a hosting quota (or set one in Usage and disk) before turning the budget on.',budget_schema_outdated:'The console database needs the storage budget migration (migrations/2026-12-22-storage-budget.mysql.sql in phpMyAdmin). Nothing else is affected.',stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
+ budget_max:'That is above the maximum allowed for this app. The maximum is computed from your hosting quota in Hosting and disk, Storage budget.',disk_low:'The server disk is almost full, so uploads are refused for now. Free space or move files to Cloudflare R2.',quota_required:'Enter a hosting quota (or set one in Hosting and disk) before turning the budget on.',budget_schema_outdated:'The console database needs the storage budget migration (migrations/2026-12-22-storage-budget.mysql.sql in phpMyAdmin). Nothing else is affected.',stale:'This revision is out of date. Refresh the page and try again.',duplicate:'That ID is already in use. Choose another.',not_found:'Not found. Refresh the page.',
  invalid_operation:'This operation is not supported here.',invalid_version:'The version is not valid. Use a format like 1.2.0.',
  // ids and projects
  invalid_id:'An ID uses lowercase letters, digits and hyphens, and starts with a letter.',unknown_project:'The project or environment does not exist. Pick one from the list.',
@@ -17,7 +17,7 @@ export const errors:Record<string,string>={
  invalid_limit:'A limit is not valid. Check the values and ranges.',sharing_requires_auth:'Sharing Database requires sharing Authentication.',
  // keys and scopes
  invalid_scope:'This scope is not allowed for this key type. Pick from the list.',key_limit:'You reached the limit of 64 keys. Revoke an old one.',unknown_key:'The key does not exist or is already revoked.',
- denied:'The app does not have the required scope. Add it in Apps.',disabled:'This service is off in this environment. Turn it on in Project settings.',
+ denied:'The app does not have the required scope. Add it in Apps.',disabled:'This service is off in this environment. Turn it on in Environment settings.',
  // config
  invalid_flags:'The flag list is not valid: up to 100 flags, each with a key, type and default.',invalid_key:'A key uses lowercase letters, digits and underscores, and must not hold secrets.',
  invalid_rule:'The targeting rule is not valid. Check platform, versions and percentage.',invalid_type:'The value does not match the type.',unknown_revision:'This revision does not exist.',
@@ -43,7 +43,7 @@ export const errors:Record<string,string>={
  restore_failed:'Restore failed. The current data is unchanged.',checksum_mismatch:'The checksum does not match. Nothing was restored.',
  backup_exists:'A backup with that name exists. Try again.',below_usage:'The quota is below current usage. Raise it or delete files.',
  invalid_budget:'The budget is not valid. The critical level must be above the warning level.',disk_busy:'A disk measurement is running. Try again shortly.',
- store_missing:'The data of this environment is missing on the server. If you just set up the console database, import control-mysql.sql in Plesk, Databases, phpMyAdmin, Import. Otherwise restore a backup in Activity and backups.',invalid_store:'The data of this environment is damaged or from another version. Restore a backup in Activity and backups.',
+ store_missing:'The data of this environment is missing on the server. If you just set up the console database, import control-mysql.sql in Plesk, Databases, phpMyAdmin, Import. Otherwise restore a backup in Activity.',invalid_store:'The data of this environment is damaged or from another version. Restore a backup in Activity.',
  invalid_funnel:'Choose up to 5 events for the funnel, in order.',backup_key_missing:'The off-host backup key is missing or invalid in .env (backup.key).',model_required:'Enter a model name, or add an AI route for this provider first.',key_active:'Revoke the key first. Only a revoked key can be deleted.',invalid_range:'The range must fall within the last 30 days (UTC).',
  // providers, mail, ai
  vault_unavailable:'The secret vault is unavailable. Check openssl and the secret key on the server.',missing_secret:'Enter the provider secret.',secret_required:'Enter the provider credentials.',
@@ -56,10 +56,10 @@ export const errors:Record<string,string>={
  invalid_backends:'The allowed storage backends are not valid.',invalid_storage_default:'The default storage must be one of the allowed backends.',
  refresh_reuse:'A refresh token was reused, so every session of that account was ended.',
  // trash
- project_trashed:'This environment is in Trash. Restore it from Project settings, Trash.',trashed:'That name belongs to an environment in Trash. Restore it or delete it permanently first.',
- already_trashed:'It is already in Trash. Open Project settings, Trash to restore it.',not_trashed:'It is not in Trash. Move it to Trash before deleting it permanently.',too_soon:'It was moved to Trash less than a minute ago. Wait a moment, then delete it permanently.',
+ project_trashed:'This environment is in Trash. Restore it from Environment settings, Trash.',trashed:'That name belongs to an environment in Trash. Restore it or delete it permanently first.',
+ already_trashed:'It is already in Trash. Open Environment settings, Trash to restore it.',not_trashed:'It is not in Trash. Move it to Trash before deleting it permanently.',too_soon:'It was moved to Trash less than a minute ago. Wait a moment, then delete it permanently.',
  purging:'A permanent delete already started for this item. Finish it; it cannot be restored.',wrong_confirmation:'The typed name does not match. Type it exactly as shown.',
- schema_outdated:'The console database needs one change before Trash works. In Plesk, Databases, phpMyAdmin, SQL tab, run the ALTER TABLE projects statement from docs/DEPLOY-PLESK.md step 3b (it is also shown in Project settings, Trash), then try again.',purge_failed:'A file could not be removed. Nothing else was deleted. Try again.',
+ schema_outdated:'The console database needs one change before Trash works. In Plesk, Databases, phpMyAdmin, SQL tab, run the ALTER TABLE projects statement from docs/DEPLOY-PLESK.md step 3b (it is also shown in Environment settings, Trash), then try again.',purge_failed:'A file could not be removed. Nothing else was deleted. Try again.',
  // push
  invalid_token:'The push token is not valid.',invalid_platform:'The platform must be android, ios, web or macos.',invalid_locale:'The locale is not valid. Example: ar-SD.',
  invalid_topic:'A topic uses lowercase letters, digits, hyphens and underscores, starts with a letter and holds no personal data or long numbers.',

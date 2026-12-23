@@ -71,7 +71,7 @@ const attention=computed(()=>{
  // `who` (an app or store name, possibly Arabic) is rendered in its own <bdi> before the title.
  const rows:{level:string;title:string;note:string;section:string;label:string;who?:string}[]=[]
  const add=(level:string,title:string,note:string,section:string,label:string,who?:string)=>rows.push({level,title,note,section,label,who})
- if(!p.value.enabled)add('Critical','Environment is paused','Apps cannot reach any service.','settings','Project settings')
+ if(!p.value.enabled)add('Critical','Environment is paused','Apps cannot reach any service.','settings','Environment settings')
  const {missing,old}=uncovered.value
  const names=(l:BackupStore[])=>l.map(s=>s.app?s.name:'the shared store').join(', ')
  if(missing.length)add('Warning',': no backup','Create a backup before changing data. It covers every store.','activity','Create backup',names(missing))
@@ -82,7 +82,7 @@ const attention=computed(()=>{
   if(a.refused)add('Warning',' refused '+a.refused+' request'+(a.refused===1?'':'s')+' today',refusalText(a.refusedBy)+'.','analytics','Open Analytics',a.name)
  }
  if(local.value>=80)add(local.value>=95?'Critical':'Warning','Local storage is at '+Math.round(local.value)+'%','Review files before you hit the limit.','storage','Open Storage')
- if(p.value.registration&&service('auth'))add('Info','Registration is open','Anyone can create a user account.','settings','Project settings')
+ if(p.value.registration&&service('auth'))add('Info','Registration is open','Anyone can create a user account.','settings','Environment settings')
  if(pending.value)add('Info','Unpublished draft','Apps do not see these changes yet.','config','Review')
  if(inbox.value.unread)add('Info',inbox.value.unread+' unread feedback ticket'+(inbox.value.unread===1?'':'s'),'People are waiting for an answer or a status.','feedback','Open Feedback')
  if(inbox.value.failedPush)add('Warning',inbox.value.failedPush+' push message'+(inbox.value.failedPush===1?'':'s')+' failed in the last 7 days','Open Notifications, Push to see why and continue or resend.','notifications','Open Notifications')
@@ -90,7 +90,7 @@ const attention=computed(()=>{
  const settings=disk.value?.settings
  if(settings?.budget_mb&&disk.value?.total_bytes!==undefined){
   const value=percent(disk.value.total_bytes,settings.budget_mb*mib)
-  if(value>=settings.warn_pct)add(value>=settings.crit_pct?'Critical':'Warning','Total disk use is at '+Math.round(value)+'%','Based on the last measurement plus the external usage you entered.','usage','Open Usage and disk')
+  if(value>=settings.warn_pct)add(value>=settings.crit_pct?'Critical':'Warning','Total disk use is at '+Math.round(value)+'%','Based on the last measurement plus the external usage you entered.','usage','Open Hosting and disk')
  }
  for(const code of health.value)add(code==='display_errors_on'?'Warning':'Critical',healthText[code]||(code.startsWith('extension_missing:')?'Missing PHP extension: '+code.split(':')[1]:code),'Server health check result.','activity','Open Activity')
  return rows

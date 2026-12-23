@@ -30,7 +30,7 @@ const problem=computed(()=>{
  if(num(v.quota)!==null&&num(v.reserve)!==null&&num(v.reserve)!>=num(v.quota)!)return 'The reserve must be smaller than the quota.'
  if(!Number.isInteger(v.share)||v.share<10||v.share>90)return 'The share must be between 10 and 90 percent.'
  if(!Number.isInteger(v.margin)||v.margin<0||v.margin>10240)return 'The safety margin must be 0 to 10,240 MiB.'
- if(v.enabled&&num(v.quota)===null&&!b.value?.disk_quota_mb)return 'Enter a hosting quota, or set one in Usage and disk first.'
+ if(v.enabled&&num(v.quota)===null&&!b.value?.disk_quota_mb)return 'Enter a hosting quota, or set one in Hosting and disk first.'
  return ''
 })
 async function save(){
@@ -66,7 +66,7 @@ async function save(){
  <Dialog v-if="editing" title="Storage budget" confirm="Save budget" :submit="save" @close="editing=false">
   <InlineBanner tone="info">Your numbers are checked again on the server. Limits already given to apps are never lowered by this.</InlineBanner>
   <label class="check"><input type="checkbox" v-model="form.enabled">Use the storage budget (raises the 20 MiB ceiling)</label>
-  <label>Hosting quota (MiB)<input v-model.number="form.quota" type="number" min="1" max="1048576" placeholder="Use the quota from Usage and disk"><small>Shared hosting does not tell the server the real quota, so type it. 2 GiB = 2048.</small></label>
+  <label>Hosting quota (MiB)<input v-model.number="form.quota" type="number" min="1" max="1048576" placeholder="Use the quota from Hosting and disk"><small>Shared hosting does not tell the server the real quota, so type it. 2 GiB = 2048.</small></label>
   <label>Reserved space (MiB)<input v-model.number="form.reserve" type="number" min="0" placeholder="Automatic"><small>For the database, backups, logs and code. Leave empty for automatic; if both exist the larger is used.</small></label>
   <label>Share of the rest for app files (%)<input v-model.number="form.share" type="number" min="10" max="90" required><small>67 is about two thirds.</small></label>
   <label>Safety margin (MiB)<input v-model.number="form.margin" type="number" min="0" max="10240" required><small>Uploads are refused when the server disk has less free space than this.</small></label>

@@ -88,7 +88,7 @@ async function trash(password:string){
  <button class="primary" :disabled="busy">Save changes</button> <small v-if="!dirty" role="status">No changes</small>
  <button type="button" v-if="dirty" :disabled="busy" @click="sync">Discard changes</button>
 </form>
-<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h">Alerts</h2>
+<section class="surface" aria-labelledby="alerts-h"><h2 id="alerts-h" tabindex="-1">Owner alerts</h2>
  <p class="hint">Get an email when an app starts refusing requests: when it reaches its daily limit, or when 500 requests a day are refused because too many came from one address. At most once a day per app and reason. Sent with the project's Resend provider, or SMTP from the server's .env.</p>
  <form class="tools" @submit.prevent="saveAlerts"><label>Alert email<input type="email" v-model.trim="alertEmail" maxlength="254" autocomplete="email" placeholder="Empty: no alerts"></label><button class="primary" :disabled="busy||alertEmail===(data.alerts?.email??'')">Save alert email</button></form>
 </section>
@@ -111,7 +111,7 @@ async function trash(password:string){
  <p v-if="dataOff" class="warning">Apps lose access to the data of disabled services. The data is kept.</p>
 </Dialog>
 <Dialog v-if="trashing" :title="trashing==='project'?'Move project to Trash?':'Move environment to Trash?'" tone="danger" confirm="Move to Trash" password :typed="trashTyped" :submit="trash" @close="trashing=undefined">
- <p>{{trashing==='project'?'Every environment of this project':'This environment'}} stops answering apps immediately: keys, sign-in, push, licenses and scheduled work stop. Nothing is deleted for 30 days. Restore it from Project settings, Trash, or delete it permanently there.</p>
+ <p>{{trashing==='project'?'Every environment of this project':'This environment'}} stops answering apps immediately: keys, sign-in, push, licenses and scheduled work stop. Nothing is deleted for 30 days. Restore it from Environment settings, Trash, or delete it permanently there.</p>
  <p class="hint">A name in Trash stays reserved and still counts toward the limit of 12 environments until it is deleted permanently.</p>
 </Dialog>
 </template>

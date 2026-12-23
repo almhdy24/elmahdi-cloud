@@ -61,9 +61,9 @@ function close(){
  </form>
  <form v-else-if="step===3" @submit.prevent="register">
   <h3>Services and scopes</h3>
-  <p class="hint">Pick what this app may use. Services turned off in Project settings are listed below if you pick a scope that needs one.</p>
+  <p class="hint">Pick what this app may use. Services turned off in Environment settings are listed below if you pick a scope that needs one.</p>
   <Scopes :options="options" :presets="presets" :descriptions="scopeInfo" v-model="f.scopes"/>
-  <p v-if="missing.length" class="warning" role="status">Turned off in this environment: {{missing.map(s=>serviceNames[s]||s).join(', ')}}. Turn them on in Project settings or the app will be refused.</p>
+  <p v-if="missing.length" class="warning" role="status">Turned off in this environment: {{missing.map(s=>serviceNames[s]||s).join(', ')}}. Turn them on in Environment settings or the app will be refused.</p>
   <label>Owner password<input required type="password" autocomplete="current-password" v-model="password" name="password" dir="ltr"></label>
   <p role="alert" class="error-text" v-if="error&&!sessionLost">{{error}} <ErrorChip/></p>
   <div class="actions"><button class="primary" :disabled="busy||!f.scopes.length">{{busy?'Working…':'Register app'}}</button><button type="button" :disabled="busy" @click="step=2">Back</button></div>

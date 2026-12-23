@@ -6,7 +6,7 @@ export const L=(text:string)=>text
 export const svc={
  overview:'Overview',apps:'Apps',config:'Remote Config',auth:'Authentication',database:'Database',storage:'Storage',objects:'Storage',
  licenses:'Licenses',email:'Email',notifications:'Notifications',feedback:'Feedback',appbackups:'App data backups',sync:'Sync',analytics:'Analytics',ai:'AI Gateway',providers:'Providers',keys:'API keys',
- usage:'Usage and disk',activity:'Activity and backups',settings:'Project settings',security:'Security and sessions',recovery:'Backups and history'
+ usage:'Hosting and disk',activity:'Activity',settings:'Environment settings',security:'Security and sessions',recovery:'Backups and history'
 } as const
 export const titles:Record<string,string>={...svc}
 

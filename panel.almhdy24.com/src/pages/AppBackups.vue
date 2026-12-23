@@ -39,7 +39,7 @@ const sample=computed(()=>snippet(ctx.project,ctx.env,app.value||'my-app'))
 </section>
 <template v-else>
  <InlineBanner tone="info">This is a backup of one user's app data, kept in the cloud. The server never reads it: the app must encrypt it first. It is not the environment backup you create in Activity.</InlineBanner>
- <InlineBanner v-if="!authOn" tone="warn">Authentication is off in this environment, so signed-in users cannot reach backups. Turn it on in Project settings.</InlineBanner>
+ <InlineBanner v-if="!authOn" tone="warn">Authentication is off in this environment, so signed-in users cannot reach backups. Turn it on in Environment settings.</InlineBanner>
  <label v-if="apps.length>1">App<select v-model="app" aria-label="App"><option v-for="a in apps" :key="a.slug" :value="a.slug">{{a.name}}</option></select></label>
  <p v-if="bs.problem" class="warning" role="alert">{{bs.problem}} <button type="button" @click="loadBackupStats(app)">Retry</button></p>
  <div v-if="!bs.loaded&&!bs.problem" class="page-skeleton"><Skeleton :lines="3" height="48px"/></div>

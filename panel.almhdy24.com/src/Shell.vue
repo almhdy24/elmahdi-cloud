@@ -18,9 +18,13 @@ import ScopePicker from './components/ScopePicker.vue'
 import {theme,setTheme,type Theme} from './theme'
 const router=useRouter(),route=useRoute(),sheet=ref('')
 const groups=[
- ['', 'overview'],['Build','config','auth','database','storage','appbackups','sync','licenses'],
- ['Engage','notifications','feedback','email','analytics','ai'],
- ['Manage','apps','keys','providers','activity','usage','settings']
+ ['', 'overview'],
+ ['Develop','apps','keys','config','auth','licenses'],
+ ['Data','database','storage','sync','appbackups'],
+ ['Messaging','notifications','email','feedback'],
+ ['Integrations','providers','ai'],
+ ['Monitor','analytics','activity'],
+ ['Administration','settings','usage']
 ]
 const menu=computed(()=>groups.map(([name,...items])=>({name,items:items.filter(k=>router.hasRoute(k))})))
 const fresh=()=>({project:'',name:'',env:'test',description:''})
@@ -29,9 +33,9 @@ function slugName(){
  if(!manualId.value)form.value.project=form.value.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^[^a-z]+/,'').slice(0,40).replace(/-+$/,'')
 }
 function selectEnvironment(){form.value.env=environment.value==='custom'?'':environment.value}
-const targetArea=computed(()=>['auth','database','licenses','storage','activity','overview'].includes(ctx.section))
+const targetArea=computed(()=>['auth','database','licenses','storage','overview'].includes(ctx.section))
 const selected=computed(()=>data.value?.apps.find(a=>a.slug===ctx.target))
-/** B2: pages whose content depends on the data scope get a visible picker on the page itself (the header one is desktop only). */
+// Only store-specific pages auto-select a single private app.
 const dataArea=computed(()=>['auth','database','licenses','storage'].includes(ctx.section))
 const privateFor=(a:App)=>ctx.section==='auth'||ctx.section==='licenses'?!a.share_auth:!a.share_data
 const noun:Record<string,string>={auth:'users',database:'documents',storage:'files'}
@@ -44,7 +48,7 @@ watch([()=>view.value,()=>ctx.section],()=>{
  preselected.add(key);choose(ctx.project,ctx.env,apps[0].slug)
 })
 const updated=computed(()=>clock(lastRefresh.value))
-const tabs:Record<string,string>={overview:'Home',config:'Config',keys:'Keys',activity:'Activity'}
+const tabs:Record<string,string>={overview:'Overview',apps:'Apps',config:'Config',activity:'Activity'}
 const moreGroups=computed(()=>menu.value.map(g=>({name:g.name||'General',items:g.items.filter(k=>!Object.hasOwn(tabs,k))})).filter(g=>g.items.length))
 const pageFailed=ref(false)
 router.onError(()=>{pageFailed.value=true})
@@ -60,7 +64,8 @@ function homeFault(){fault.value=null;void router.push(link('overview'))}
 watch([()=>route.fullPath,loading],async()=>{
  if(loading.value)return
  await nextTick()
- document.querySelector<HTMLElement>('#page h1')?.focus()
+ const alerts=route.name==='settings'&&route.query.tab==='alerts'
+ document.querySelector<HTMLElement>(alerts?'#alerts-h':'#page h1')?.focus()
 })
 watch(session,()=>{creating.value='';sheet.value=''})
 watch(density,v=>{document.documentElement.dataset.density=v},{immediate:typeof document!=='undefined'})
@@ -117,14 +122,20 @@ function skip(){document.getElementById('page')?.focus()}
    <button v-if="view" class="scope-pill" :aria-label="'Switch project and environment, '+p.name+', '+formatEnv(ctx.env)" @click="sheet='scope'">
     <bdi dir="auto" class="proj">{{p.name}}</bdi><span class="sep" aria-hidden="true">/</span><span class="env" :data-env="ctx.env">{{formatEnv(ctx.env)}}</span><Icon name="chevron" :size="16"/>
    </button>
-   <select class="desktop-scope" v-if="view&&targetArea&&data.apps.length" :disabled="busy" aria-label="Data scope" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-    <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}</option>
-   </select>
    <button class="searchbox" aria-label="Search (Ctrl+K)" @click="paletteOpen=true"><Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
    <div class="session-tools">
     <button class="icon-btn" :class="{spinning:refreshing||loading}" aria-label="Refresh" :title="updated?'Last refreshed '+updated+' ('+tzLabel+')':'Refresh'" :disabled="busy||loading||refreshing" @click="refresh"><Icon name="refresh"/></button>
     <button class="icon-btn" aria-label="Help" title="Help" @click="sheet='help'"><Icon name="help"/></button>
-    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><span class="avatar" aria-hidden="true">O</span></summary><div><small>{{local?'Owner · Local mode':'Owner'}}</small><SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><SegmentedControl label="Theme" :model-value="theme" :options="[{value:'system',label:'System'},{value:'light',label:'Light'},{value:'dark',label:'Dark'}]" @update:model-value="v=>setTheme(v as Theme)"/><button :disabled="busy" @click="signOut">Sign out</button></div></details>
+    <details ref="ownerMenu" class="owner-menu" @keydown.esc="closeMenu"><summary aria-label="Account menu"><span class="avatar" aria-hidden="true">O</span></summary><div><small>{{local?'Owner · Local mode':'Owner'}}</small>
+     <template v-if="view">
+      <RouterLink :to="link('activity',{tab:'sessions'})" @click="closeMenu">Sessions</RouterLink>
+      <RouterLink :to="link('settings',{tab:'alerts'})" @click="closeMenu">Owner alerts</RouterLink>
+      <RouterLink :to="link('settings',{tab:'trash'})" @click="closeMenu">Trash</RouterLink>
+     </template>
+     <small>Appearance</small>
+     <SegmentedControl label="Density" :model-value="density" :options="[{value:'comfortable',label:'Comfortable'},{value:'compact',label:'Compact'}]" @update:model-value="v=>setDensity(v as 'comfortable'|'compact')"/><SegmentedControl label="Theme" :model-value="theme" :options="[{value:'system',label:'System'},{value:'light',label:'Light'},{value:'dark',label:'Dark'}]" @update:model-value="v=>setTheme(v as Theme)"/>
+     <button @click="closeMenu();sheet='help'">Help</button>
+     <button :disabled="busy" @click="signOut">Sign out</button></div></details>
    </div>
   </header>
  </div>
@@ -150,7 +161,7 @@ function skip(){document.getElementById('page')?.focus()}
     <p>Restore an environment from Trash below or create a project. Three steps get an app with licenses running.</p>
     <ol class="stepper">
      <li data-next><span class="step-text"><span>1. Create the project</span><small>A project holds your app. The first environment is <code>test</code>, a safe place to try things. Add <code>prod</code> for real users when the app is ready.</small></span></li>
-     <li><span class="step-text"><span>2. Turn on services</span><small>In Project settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
+     <li><span class="step-text"><span>2. Turn on services</span><small>In Environment settings turn on Licenses (and Authentication if licenses belong to accounts).</small></span></li>
      <li><span class="step-text"><span>3. Register the app, create a key, issue a license</span><small>The Licenses page then shows the setup guide with code for the app.</small></span></li>
     </ol>
     <div class="ui-empty-action"><button class="primary" type="button" data-act="welcome-create" @click="create()">Create your first project</button></div>
@@ -164,11 +175,10 @@ function skip(){document.getElementById('page')?.focus()}
      <details v-if="pageInfo[ctx.section]" class="how"><summary>Learn how it works</summary><p class="page-about">{{pageInfo[ctx.section].about}}</p><p>{{pageInfo[ctx.section].help}}</p></details>
      <nav v-if="sectionTabs[ctx.section]" class="tabs" aria-label="Page sections"><RouterLink v-for="t in sectionTabs[ctx.section]" :key="t.to" :to="link(t.to)" :aria-current="t.to===ctx.section?'page':undefined">{{t.label}}</RouterLink></nav>
     </div>
-    <div v-if="dataArea&&data.apps.length" class="page-scope"><label>Data of<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
-     <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}{{privateFor(a)?' (own data)':''}}</option>
-    </select></label><span v-if="selected" class="hint">{{privateFor(selected)?'Private to this app':'Shared across the environment'}}</span></div>
-    <p v-else-if="targetArea&&selected" class="hint">{{selected[['licenses','auth'].includes(ctx.section)?'share_auth':'share_data']?'Shared across the environment':'Private to this app'}}</p>
-    <p v-if="dataArea&&elsewhere.some(s=>s.count)" class="warning" role="note">Some apps keep their own {{noun[ctx.section]}}, not shown here:
+    <div v-if="targetArea&&data.apps.length" class="page-scope"><label>Data of<select :disabled="busy" :value="ctx.target" @change="choose(ctx.project,ctx.env,($event.target as HTMLSelectElement).value)">
+     <option value="">Project (shared)</option><option dir="auto" v-for="a in data.apps" :key="a.slug" :value="a.slug">{{a.name}}{{dataArea&&privateFor(a)?' (own data)':''}}</option>
+    </select></label><span v-if="dataArea&&selected" class="hint">{{privateFor(selected)?'Private to this app':'Shared across the environment'}}</span></div>
+    <p v-if="dataArea&&noun[ctx.section]&&elsewhere.some(s=>s.count)" class="warning" role="note">Some apps keep their own {{noun[ctx.section]}}, not shown here:
      <template v-for="(s,i) in elsewhere.filter(x=>x.count)" :key="s.app">{{i?', ':' '}}<RouterLink :to="{name:ctx.section,params:{project:ctx.project,env:ctx.env},query:{app:s.app}}"><bdi dir="auto">{{s.name}}</bdi></RouterLink> ({{s.count}})</template>.</p>
     <section v-if="fault" class="ui-card fault-panel" role="alert"><Icon name="danger" :size="28"/><h2>This page could not be displayed</h2>
      <p>An unexpected rendering error occurred. Your data did not change.</p>
@@ -184,7 +194,7 @@ function skip(){document.getElementById('page')?.focus()}
  </nav>
  <Dialog v-if="sheet==='more'" title="More" @close="sheet=''">
   <nav aria-label="All pages" class="more-nav"><section v-for="g in moreGroups" :key="g.name"><h3>{{g.name}}</h3>
-   <RouterLink v-for="k in g.items" :key="k" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon name="forward" :size="18"/></RouterLink></section></nav>
+   <RouterLink v-for="k in g.items" :key="k" :class="{'router-link-active':k==='storage'&&ctx.section==='objects'}" :to="link(k)" @click="sheet=''"><NavIcon :name="k"/>{{titles[k]}}<Icon name="forward" :size="18"/></RouterLink></section></nav>
  </Dialog>
  <Dialog v-if="sheet==='help'" title="Help" @close="sheet=''">
   <dl class="facts"><dt>Search</dt><dd><code>Ctrl</code> + <code>K</code> (<code>Cmd</code> + <code>K</code> on Mac), or the magnifier on a phone</dd>
@@ -195,7 +205,7 @@ function skip(){document.getElementById('page')?.focus()}
   <p>Every page has a "Learn how it works" section under its title. Errors show a copyable code you can share with a developer.</p>
  </Dialog>
  <Dialog v-if="sheet==='scope'&&view" title="Choose environment" @close="sheet=''">
-  <ScopePicker show-target @create="create()" @create-env="addEnv"/>
+  <ScopePicker @create="create()" @create-env="addEnv"/>
  </Dialog>
  <Dialog v-if="creating==='project'" title="New project" confirm="Create project" :submit="()=>change('create',form)" @close="finish">
  <label>Project name<input dir="auto" v-model="form.name" @input="(e)=>{form.name=(e.target as HTMLInputElement).value;slugName()}" required maxlength="90"></label>
