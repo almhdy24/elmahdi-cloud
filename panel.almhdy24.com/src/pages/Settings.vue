@@ -30,7 +30,7 @@ const verb=computed(()=>mode.value==='enabled'?(next.value.enabled?'Resume envir
 const changes=computed(()=>{
  const a=original.value,b=next.value,rows:string[]=[]
  for(const [k,label] of [['name','Name'],['description','Description'],['quota','Quota']] as const)
-  if(a[k]!==b[k])rows.push(label+' · '+(a[k]||'—')+' ← '+(b[k]||'—'))
+  if(a[k]!==b[k])rows.push(label+' · '+(a[k]||'—')+' → '+(b[k]||'—'))
  for(const [k,label] of Object.entries(options))
   if(a.services.includes(k)!==b.services.includes(k))rows.push(label+' · '+(b.services.includes(k)?'off → on':'on → off'))
  if(a.enabled!==b.enabled)rows.push(b.enabled?'Environment paused → running':'Environment running → paused')

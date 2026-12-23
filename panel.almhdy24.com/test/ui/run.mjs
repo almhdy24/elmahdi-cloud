@@ -709,6 +709,12 @@ for(const fx of ['full.json','no-apps.json']){
  const sel=await renderObj(Shell,'auth',raw,{},'own')
  ok(!/Some apps keep their own/.test(sel.html)&&/Private to this app/.test(sel.html),'with an app selected: no pointer, scope explained')
 }
+// Phase C language checks (docs/AUDIT/REVIEW-2026-12-23.md).
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const src=f=>readFileSync(join(here,'../../src',f),'utf8')
+ ok(!/' ← '/.test(src('pages/Settings.vue'))&&/\(a\[k\]\|\|'—'\)\+' → '\+\(b\[k\]/.test(src('pages/Settings.vue')),'C1: Review changes reads old → new')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
