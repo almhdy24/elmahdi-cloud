@@ -6,6 +6,10 @@ Base: `https://api.almhdy24.com`. Nothing is deployed yet; contracts may still c
 
 Success: `{"ok":true, ...}`. Failure: `{"ok":false,"code":"<code>","message_key":"<code>","details":{...}}` (`details` only when the server has safe context, for example a stale edit returns the stored `revision` and `current` data). HTTP status follows the code. 429, 503 carry `Retry-After`. The console maps every code to Arabic in `panel.almhdy24.com/src/messages.ts`. No stack traces, SQL or paths are returned; unexpected errors become `unavailable` 503.
 
+## Health
+
+`GET /api/v1/health` is a cheap liveness answer (`status: online`) and touches nothing. `GET /api/v1/health/ready` (B5) opens the console database and checks that the data folder is writable: `200 {"ok":true,"status":"ready"}` or `503 {"ok":false,"status":"unavailable"}`, never with details; the answer is cached for 3 seconds. Point an uptime monitor at `/health/ready`.
+
 ## App routes
 
 All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-Key`, user token in `Authorization: Bearer`.

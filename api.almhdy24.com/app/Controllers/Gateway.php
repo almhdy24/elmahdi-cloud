@@ -47,6 +47,20 @@ final class Gateway extends BaseController
         return $this->response->setJSON(['service'=>'Elmahdi Cloud','version'=>'2','status'=>'online']);
     }
 
+    /**
+     * Readiness (B5): the console database opens and answers, and the data folder is writable. Cached for 3 seconds in the data
+     * folder so a monitor polling it costs almost nothing; 503 on failure; never any detail about what failed.
+     */
+    public function ready()
+    {
+        header_remove('X-Powered-By');
+        $this->response->setHeader('Cache-Control','no-store');
+        $local=PHP_SAPI==='cli-server' && ($_SERVER['REMOTE_ADDR'] ?? '')==='127.0.0.1' && in_array(getenv('EC_PREVIEW'),['local','test'],true);
+        $root=$local ? ROOTPATH.'../private/'.getenv('EC_PREVIEW').'/cloud/' : WRITEPATH.'cloud/';
+        $ok=\App\Cloud\Health::ready($root);
+        return $this->response->setStatusCode($ok?200:503)->setJSON(['ok'=>$ok,'status'=>$ok?'ready':'unavailable']);
+    }
+
     public function missing()
     {
         header_remove('X-Powered-By');

@@ -3,6 +3,7 @@
 $routes->setAutoRoute(false);
 $routes->get('/', 'Gateway::health');
 $routes->get('api/v1/health', 'Gateway::health');
+$routes->get('api/v1/health/ready', 'Gateway::ready');
 $routes->set404Override('App\Controllers\Gateway::missing');
 $routes->match(['post', 'options'], 'api/v1/owner/(:segment)', 'Gateway::owner/$1');
 $base = 'api/v1/projects/(:segment)/envs/(:segment)';
