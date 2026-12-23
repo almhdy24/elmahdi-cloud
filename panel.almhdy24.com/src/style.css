@@ -295,6 +295,7 @@ dt{font-weight:500}
 .scroll td.mono .copy-mini{opacity:0;margin-block:0;padding-inline:var(--space-2)}
 .scroll tr:hover .copy-mini,.scroll .copy-mini:focus-visible{opacity:1}
 td.row-actions{inline-size:1%;white-space:nowrap}
+td.row-actions>.action-label{display:inline-block;white-space:nowrap;overflow-wrap:normal}
 .row-menu{position:relative;margin:0;display:inline-block}
 .row-menu>summary{display:inline-grid;place-items:center;inline-size:32px;block-size:32px;border-radius:50%;list-style:none;cursor:pointer;color:var(--muted);padding:0}
 .row-menu>summary::-webkit-details-marker{display:none}
