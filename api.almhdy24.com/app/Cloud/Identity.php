@@ -95,23 +95,34 @@ final class Identity
             $digest=hash('sha256',Fault::text($in['refresh'] ?? '',64));
             // Forward-only and idempotent: older databases gain the table on first use.
             $db->query('CREATE TABLE IF NOT EXISTS used_refresh(digest TEXT PRIMARY KEY,subject TEXT NOT NULL,used INTEGER NOT NULL,until_at INTEGER NOT NULL)');
+            // B3: which pair a spent token was exchanged for, so a late retry can be told from theft. Older stores gain the column.
+            if (!$db->hasColumn('used_refresh','replaced_by')) $db->query('ALTER TABLE used_refresh ADD COLUMN replaced_by TEXT');
             $result=$db->atomic(function () use ($db,$digest) {
                 $now=time();
                 $db->query('DELETE FROM used_refresh WHERE until_at<=?',[$now]);
                 $row=$db->one('SELECT subject,device,until_at FROM tokens WHERE refresh=? AND until_at>?',[$digest,$now]);
                 if (!$row) {
-                    $old=$db->one('SELECT subject,used FROM used_refresh WHERE digest=?',[$digest]);
-                    // A spent token presented again after the grace window means it was copied. Within 30 s it is a lost reply
-                    // or two requests refreshing at once: answer with a fresh pair so the app is not signed out.
-                    if ($old && $old['used']<$now-30) {
-                        $db->query('DELETE FROM tokens WHERE subject=?',[$old['subject']]);
-                        return 'refresh_reuse';
+                    $old=$db->one('SELECT subject,used,replaced_by FROM used_refresh WHERE digest=?',[$digest]);
+                    if (!$old) return null;
+                    $next=$old['replaced_by']!==null ? $db->one('SELECT subject,device,until_at FROM tokens WHERE refresh=?',[$old['replaced_by']]) : null;
+                    // Within 30 s two requests may be refreshing at once and both replies are in use: answer with one more pair.
+                    if ($old['used']>=$now-30) return self::issue($db,$old['subject'],(string)($next['device'] ?? ''));
+                    if ($next!==null) {
+                        // The pair this token was exchanged for was never refreshed: the reply was lost (or two requests raced).
+                        // Replace that unused pair, keep the device name, and remember the new one for a further retry.
+                        $db->query('DELETE FROM tokens WHERE refresh=?',[$old['replaced_by']]);
+                        $pair=self::issue($db,$old['subject'],(string)$next['device']);
+                        $db->query('UPDATE used_refresh SET used=?,replaced_by=? WHERE digest=?',[$now,hash('sha256',$pair['refresh']),$digest]);
+                        return $pair;
                     }
-                    return $old ? self::issue($db,$old['subject'],'') : null;
+                    // Both the old token and its replacement were used: the token was copied. Every session of the person ends.
+                    $db->query('DELETE FROM tokens WHERE subject=?',[$old['subject']]);
+                    return 'refresh_reuse';
                 }
                 $db->query('DELETE FROM tokens WHERE refresh=?',[$digest]);
-                $db->query('INSERT OR REPLACE INTO used_refresh VALUES(?,?,?,?)',[$digest,$row['subject'],$now,$row['until_at']]);
-                return self::issue($db,$row['subject'],$row['device']);
+                $pair=self::issue($db,$row['subject'],$row['device']);
+                $db->query('INSERT OR REPLACE INTO used_refresh(digest,subject,used,until_at,replaced_by) VALUES(?,?,?,?,?)',[$digest,$row['subject'],$now,$row['until_at'],hash('sha256',$pair['refresh'])]);
+                return $pair;
             });
             if (!is_array($result)) throw new Fault($result ?? 'unauthorized',401);
             return $result;

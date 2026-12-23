@@ -55,7 +55,7 @@ Send `Idempotency-Key: <8 to 64 characters of A-Z a-z 0-9 _ ->` on `database` cr
 ### Accounts
 
 - Passwords: Argon2id when PHP has it, otherwise bcrypt cost 12; rehashed on login when needed. Minimum 10 characters.
-- `refresh` rotates the token. Presenting an already used refresh token after more than 30 seconds revokes all sessions of that account (`refresh_reuse` 401); within 30 seconds it is treated as a lost reply or a parallel refresh and answered with a fresh token pair (the session list shows an empty device name for it), so the app is not signed out.
+- `refresh` rotates the token. An already used refresh token presented again: within 30 seconds it is a lost reply or a parallel refresh and gets one more token pair; later, if the pair it was exchanged for was never refreshed (the reply was lost), that unused pair is replaced by a new one with the same device name, so a weak network never signs the person out (B3); only when that replacement was itself refreshed (both old and new used: the token was copied) are all sessions of the account revoked (`refresh_reuse` 401).
 - `delete-account` needs the password. It deletes the account, tokens, documents and local files of that person. The person's R2 objects are deleted too; any that R2 refuses stay in `remote_cleanup` and are retried lazily (up to once a day each) until R2 accepts, never dropped.
 
 ## Free trial (app side)
