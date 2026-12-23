@@ -2,7 +2,7 @@
 import Grid from '../components/Grid.vue'
 import Dialog from '../components/Dialog.vue'
 import {ref,computed} from 'vue'
-import {ctx,data,change,refresh,formatBytes,type View} from '../api'
+import {ctx,data,change,parseJsonField,refresh,formatBytes,type View} from '../api'
 type Doc=View['documents'][number]
 const op=ref(''),name=ref(''),json=ref(''),row=ref<Doc>(),q=ref('')
 const indexes=ref(''),unique=ref('')
@@ -21,8 +21,8 @@ function open(action:string,doc?:Doc){
  json.value=JSON.stringify(action==='collection'?{title:'string',done:'boolean'}:doc?.data??Object.fromEntries(Object.entries(JSON.parse(schema.value)).map(([k,t])=>[k,sample[String(t)]])),null,2)
 }
 async function submit(){
- if(['schema','collection'].includes(op.value))return change('collection',{name:name.value,schema:JSON.parse(json.value),schema_version:op.value==='schema'?collection.value?.version:0,indexes:keys(indexes.value),unique:keys(unique.value)})
- return change('document',{op:op.value,schema_version:collection.value?.version,id:row.value?.id,revision:row.value?.revision,data:op.value==='delete'?undefined:JSON.parse(json.value)})
+ if(['schema','collection'].includes(op.value))return change('collection',{name:name.value,schema:parseJsonField(json.value,'Schema'),schema_version:op.value==='schema'?collection.value?.version:0,indexes:keys(indexes.value),unique:keys(unique.value)})
+ return change('document',{op:op.value,schema_version:collection.value?.version,id:row.value?.id,revision:row.value?.revision,data:op.value==='delete'?undefined:parseJsonField(json.value,'Document')})
 }
 </script>
 <template>

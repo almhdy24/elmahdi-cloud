@@ -214,6 +214,14 @@ export async function refreshAfterSave(){
  dismissToast()
  return false
 }
+export function parseJsonField(text:string,field:string){
+ try{return JSON.parse(text)}
+ catch{
+  errorCode.value=''
+  error.value=field+' contains invalid JSON. Check the syntax and try again.'
+  throw new UiError(error.value)
+ }
+}
 export async function run(work:()=>Promise<unknown>){
  if(busy.value)return
  busy.value=true;error.value='';errorCode.value=''

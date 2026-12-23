@@ -892,6 +892,21 @@ async function setupPage(component,props={}){
  await api.refresh()
  cases++;if(api.error.value||actions.join()!=='draft,view,view')fail('retry must only repeat read')
 }
+{
+ const config=await setupPage(comps.config),db=await setupPage(comps.database)
+ let requests=0
+ globalThis.fetch=async()=>{requests++;return reply(200,{ok:true})()}
+ for(const field of ['Default','Targeting','Schema','Document']){
+  const isConfig=field==='Default'||field==='Targeting'
+  config.type.value='json';config.value.value='{}';config.rules.value='[]'
+  db.op.value=field==='Schema'?'schema':'edit'
+  const input=isConfig?(field==='Default'?config.value:config.rules):db.json
+  input.value='{broken'
+  api.error.value=''
+  await (isConfig?config.save():db.submit()).catch(()=>{})
+  cases++;if(!api.error.value.includes(field)||!api.error.value.includes('JSON')||input.value!=='{broken'||requests)fail(field+' JSON needs a visible field error and retained input')
+ }
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

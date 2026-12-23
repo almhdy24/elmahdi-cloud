@@ -25,6 +25,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| UI critical | Context changes, registration, sync defaults, push preview, Trash, app deletion, refresh errors and JSON validation | local checks passed | fix/ui-critical | vue-tsc and 3,156 SSR checks passed. Browser and phone verification pending. |
 | Docs | correct the SDK path and panel map and record verification gaps | local checks passed | this commit | Check all 19 pages, English errors and API telemetry fields against the guide. Passed repository-docs and reran SQLite scale-limits, meter-concurrency and quota-isolation. |
 | R2 | verify encrypted offsite downloads in a disposable restore drill | local checks passed | 77b94bc | Require an exact manifest, owner and console. Check sizes, hashes and SQLite integrity without importing MySQL. Local offsite and offsite-script passed with wrong key, missing file, substitution and corruption cases. |
 | R6 | persist targeted config with optional stale fallback in 2.5.0 | local checks passed | a9dd086 | Revalidate cached ETags and allow transport or 5xx fallback only within the chosen age. Defaults to zero. Offline dart analyze, app.dart and config_cache.dart passed. |

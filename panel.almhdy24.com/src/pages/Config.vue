@@ -7,7 +7,7 @@ import Button from '../components/ui/Button.vue'
 import Field from '../components/ui/Field.vue'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import {ref,computed} from 'vue'
-import {p,data,date,change,formatFlagType,parseList,UiError} from '../api'
+import {p,data,date,change,parseJsonField,formatFlagType,parseList,UiError} from '../api'
 type Entry={key:string;type:string;default:unknown;rules?:unknown[]}
 const entries=computed<Entry[]>(()=>parseList<Entry>(p.value.draft))
 const query=ref(''),action=ref(''),key=ref(''),type=ref('boolean'),value=ref(''),rules=ref(''),enabled=ref(false),reason=ref(''),revision=ref(0),index=ref(-1)
@@ -48,8 +48,8 @@ async function save(){
  const list=entries.value.slice()
  if(action.value==='remove')list.splice(index.value,1)
  else{
-  const result=type.value==='boolean'?enabled.value:type.value==='string'?value.value:JSON.parse(value.value)
-  list[index.value<0?list.length:index.value]={key:key.value,type:type.value,default:result,rules:JSON.parse(rules.value)}
+  const result=type.value==='boolean'?enabled.value:type.value==='string'?value.value:parseJsonField(value.value,'Default')
+  list[index.value<0?list.length:index.value]={key:key.value,type:type.value,default:result,rules:parseJsonField(rules.value,'Targeting')}
  }
  return change('draft',{draft:list})
 }
