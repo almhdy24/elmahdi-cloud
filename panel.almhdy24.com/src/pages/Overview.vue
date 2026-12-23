@@ -125,8 +125,6 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
  <span class="strip-time">Last refreshed {{clock(lastRefresh)}} ({{tzLabel}})</span>
  <dl class="strip-stats"><div><dt>Requests</dt><dd>{{today.requests}}</dd></div><div><dt>Storage</dt><dd><span>{{formatBytes(data.used)}}</span></dd></div><div><dt>Refused</dt><dd>{{today.refused}}</dd></div><div><dt>AI and email errors</dt><dd>{{today.errors}}</dd></div></dl>
 </section>
-<InlineBanner v-if="singleEnv" tone="info"><p>This project has one environment (<code>{{ctx.env}}</code>). Add a {{ctx.env==='prod'?'Test':'Production'}} environment to keep data and keys separate.</p>
- <template #action><button type="button" class="block-btn" @click="creating='env'">Add environment</button></template></InlineBanner>
 <section v-if="attention.length" class="ui-card" aria-labelledby="att-title">
  <h2 id="att-title" class="ui-card-title">Needs attention <span class="count-badge">{{attention.length}}</span></h2>
  <ul class="att-list"><li v-for="r in attention" :key="(r.who||'')+r.title" class="att" :data-tone="sevTone(r.level)">
@@ -135,6 +133,9 @@ const nextStep=computed(()=>steps.value.find(s=>!s.done))
   <RouterLink class="block-btn" :to="link(r.section,r.section==='activity'?{tab:'backups'}:r.section==='notifications'?{tab:'push'}:{})">{{r.label}}</RouterLink>
  </li></ul>
 </section>
+<!-- C9: what needs attention comes before the suggestion to add an environment. -->
+<InlineBanner v-if="singleEnv" tone="info"><p>This project has one environment (<code>{{ctx.env}}</code>). Add a {{ctx.env==='prod'?'Test':'Production'}} environment to keep data and keys separate.</p>
+ <template #action><button type="button" class="block-btn" @click="creating='env'">Add environment</button></template></InlineBanner>
 <details v-if="remaining&&remaining<=steps.length/2" class="ui-card steps-collapsed"><summary>Get started: {{steps.length-remaining}} of {{steps.length}} done</summary><ol class="stepper"><li v-for="s in steps.filter(x=>!x.done)" :key="s.title" :data-next="s===nextStep||undefined"><RouterLink :to="s.to"><span class="step-text"><span>{{s.title}}</span><small>{{s.note}}</small></span><Icon class="flip" name="forward" :size="20"/></RouterLink></li></ol></details>
 <section v-else-if="remaining" class="ui-card" aria-labelledby="steps-title">
  <h2 id="steps-title" class="ui-card-title">Get started: {{remaining}} {{remaining===1?'step':'steps'}} left</h2>
