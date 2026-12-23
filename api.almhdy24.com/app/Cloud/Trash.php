@@ -223,6 +223,8 @@ class Trash
             ['feedback_files','pid=?'],['feedback_replies','pid=?'],['feedback_tickets','pid=?'],['app_backups','pid=?'],['app_backup_settings','pid=?'],
             ['push_devices','pid=?'],['push_topics','pid=?'],['push_messages','pid=?'],['push_tokens_cache','pid=?'],
             ['crashes','pid=?'],['crash_days','pid=?'],
+            ['ev_props','pid=?'],['ev_versions','pid=?'],['ev_installs','pid=?'],['ev_active','pid=?'],['ev_uniques','pid=?'],['ev_firsts','pid=?'],
+            ['key_meta','kid IN (SELECT id FROM keys WHERE pid=?)'],
             ['email_log','pid=?'],['email_suppression','pid=?'],['email_events','pid=?'],['email_settings','pid=?'],
             ['usage_daily','pid=?'],['notices','pid=?'],['ai_routes','pid=?'],['app_storage','pid=?'],['app_local_limit','pid=?'],
             ['remote_cleanup','id IN (SELECT id FROM remote_files WHERE pid=?)'],['remote_files','pid=?'],['connectors','pid=?'],

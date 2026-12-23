@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
@@ -140,7 +140,7 @@ final class Gateway extends BaseController
     }
 
     /** Largest JSON body in bytes per app service. Anything not listed gets the default. File uploads are capped separately. */
-    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>8192,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032,'sync'=>SyncRelay::BODY_LARGE];   // backup: a 5 MiB blob as base64 plus the envelope; sync: see SyncRelay::bodyLimit (push and snapshot/put only)
+    public const BODY_LIMITS=['auth'=>8192,'licenses'=>4096,'events'=>16384,'crash'=>8192,'ai'=>40000,'push'=>16384,'feedback'=>16384,'backup'=>7340032,'sync'=>SyncRelay::BODY_LARGE];   // backup: a 5 MiB blob as base64 plus the envelope; sync: see SyncRelay::bodyLimit (push and snapshot/put only)
     public const BODY_DEFAULT=98304;
     public const UPLOAD_LIMIT=1114112;   // 1 MiB file plus multipart framing
     public const FORM_LIMITS=['feedback'=>3211264,'backup'=>5373952];   // multipart bodies: 3 x 1 MiB, 5 MiB, plus framing
@@ -299,7 +299,14 @@ final class Gateway extends BaseController
             if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
             else $meter->reserve('requests',$app['daily']);
             Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
-            if ($service==='events') return $meter->events($in);
+            if ($service==='events') {
+                // D5 to D8: names (as before) or {name, props}; an optional app version. The meter counts first; insights
+                // record only what it counted and never fail the request.
+                [$names,$events,$version]=EventInsights::parse($in);
+                $counted=$meter->events(['events'=>$names]);
+                (new EventInsights($this->projects->db,$this->auth['sign']))->record($app,$events,$this->request->getHeaderLine('X-Installation-Key'),$version);
+                return $counted;
+            }
             if ($service==='crash') return (new Crashes($this->projects->db))->report($app,$in);
             if ($service==='notices') return ['notifications'=>$this->projects->db->rows(
                 'SELECT id,title,body,created,expires FROM notices WHERE pid=? AND app=? AND active=1 AND expires>? AND id>? ORDER BY id LIMIT 30',

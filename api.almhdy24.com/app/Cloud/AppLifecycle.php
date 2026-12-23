@@ -24,6 +24,7 @@ final class AppLifecycle
         ['ai_routes','app'],['usage_daily','app'],['notices','app'],['app_storage','app'],['app_local_limit','app'],['email_settings','app'],['email_log','app'],
         ['crash_days','app'],['crashes','app'],['trial_claims','app'],['trials','app'],['trial_settings','app'],
         ['push_topics','app'],['push_devices','app'],['push_messages','app'],['app_backup_settings','app'],
+        ['ev_props','app'],['ev_versions','app'],['ev_installs','app'],['ev_active','app'],['ev_uniques','app'],['ev_firsts','app'],
     ];
 
     public function __construct(private Db $db, private string $root) {}

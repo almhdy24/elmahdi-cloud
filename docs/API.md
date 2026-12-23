@@ -10,6 +10,10 @@ Success: `{"ok":true, ...}`. Failure: `{"ok":false,"code":"<code>","message_key"
 
 `GET /api/v1/health` is a cheap liveness answer (`status: online`) and touches nothing. `GET /api/v1/health/ready` (B5) opens the console database and checks that the data folder is writable: `200 {"ok":true,"status":"ready"}` or `503 {"ok":false,"status":"unavailable"}`, never with details; the answer is cached for 3 seconds. Point an uptime monitor at `/health/ready`.
 
+## Event insights in the owner report
+
+`view` with `section=analytics` and a `report` adds `insights` (D5 to D8) once the tables exist (MySQL: `migrations/2026-12-23-event-insights.mysql.sql`): `active[]` `{day, active, new}` (exact daily active and new installations), `uniques[]` `{name, uniques}` (distinct installations per event over the range, HyperLogLog, about 3 % error), for the chosen `event` `props[]` `{prop, value, count}` and `versions[]` `{version, count}`, `retention[]` `{day, size, d1, d7}` (cohorts by first day; `null` until measurable), and `funnel[]` `{name, count}` for `report.funnel`, an ordered list of up to 5 event names (installations whose first time of each step is on or after the previous one). Limits a day: 10 properties per event, 50 values per property and 20 versions per event; more are counted as `(other)`. Daily rows are kept 90 days.
+
 ## App routes
 
 All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-Key`, user token in `Authorization: Bearer`.
@@ -24,7 +28,7 @@ All under `/api/v1/projects/{project}/envs/{env}/apps/{app}`, key in `X-Project-
 | `licenses/admin/{action}` | POST | `licenses.manage` | **server key only**; license administration, see below |
 | `app-storage`, `storage`, `objects` | POST | `files.*`, `objects.*` | local files at most 1 MiB, types jpeg, png, webp, pdf, plain text |
 | `files/{id}` | GET | none, signed or public | signed links last 5 minutes |
-| `events` | POST | `events.write` | up to 25 names per call, 40 distinct per day |
+| `events` | POST | `events.write` | up to 25 events per call, 40 distinct names per day. Each item is a name (as before) or `{name, props}` with at most 5 flat properties (keys `[a-z][a-z0-9_]{0,23}`, values string up to 64 characters, number or boolean); optional body `version` (`1.6.2+38` accepted). With `X-Installation-Key` the console gets daily actives, unique installations, retention and funnels (D5 to D8; the key is stored only as an HMAC). Answer unchanged: `accepted` (and `dropped`) |
 | `mail` | POST | `mail.send` | server keys only |
 | `crash` | POST | `crash.write` | body `message` (300), `stack` (4000, optional), `version` (dotted number; a Flutter `1.6.2+38` is accepted and stored as `1.6.2`) only; identical crashes (same app, version, message, top four stack lines) fold into one row with a counter; 200 reports per app per day (`too_many` with `retry_after`), 100 distinct crashes kept per app; shown in console Analytics. Apps must not send personal data |
 | `ai` | POST | `ai.use` | 10 per minute per IP, per-app daily request and budget caps |
@@ -43,7 +47,7 @@ JSON bodies must be `application/json`, depth 32, at most this many bytes (`Gate
 |---|---|
 | `auth/*` | 8 KiB |
 | `licenses/*` | 4 KiB |
-| `events` | 8 KiB |
+| `events` | 16 KiB |
 | `ai` | 40000 bytes (prompt at most 8000 characters) |
 | `push/*`, `feedback/*` | 16 KiB |
 | `backup/*` | 7 MiB (a 5 MiB blob as base64) |

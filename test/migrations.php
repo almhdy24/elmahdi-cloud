@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // The MySQL migration files must stay additive, must match the table in control-mysql.sql, and the rollback must touch only its own table.
+require __DIR__.'/../api.almhdy24.com/vendor/autoload.php';
 if (PHP_SAPI!=='cli') exit;
 function verify(bool $v,string $m=''):void { if (!$v) throw new RuntimeException('assertion failed '.$m); }
 $dir=__DIR__.'/../api.almhdy24.com/app/Cloud/';
@@ -38,4 +39,17 @@ verify(preg_match('/CREATE TABLE IF NOT EXISTS key_meta \(.*?\) ENGINE=InnoDB[^;
 verify($norm($down3)==='DROP TABLE IF EXISTS key_meta','key_meta rollback drops only key_meta');
 $code=file_get_contents($dir.'KeyMeta.php');
 foreach (['kid','label','last_used'] as $col) verify(str_contains($st3[0],$col) && str_contains($code,$col),'key_meta column '.$col);
+// Event insights migration (2026-12-23, D5 to D8): six additive tables, each equal to the schema file; rollback drops only them.
+$up4=$strip(file_get_contents($dir.'migrations/2026-12-23-event-insights.mysql.sql'));
+$down4=$strip(file_get_contents($dir.'migrations/2026-12-23-event-insights.rollback.mysql.sql'));
+$st4=array_values(array_filter(array_map('trim',explode(';',$up4))));
+verify(count($st4)===6 && !preg_match('/\b(DROP|TRUNCATE|DELETE|UPDATE|INSERT|REPLACE|ALTER|RENAME|GRANT)\b/i',$up4),'event insights: six additive statements');
+$made=[];
+foreach ($st4 as $one) {
+    preg_match('/CREATE TABLE IF NOT EXISTS (\w+)/',$one,$mm);$made[]=$mm[1];
+    verify(preg_match('/CREATE TABLE IF NOT EXISTS '.$mm[1].' \(.*?\) ENGINE=InnoDB[^;]*;/s',$full,$m4)===1 && $norm($m4[0])===$norm($one),'event table '.$mm[1].' equals the schema file');
+}
+sort($made);$code=App\Cloud\EventInsights::TABLES;sort($code);
+verify($made===$code,'the migration creates exactly the tables the code uses');
+verify(preg_match_all('/DROP TABLE IF EXISTS (\w+)/',$down4,$dm4)===6 && !array_diff($dm4[1],$code) && !preg_match('/\b(DELETE|TRUNCATE|ALTER)\b/i',$down4),'event rollback drops only its tables');
 echo "PASS migrations are additive, match control-mysql.sql, rollback is limited\n";
