@@ -7,6 +7,12 @@ umask(0077);
 if (PHP_SAPI !== 'cli' || !in_array($argv[1] ?? '', ['local','production','test'], true)) exit(1);
 $project=Fault::slug($argv[2]??'personal');
 $name=Fault::text($argv[3]??$project,90);
+// C15: CodeIgniter needs api.almhdy24.com/writable/*, which is git-ignored, so a fresh clone has none. Created first, so even a
+// refused re-run repairs a clone.
+foreach (['cache','logs','session','uploads','debugbar'] as $folder) {
+    $path=__DIR__.'/../api.almhdy24.com/writable/'.$folder;
+    if (!is_dir($path)) mkdir($path,0700,true);
+}
 $dir = __DIR__.'/../private/'.$argv[1];
 if (file_exists($dir)) exit("Already initialized. Refusing to overwrite.\n");
 mkdir($dir.'/cloud', 0700, true);

@@ -8,6 +8,7 @@ Hosting: HelioHost, managed through its Plesk control panel. Production is live:
 
 - Open the [owner console](http://127.0.0.1:8787/), the [API status](http://127.0.0.1:8788/api/v1/health) and the [PHP app](http://127.0.0.1:8790/) on the same device. Use 127.0.0.1.
 - Run `php ~/projects/elmahdi-fresh/tools/local.php` in Termux to show the local sign-in details and the current TOTP code. Do not share its output.
+- A fresh clone has no `api.almhdy24.com/writable/` (it is git-ignored): `php tools/init.php ...` creates it, and running it again creates it even when the environment already exists.
 - For a new installation only, run `php tools/init.php local example Example`, then `php tools/demo.php`, from the elmahdi-fresh folder. The installer refuses to overwrite an existing environment. A separate test environment can be created with `php tools/init.php test sandbox Sandbox`.
 - To build, run `npm ci` and then `npm run build` inside panel.almhdy24.com. After stopping any local servers on the same ports, run `sh tools/serve.sh` from the project root. It serves the dist folder only.
 - To try Remote Config, choose playground / dev and change show_files. Save the draft, publish it, then reload the app. Try registering an account, editing a document and uploading a small file. The demo app is linked to an App named demo.
