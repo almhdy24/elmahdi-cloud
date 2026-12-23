@@ -774,6 +774,16 @@ for(const fx of ['full.json','no-apps.json']){
  const r=await renderObj(comps.keys,'keys',raw);check('keys delete',r)
  ok((r.html.match(/>Delete</g)||[]).length===1 && (r.html.match(/>Revoke</g)||[]).length===1,'Delete on the revoked key only, Revoke on the active one')
 }
+// Unlimited daily requests: daily 0 shows as no limit and never as a warning.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));const day=new Date().toISOString().slice(0,10);const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'big',name:'Big',enabled:1,daily:0}];raw.usage=[{app:'big',day,metric:'requests',count:250000,units_in:0,units_out:0,cost:0,failures:0}]
+ const r=await renderObj(comps.overview,'overview',raw);check('overview unlimited app',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/250,000 · No limit requests/.test(t)&&!/Big<\/bdi> is at/.test(r.html),'an unlimited app shows its count with no limit and no warning: '+t.slice(t.indexOf('Busiest'),t.indexOf('Busiest')+80))
+ ok(/0 = unlimited/.test(readFileSync(join(here,'../../src/pages/Apps.vue'),'utf8')),'the Apps form explains 0')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

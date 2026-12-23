@@ -25,7 +25,14 @@ final class Gateway extends BaseController
      */
     public static function appMinute(array $app): int
     {
+        if ((int)$app['daily'] === 0) return 20000;   // no daily cap: the per-minute budget stays, at its maximum
         return max(1200, min(20000, intdiv((int)$app['daily'] * 10, 1440)));
+    }
+
+    /** The daily request cap of an app; 0 in the console means no daily cap (sync, AI, mail and minute limits still apply). */
+    public static function dailyLimit(array $app): int
+    {
+        return (int)$app['daily'] === 0 ? PHP_INT_MAX : (int)$app['daily'];
     }
 
     /**
@@ -318,8 +325,8 @@ final class Gateway extends BaseController
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
             Budget::check($this->projects->root,$prefix.'app',$p['id'].'/'.$slug,self::appMinute($app));
-            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
-            else $meter->reserve('requests',$app['daily']);
+            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore(self::dailyLimit($app));
+            else $meter->reserve('requests',self::dailyLimit($app));
             if ($service==='events') {
                 // D5 to D8: names (as before) or {name, props}; an optional app version. The meter counts first; insights
                 // record only what it counted and never fail the request.
@@ -652,7 +659,7 @@ final class Gateway extends BaseController
             $this->service='files';
             StoragePolicy::resolve($app,['backend'=>'local']);
             Fault::check(in_array('files.read',$app['scopes'],true),'denied',403);
-            (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
+            (new Meter($this->projects->db,$app))->reserve('requests',self::dailyLimit($app));
             $row = $this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND (public=1 OR CAST(? AS INTEGER)=1)',[$id,(int)$signed]);
             return $this->fileResponse($row);
         });
