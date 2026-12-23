@@ -38,10 +38,15 @@ export interface View {
  objects:{id:string;app:string;bytes:number;name:string;state:string;created:number}[]
  licenses:License[];trial_settings:TrialSetting[];trials:Trial[];more:boolean;events:{label:string;action:string;created:number}[]
  collection_count:number;local_usage:{bytes:number;files:number};backup?:{created:number;bytes:number;digest?:string}|null;backups?:{created:number;bytes:number;digest:string}[];bytes:number;used:number
+ backup_stores:BackupStore[];backup_sets:BackupSet[]
  files:{id:string;name:string;public:number;folder:string;bytes:number}[]
  collections:{name:string;schema_json:string;version:number;indexes:string[];unique:string[]}[];documents:{data:Dict;subject:string;id:string;revision:number}[];next?:string|null
 }
-const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','deliveries','mail_usage','email_settings','projects','apps'] as const
+const listKeys=['allowed_scopes','history','users','keys','usage','audit','logs','providers','routes','remote','notices','objects','licenses','trial_settings','trials','events','files','collections','documents','crashes','backups','backup_stores','backup_sets','deliveries','mail_usage','email_settings','projects','apps'] as const
+/** One data store of the environment: the shared store (app null) or an app that keeps its data private. */
+export type BackupStore={app:string|null;name:string;has_data:boolean;backup:{created:number;bytes:number}|null}
+export type BackupCounts={users:number;documents:number;files:number;bytes:number}
+export type BackupSet={app:string|null;name:string;live:BackupCounts;backups:(BackupCounts&{created:number;digest:string})[]}
 const emptyReport:Report={event:'',daily:[],from:'',to:'',today:'',minimum:'',app:'',offset:0,more:false,rows:[],events:[],environments:[]}
 const emptyTemplates:Templates={reset:{subject:'',text:''},verify:{subject:'',text:''},message:{subject:'',text:''}}
 /** Parses a stored JSON list (key scopes, config) without ever throwing. */
@@ -144,10 +149,10 @@ export function clear(){session.value=false;sessionLost.value=false;refreshing.v
 export function resetPage(){Object.assign(ctx,{collection:'',after:'',search:'',offset:0})}
 /** Used when the server (or a proxy in front of it) answers without a JSON error envelope. */
 const statusCodes:Record<number,string>={401:'session',413:'too_large',429:'too_many',502:'unavailable',503:'unavailable',504:'unavailable'}
-/** Downloads one environment backup through the owner session and password, checks its SHA-256 against the digest the owner chose, then offers it as a file. */
-export async function downloadBackup(digest:string,password:string):Promise<void>{
+/** Downloads one backup (of the shared store, or of the app named by `target`) through the owner session and password, checks its SHA-256 against the digest the owner chose, then offers it as a file. */
+export async function downloadBackup(digest:string,password:string,target:string|null=null):Promise<void>{
  let res:Response
- try{res=await fetch(api+'owner/backup-download',{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify({project:ctx.project,env:ctx.env,digest,password}),signal:AbortSignal.timeout(180000)})}
+ try{res=await fetch(api+'owner/backup-download',{credentials:'include',method:'POST',headers:{'X-Cloud-Console':'1','Content-Type':'application/json'},body:JSON.stringify({project:ctx.project,env:ctx.env,digest,password,...(target?{target}:{})}),signal:AbortSignal.timeout(180000)})}
  catch{errorCode.value='network';errorStatus.value=0;throw new UiError('Could not reach the server. Check your connection and try again.')}
  if(!res.ok){
   if(res.status===401&&session.value)sessionLost.value=true

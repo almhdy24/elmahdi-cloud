@@ -155,6 +155,13 @@ final class Projects
             $out['published']=$this->published($p+['id'=>$id]);
             $path=$dataPath.'.backup';
             $out['backup']=is_file($path)?['created'=>filemtime($path),'bytes'=>filesize($path)]:null;
+            // Every store, so the console can warn about any app whose data has no recent backup.
+            $out['backup_stores']=array_map(function (array $s) {
+                $live=self::counts($s['path'].'.sqlite');
+                $file=$s['path'].'.backup';
+                return ['app'=>$s['app'],'name'=>$s['name'],'has_data'=>$live['users']+$live['documents']+$live['files']>0,
+                    'backup'=>is_file($file)?['created'=>filemtime($file),'bytes'=>filesize($file)]:null];
+            },$this->dataStores($p+['id'=>$id]));
         } elseif ($section==='licenses' && in_array('licenses',$p['services'],true)) {
             $out+=(new Licensing($this->db,$p+['id'=>$id],$this->secret))->view(new Store($authPath.'.sqlite'),$in);
         } elseif ($section === 'config') {
@@ -168,6 +175,10 @@ final class Projects
             $out['backups'] = array_map(static fn($file)=>['created'=>filemtime($file),'bytes'=>filesize($file),'digest'=>hash_file('sha256',$file)],
                 $this->backups($dataPath));
             $out['backup'] = $out['backups'][0] ?? null;
+            // Backups of every store with their row counts, so an empty backup or an app without one is obvious.
+            $out['backup_sets']=array_map(fn(array $s)=>['app'=>$s['app'],'name'=>$s['name'],'live'=>self::counts($s['path'].'.sqlite'),
+                'backups'=>array_map(static fn($file)=>['created'=>filemtime($file),'digest'=>hash_file('sha256',$file)]+self::counts($file),$this->backups($s['path']))],
+                $this->dataStores($p+['id'=>$id]));
         } elseif (in_array($section,['database','auth','storage'],true)) {
             $store = new Store(($section==='auth'?$authPath:$dataPath).'.sqlite');
             $out['bytes'] = filesize($store->path);
@@ -191,6 +202,57 @@ final class Projects
         return $out;
     }
 
+    /**
+     * Every data store of the environment: the shared one first, then each app that keeps its data private (share_data off
+     * implies its accounts are either shared or in the same private file, so these files hold all users, documents and files).
+     */
+    private function dataStores(array $p): array
+    {
+        $out=[['app'=>null,'name'=>'Shared','path'=>$this->root.$p['id']]];
+        if (!$this->platform()->installed()) return $out;
+        foreach ($this->db->rows('SELECT slug,name FROM apps WHERE pid=? AND share_data=0 ORDER BY slug',[$p['id']]) as $app) {
+            $path=$this->root.$p['id'].'_'.$app['slug'];
+            if (is_file($path.'.sqlite')) $out[]=['app'=>$app['slug'],'name'=>$app['name'],'path'=>$path];
+        }
+        return $out;
+    }
+
+    /** Row counts of a store or backup file, opened read-only so a kept backup (and its digest) is never modified. */
+    private static function counts(string $file): array
+    {
+        $out=['users'=>0,'documents'=>0,'files'=>0,'bytes'=>is_file($file) ? (int)filesize($file) : 0];
+        try {
+            // PHP 8.4 added Pdo\Sqlite and 8.5 deprecates the old PDO::SQLITE_* names; both carry the same values.
+            $sqlite=class_exists(\Pdo\Sqlite::class);
+            $flags=$sqlite ? \Pdo\Sqlite::ATTR_OPEN_FLAGS : \PDO::SQLITE_ATTR_OPEN_FLAGS;
+            $db=new \PDO('sqlite:'.$file,null,null,[$flags=>$sqlite ? \Pdo\Sqlite::OPEN_READONLY : \PDO::SQLITE_OPEN_READONLY,\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION]);
+            foreach (['users','documents','files'] as $table) $out[$table]=(int)$db->query('SELECT count(*) FROM '.$table)->fetchColumn();
+        } catch (\PDOException) {
+            // An unreadable file reports zero rows; integrity is checked when the backup is made and again on restore.
+        }
+        return $out;
+    }
+
+    /** Makes one backup of a store and rotates its kept backups. Keep the last three; the oldest is dropped only by a fourth. */
+    private function snapshotStore(array $store): array
+    {
+        $path=$store['path'];
+        $temp=$path.'.'.bin2hex(random_bytes(6)).'.tmp';
+        try {
+            (new Store($path.'.sqlite'))->snapshot($temp);
+            $hash=hash_file('sha256',$temp);
+            $dropped=is_file($path.'.3.backup');
+            foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
+                if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
+            }
+            Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
+        } finally {
+            if (is_file($temp)) unlink($temp);
+        }
+        clearstatcache();
+        return ['app'=>$store['app'],'name'=>$store['name'],'digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped]+self::counts($path.'.backup');
+    }
+
     /** Kept backups, newest first. Names: id.backup, id.2.backup, id.3.backup. */
     private function backups(string $path): array
     {
@@ -201,9 +263,12 @@ final class Projects
     public function backupDownload(array $in): array
     {
         $p=$this->find(Fault::slug($in['project'] ?? ''),Fault::slug($in['env'] ?? ''));
-        $opened=BackupDownload::open($this->backups($this->root.$p['id']),is_string($in['digest'] ?? null) ? $in['digest'] : '');
-        $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'backup-download',time()]);
-        return $opened+['name'=>$p['project'].'-'.$p['env'].'-backup-'.gmdate('Ymd-His',$opened['created']).'.sqlite'];
+        // The target names the app whose private store holds the backup; without it the shared store is searched (as before).
+        $target=$this->target($p,$in);
+        $opened=BackupDownload::open($this->backups($this->location($p,$target,'data')),is_string($in['digest'] ?? null) ? $in['digest'] : '');
+        $this->db->query('INSERT INTO audit(pid,action,created) VALUES(?,?,?)',[$p['id'],'backup-download'.($target && !$target['share_data'] ? ':'.$target['slug'] : ''),time()]);
+        $scope=$target && !$target['share_data'] ? '-'.$target['slug'] : '';
+        return $opened+['name'=>$p['project'].'-'.$p['env'].$scope.'-backup-'.gmdate('Ymd-His',$opened['created']).'.sqlite'];
     }
 
     private function details(array $in): array
@@ -395,15 +460,12 @@ final class Projects
                 $temp = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
                 try {
                     if ($a==='backup') {
-                        $this->storeFor($p,$target,'data')->snapshot($temp);
-                        $hash = hash_file('sha256',$temp);
-                        // Keep the last three. The oldest is dropped only when a fourth is made, and the reply says so.
-                        $dropped = is_file($path.'.3.backup');
-                        foreach ([['.2.backup','.3.backup'],['.backup','.2.backup']] as [$from,$to]) {
-                            if (is_file($path.$from)) Fault::check(rename($path.$from,$path.$to),'backup_failed',503);
-                        }
-                        Fault::check(rename($temp,$path.'.backup'),'backup_failed',503);
-                        return ['digest'=>$hash,'kept'=>count($this->backups($path)),'dropped'=>$dropped];
+                        // Environment scope covers the shared store and every private app store; a target covers that app only.
+                        // The first entry keeps the historic reply fields (digest, kept, dropped) of the store the scope names.
+                        $stores=$target ? [['app'=>$target['slug'],'name'=>$target['name'],'path'=>$path]] : $this->dataStores($p);
+                        $made=[];
+                        foreach ($stores as $store) $made[]=$this->snapshotStore($store);
+                        return ['digest'=>$made[0]['digest'],'kept'=>$made[0]['kept'],'dropped'=>$made[0]['dropped'],'stores'=>$made];
                     }
                     Fault::check(!$p['enabled'],'pause_first',409);
                     $source = null;

@@ -633,6 +633,29 @@ for(const fx of ['full.json','no-apps.json']){
  const card=readFileSync(join(here,'../../src/components/StorageBudgetCard.vue'),'utf8')
  ok(card.includes('form.quota')&&card.includes('form.reserve')&&card.includes('form.share')&&card.includes('form.margin')&&card.includes('storage-budget-settings'),'owner card has quota, reserve, share and margin fields')
 }
+// Backups per store (A1): every store is listed with counts, an empty backup and an app without a backup are obvious,
+// and the Overview names the app whose data has no backup.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ const now=Math.floor(Date.now()/1000),z={users:0,documents:0,files:0,bytes:0}
+ raw.backup_sets=[{app:null,name:'Shared',live:z,backups:[{...z,bytes:4096,created:now,digest:'a'.repeat(64)}]},
+  {app:'alpha',name:'Alpha',live:{users:1,documents:5,files:0,bytes:8192},backups:[{...z,bytes:4096,created:now,digest:'b'.repeat(64)}]},
+  {app:'beta',name:'Beta',live:{users:2,documents:1,files:0,bytes:8192},backups:[]}]
+ const act=await renderObj(comps.activity,'activity',raw,{tab:'backups'});check('backups per store',act)
+ ok(/Shared store/.test(act.html)&&/Alpha/.test(act.html)&&/Beta/.test(act.html),'every store is listed')
+ ok(/1 user · 5 documents · 0 files/.test(act.html),'live counts per store')
+ ok(/Empty/.test(act.html),'an empty backup of a store with data is flagged')
+ ok(/No backup yet, and this store holds data/.test(act.html),'a store with data and no backup is flagged')
+ ok(!/environment SQLite file plus its Local files/.test(act.html),'the old backup sentence is gone')
+ const ovRaw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ ovRaw.backup={created:now,bytes:10};ovRaw.backup_stores=[{app:null,name:'Shared',has_data:false,backup:{created:now,bytes:10}},
+  {app:'alpha',name:'Alpha',has_data:true,backup:{created:now-8*86400,bytes:10}},{app:'beta',name:'Beta',has_data:true,backup:null},{app:'idle',name:'Idle',has_data:false,backup:null}]
+ const ov=await renderObj(comps.overview,'overview',ovRaw);check('overview backups per store',ov)
+ ok(/No backup for Beta/.test(ov.html)&&/more than 7 days old for Alpha/.test(ov.html)&&!/Idle/.test(ov.html),'overview names each uncovered app, not empty ones')
+ const src=readFileSync(join(here,'../../src/api.ts'),'utf8')
+ ok(/digest,password,\.\.\.\(target\?\{target\}:\{\}\)/.test(src),'backup download sends the target')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')

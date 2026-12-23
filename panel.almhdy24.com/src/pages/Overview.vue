@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onMounted} from 'vue'
-import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,qtyBytes,pctOf,titles,request,clock,lastRefresh,tzLabel,formatEnv,normalizeView,type License} from '../api'
+import {data,p,ctx,link,creating,service,usd,formatBytes,formatQty,qtyBytes,pctOf,titles,request,clock,lastRefresh,tzLabel,formatEnv,normalizeView,type License,type BackupStore} from '../api'
 import {cachedDisk,mib,percent,type Snapshot} from '../disk'
 import InlineBanner from '../components/ui/InlineBanner.vue'
 import Badge from '../components/ui/Badge.vue'
@@ -49,12 +49,20 @@ const cards=computed(()=>{
   {name:'AI cost (estimate)',value:formatQty(usd(cost),budget?usd(budget):0,'',data.value.apps.length?'blocked':'open'),percent:pctOf(cost,budget)}
  ]
 })
+/** Stores whose backup is missing or older than 7 days. The shared store always counts; a private app store only when it holds data. */
+const uncovered=computed(()=>{
+ const stores:BackupStore[]=data.value.backup_stores.length?data.value.backup_stores:[{app:null,name:'',has_data:true,backup:data.value.backup??null}]
+ const due=stores.filter(s=>!s.app||s.has_data)
+ return {missing:due.filter(s=>!s.backup),old:due.filter(s=>s.backup&&Date.now()/1000-s.backup.created>604800)}
+})
 const attention=computed(()=>{
  const rows:{level:string;title:string;note:string;section:string;label:string}[]=[]
  const add=(level:string,title:string,note:string,section:string,label:string)=>rows.push({level,title,note,section,label})
- const backup=data.value.backup
  if(!p.value.enabled)add('Critical','Environment is paused','Apps cannot reach any service.','settings','Project settings')
- if(!backup||Date.now()/1000-backup.created>604800)add('Warning',backup?'Backup is more than 7 days old':'No backup for this environment','Create a backup before changing data.','activity','Create backup')
+ const {missing,old}=uncovered.value
+ const names=(l:BackupStore[])=>l.map(s=>s.app?s.name:'the shared store').join(', ')
+ if(missing.length)add('Warning','No backup for '+names(missing),'Create a backup before changing data. It covers every store.','activity','Create backup')
+ if(old.length)add('Warning','Backup is more than 7 days old for '+names(old),'Create a backup before changing data. It covers every store.','activity','Create backup')
  if(local.value>=80)add(local.value>=95?'Critical':'Warning','Local storage is at '+Math.round(local.value)+'%','Review files before you hit the limit.','storage','Open Storage')
  if(p.value.registration&&service('auth'))add('Info','Registration is open','Anyone can create a user account.','settings','Project settings')
  if(pending.value)add('Info','Unpublished draft','Apps do not see these changes yet.','config','Review')
@@ -88,7 +96,7 @@ const steps=computed(()=>[
  ...(service('config')?[{done:data.value.published!=='[]'&&data.value.published!=='',title:'Publish Remote Config',note:'Apps read the last published revision only.',to:link('config'),icon:'code'}]:[]),
  {done:data.value.keys_active>0,title:'Create a public key',note:'Your app uses it to call the API.',to:link('keys',{intent:'issue'}),icon:'key'},
  ...(service('licenses')&&inbox.value.licenses!==null?[{done:(inbox.value.licenses??0)>0,title:'Issue a license',note:'You get a one-time code to give to the user.',to:link('licenses',{intent:'issue'}),icon:'key'}]:[]),
- {done:!!data.value.backup,title:'Create a backup',note:'Do it before real users arrive.',to:link('activity',{tab:'backups'}),icon:'archive'}
+ {done:!uncovered.value.missing.length,title:'Create a backup',note:'Do it before real users arrive.',to:link('activity',{tab:'backups'}),icon:'archive'}
 ])
 const remaining=computed(()=>steps.value.filter(s=>!s.done).length)
 const nextStep=computed(()=>steps.value.find(s=>!s.done))
