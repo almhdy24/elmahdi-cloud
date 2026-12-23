@@ -31,6 +31,14 @@ final class CloudNotice {
   const CloudNotice(this.id, this.title, this.body, this.expires);
 }
 
+/// One analytics event: a name (lowercase letters, digits and underscores) and at most 5 flat properties
+/// (keys like `plan`; values a string of up to 64 characters, a number or a bool). Never put personal data in properties.
+final class CloudEvent {
+  final String name;
+  final Map<String, Object> props;
+  const CloudEvent(this.name, [this.props = const {}]);
+}
+
 /// Remote config, notices and event counters with the app's public key. No sign-in needed.
 /// Config answers are cached with their ETag, so an unchanged config costs one empty reply.
 final class CloudApp {
@@ -119,6 +127,35 @@ final class CloudApp {
   /// Counts named events (lowercase letters, digits and underscores, up to 25 per call).
   Future<int> track(List<String> events) async =>
       _json(await _send('POST', _uri('events'), body: {'events': events}))['accepted'] as int;
+
+  static final _eventName = RegExp(r'^[a-z][a-z0-9_]{1,39}$');
+  static final _propKey = RegExp(r'^[a-z][a-z0-9_]{0,23}$');
+  static final _serverVersion = RegExp(r'^\d{1,6}(\.\d{1,6}){0,3}(\+[A-Za-z0-9.-]{1,32})?$');
+
+  /// Counts events with properties (up to 25 per call) and sends this app's [version]. With [installationKey] (the same
+  /// secret per installation used for licenses) the console also shows daily actives, unique installations, retention
+  /// and funnels; the server keeps only an HMAC of the key. Bad names or properties throw [ArgumentError] before sending.
+  Future<int> trackEvents(List<CloudEvent> events, {String? installationKey}) async {
+    if (events.isEmpty || events.length > 25) throw ArgumentError('Send 1 to 25 events');
+    if (installationKey != null && !RegExp(r'^[a-f0-9]{64}$').hasMatch(installationKey)) {
+      throw ArgumentError('Invalid installation key');
+    }
+    for (final e in events) {
+      if (!_eventName.hasMatch(e.name) || e.props.length > 5) throw ArgumentError('Invalid event ${e.name}');
+      for (final p in e.props.entries) {
+        final v = p.value;
+        if (!_propKey.hasMatch(p.key) || !(v is num || v is bool || (v is String && v.length <= 64))) {
+          throw ArgumentError('Invalid property ${p.key} of ${e.name}');
+        }
+      }
+    }
+    final body = {
+      if (_serverVersion.hasMatch(version)) 'version': version,
+      'events': [for (final e in events) e.props.isEmpty ? e.name : {'name': e.name, 'props': e.props}],
+    };
+    final extra = {if (installationKey != null) 'X-Installation-Key': installationKey};
+    return _json(await _send('POST', _uri('events'), body: body, extra: extra))['accepted'] as int;
+  }
 
   /// Reports a crash. Identical crashes are folded on the server. Never put personal data in [message] or [stack].
   Future<void> reportCrash(Object error, StackTrace stack) async {
