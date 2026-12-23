@@ -83,7 +83,7 @@ const limits=[['daily','API requests (0 = unlimited)',0,1000000],['ai_daily','AI
 <button v-if="!row.lifecycle&&row.enabled" class="danger" @click="life={app:row,mode:'delete'}">Delete app</button>
 <button v-if="row.lifecycle" @click="life={app:row,mode:'restore'}">Restore</button>
 <button v-if="row.lifecycle?.state==='archived'" class="danger" @click="life={app:row,mode:'delete'}">Delete…</button>
-<button v-if="canErase(row)" class="danger" @click="life={app:row,mode:'purge'}">Erase…</button></template><template #empty><button class="primary" @click="wizard=true">Add your first app</button></template></Grid>
+<button v-if="canErase(row)" class="danger" @click="life={app:row,mode:'purge'}">Erase…</button></template><template #empty><button class="ui-btn-quiet" @click="wizard=true">Add your first app</button></template></Grid>
 <Dialog v-if="info" :title="info.name" @close="info=undefined">
 <p>Default storage · {{info.default_storage==='local'?'Local':info.default_storage==='r2'?'Cloudflare R2':'None'}} · <code>/app-storage</code></p><p>Base URL</p><CodeSnippet lang="url" :code="api+'projects/'+ctx.project+'/envs/'+ctx.env+'/apps/'+info.slug"/>
 <p v-if="info.origin">Web origin · <bdi>{{info.origin}}</bdi></p>
