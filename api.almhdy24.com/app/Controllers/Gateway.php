@@ -151,6 +151,11 @@ final class Gateway extends BaseController
             $owner = new Owner($this->projects->db,$this->auth,$this->local,$this->projects->root.'owner.php');
             $done=$owner->handle($action,$in);
             if ($done!==null) return $done;
+            if (in_array($action,['restore','trash-purge'],true)) {
+                // Replacing or erasing data files must not overlap app requests. The exclusive lock is taken only now, after the
+                // session and the password were accepted (A5): an anonymous flood can no longer make every app answer busy.
+                $this->exclusive();
+            }
             if ($action==='backup-download') {   // the password was checked by Owner::handle; the answer is the file, not JSON
                 $file=$this->projects->backupDownload($in);
                 $this->response->setStatusCode(200)->setHeader('Content-Type','application/octet-stream')->setHeader('Content-Length',(string)$file['bytes'])
@@ -184,7 +189,16 @@ final class Gateway extends BaseController
                 if ($key!=='') return $this->once('owner/'.hash('sha256',json_encode([$in['project'] ?? null,$in['env'] ?? null])).'/'.$action,'owner/'.$action,$in,fn()=>$this->projects->handle($action,$in));
             }
             return $this->projects->handle($action,$in);
-        },in_array($action,['restore','trash-purge'],true));
+        });
+    }
+
+    /** Upgrades the shared gateway lock to exclusive, or answers busy (and keeps the shared lock) while app requests run. */
+    private function exclusive(): void
+    {
+        Fault::check($this->lock!==null,'busy',503);
+        if (flock($this->lock,LOCK_EX|LOCK_NB)) return;
+        flock($this->lock,LOCK_SH|LOCK_NB);   // a failed upgrade may have released the shared lock
+        throw new Fault('busy',503);
     }
 
     public function webhook(string $project,string $env)
