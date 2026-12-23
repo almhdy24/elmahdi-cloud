@@ -269,7 +269,10 @@ Plesk Scheduled Task:
    API domain uses (check PHP Settings of api.almhdy24.com, it can differ from almhdy24.com); Run: **Cron style** with a date
    that never comes soon (for example `0 3 31 2 *`), so it never runs by itself; Notify: do not notify.
 3. Save, then select the task and **Run Now**. Plesk shows the output in the dialog: every line must be PASS, and the Ed25519
-   line must say AVAILABLE.
+   line must say AVAILABLE. With `database.default.*` in `.env` (production: the console database is MySQL) preflight
+   checks `pdo_mysql`, the connection (credentials are never printed) and that every table and column of
+   `app/Cloud/control-mysql.sql` exists; a forgotten migration is listed after `missing:`. Without it, it checks
+   `writable/cloud/control.sqlite` as before.
 4. Delete the task right after. Do not copy `preflight.php` into `public/` or any web folder, and never make a web wrapper for
    it.
 

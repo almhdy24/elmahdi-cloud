@@ -18,22 +18,54 @@ checkSetup(is_file(__DIR__.'/vendor/autoload.php'),'Composer autoload');
 checkSetup(is_file(__DIR__.'/public/.htaccess'),'public rewrite file');
 if ($failed) exit(1);
 require __DIR__.'/vendor/autoload.php';
+// database.default.* in .env selects a MySQL console database (as in production); without it the console uses SQLite (A6).
+if (is_file(__DIR__.'/.env')) (new CodeIgniter\Config\DotEnv(__DIR__))->load();
+$mysql=App\Cloud\Control::configured();
 $dir=__DIR__.'/writable/cloud/';
 $owner=$dir.'owner.php';
 checkSetup(is_writable($dir) && !is_link($dir),'private writable cloud directory');
-checkSetup(is_file($owner) && is_file($dir.'control.sqlite'),'owner and registry present');
+if ($mysql) {
+    checkSetup(extension_loaded('pdo_mysql'),'pdo_mysql for the MySQL console database');
+    checkSetup(is_file($owner),'owner present');
+} else {
+    checkSetup(is_file($owner) && is_file($dir.'control.sqlite'),'owner and registry present');
+}
 if ($failed) exit(1);
 checkSetup((fileperms($dir)&0077)===0 && (fileperms($owner)&0077)===0,'private directory and owner permissions');
 $settings=require $owner;
 checkSetup(is_array($settings) && !empty(password_get_info($settings['hash']??'')['algo'])
     && preg_match('/^[A-Z2-7]{32}$/D',$settings['secret']??'')
     && preg_match('/^[0-9a-f]{64}$/D',$settings['sign']??''),'owner configuration');
+if ($mysql) {
+    // Credentials come from .env and are never printed, not even inside an error message.
+    try {
+        $dsn=!empty($mysql['socket']) ? 'mysql:unix_socket='.$mysql['socket'].';dbname='.$mysql['database'].';charset=utf8mb4'
+            : 'mysql:host='.$mysql['hostname'].';port='.(int)$mysql['port'].';dbname='.$mysql['database'].';charset=utf8mb4';
+        $db=new PDO($dsn,$mysql['username'],$mysql['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>5]);
+        checkSetup(true,'MySQL console connection');
+    } catch (Throwable) {
+        checkSetup(false,'MySQL console connection (check database.default.* in .env; details are not printed)');
+        exit(1);
+    }
+    $actual=[];
+    foreach ($db->query('SELECT table_name t,column_name c FROM information_schema.columns WHERE table_schema=DATABASE()')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $r=array_change_key_case($r,CASE_LOWER);
+        $actual[$r['t']][]=$r['c'];
+    }
+    $missing=App\Cloud\SchemaCheck::missing(App\Cloud\SchemaCheck::expected((string)file_get_contents(__DIR__.'/app/Cloud/control-mysql.sql')),$actual);
+    checkSetup($missing===[],'MySQL console schema matches app/Cloud/control-mysql.sql (every migration imported)');
+    if ($missing!==[]) echo '     missing: '.implode(', ',array_slice($missing,0,30)).(count($missing)>30?' ...':'').PHP_EOL;
+}
 try {
-    $db=new PDO('sqlite:file:'.$dir.'control.sqlite?mode=ro');
-    checkSetup(version_compare($db->query('SELECT sqlite_version()')->fetchColumn(),'3.27','>=')
-        && (int)$db->query("SELECT json_valid('{}')")->fetchColumn()===1,'SQLite version and JSON');
-    checkSetup($db->query('PRAGMA quick_check')->fetchColumn()==='ok' &&
-        !$db->query('PRAGMA foreign_key_check')->fetch(),'registry integrity');
+    // The data stores are SQLite in both cases.
+    $sqlite=$mysql ? new PDO('sqlite::memory:') : new PDO('sqlite:file:'.$dir.'control.sqlite?mode=ro');
+    checkSetup(version_compare($sqlite->query('SELECT sqlite_version()')->fetchColumn(),'3.27','>=')
+        && (int)$sqlite->query("SELECT json_valid('{}')")->fetchColumn()===1,'SQLite version and JSON');
+    if (!$mysql) {
+        $db=$sqlite;
+        checkSetup($db->query('PRAGMA quick_check')->fetchColumn()==='ok' &&
+            !$db->query('PRAGMA foreign_key_check')->fetch(),'registry integrity');
+    }
     $ok=true;
     foreach ($db->query('SELECT id,services FROM projects') as $project) {
         $path=$dir.$project['id'].'.sqlite';
@@ -48,7 +80,9 @@ try {
             foreach (['licenses','installations','license_events'] as $table) $db->query('SELECT 1 FROM '.$table.' LIMIT 0');
         }
     }
-    if ($db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apps'")->fetchColumn()) {
+    $hasApps=$mysql ? (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='apps'")->fetchColumn()
+        : (bool)$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apps'")->fetchColumn();
+    if ($hasApps) {
         foreach ($db->query('SELECT pid,slug FROM apps WHERE share_data=0') as $app) {
             $path=$dir.$app['pid'].'_'.$app['slug'].'.sqlite';
             if (!is_file($path) || !is_writable($path) || is_link($path) || (fileperms($path)&0077)) {
