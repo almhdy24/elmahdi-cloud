@@ -84,7 +84,7 @@ function range(length:number){
 <Grid :rows="ins.retention" :headers="['First day','Installations','Day 1','Day 7']" :cells="r=>[r.day,r.size,pct(r.d1,r.size),pct(r.d7,r.size)]" empty="No new installations in this period."/>
 <h2>Funnel</h2>
 <p class="hint">Installations that did each step for the first time on or after the day of the previous step, starting in this period.</p>
-<form class="tools filters" @submit.prevent="runFunnel"><label v-for="(_,i) in funnel" :key="i">Step {{i+1}}<select v-model="funnel[i]"><option value="">{{i<2?'Choose an event':'None'}}</option><option v-for="e in report.events" :key="e.name" :value="e.name">{{e.name}}</option></select></label>
+<form class="tools filters funnel" @submit.prevent="runFunnel"><label v-for="(_,i) in funnel" :key="i">Step {{i+1}}<select v-model="funnel[i]"><option value="">{{i<2?'Choose an event':'None'}}</option><option v-for="e in report.events" :key="e.name" :value="e.name">{{e.name}}</option></select></label>
 <button type="button" v-if="funnel.length<5" @click="funnel.push('')">Add step</button><button class="primary" :disabled="busy">Show funnel</button></form>
 <p v-if="funnelError" class="danger" role="alert">{{funnelError}}</p>
 <Grid v-if="steps.length" :rows="steps" :headers="['Step','Installations','Of first step','Of previous step']" :cells="r=>[r.name,r.count,r.ofFirst,r.ofPrevious]"/></template>

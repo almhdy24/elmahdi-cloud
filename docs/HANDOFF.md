@@ -26,6 +26,7 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
 | Cleanup 1 | align Analytics comparisons and keep Current together | local checks passed | this commit | Browser review pending. |
+| Cleanup 2 | stack Analytics funnel selectors on narrow phones | local checks passed | this commit | Browser review pending. |
 | Redesign 7 | use blue identity and reserve amber for production and warnings | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 6 | focus Overview on service state and urgent issues | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
 | Redesign 5 | group services by workflow and localize app scope | local checks passed | this commit | Types, UI suite and build passed. Browser review pending. |
@@ -280,6 +281,7 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 
 ### Manual checks for the owner (ui/redesign, 24 Dec 2026)
 
+- [ ] Check all funnel prompts at 360px and the date filters in two columns.
 - [ ] Compare environments with and without activity. Check Current on one line, aligned numbers and zero budgets.
 Use disposable local data at 360px and 1366px. Repeat in light and dark, with both densities. Test a long Arabic name next to an LTR ID. Use a local environment named prod to inspect the warning. Cancel confirmations.
 
