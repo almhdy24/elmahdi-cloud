@@ -229,7 +229,7 @@ failed on the old code. Final run: 46 of 46 PHP suites (PHP 8.5.12, SQLite), pan
 3,117, license-admin 42 of 42, `dart analyze` clean with the SDK tests passing. Nothing pushed, merged or deployed.
 
 Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql` and `migrations/2026-12-23-event-insights.mysql.sql`
-(both additive; `preflight.php` now lists anything missing). SDK 2.4.0 is drop-in; events **with properties** need this server.
+(both additive; `preflight.php` now lists anything missing). SDK 2.4.1 is drop-in; events **with properties** need this server.
 
 ### Manual checks for the owner: review fixes
 
@@ -240,4 +240,4 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql` and
 - [ ] Shared carrier addresses (B6): watch `refused.too_many` in Analytics for the first days after deploy.
 - [ ] Point an uptime monitor at `GET /api/v1/health/ready` (B5).
 - [ ] GitHub: push the branch and check that `.github/workflows/ci.yml` passes, including the MariaDB job (B8).
-- [ ] Waraqatak: re-vendor SDK 2.4.0 (commit c696b20); ship events with properties only after this server is deployed.
+- [ ] Waraqatak: re-vendor SDK 2.4.1 (commit 58d8081); ship events with properties only after this server is deployed.
