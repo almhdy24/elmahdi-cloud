@@ -46,6 +46,6 @@ final class Health
         if (!is_writable($root)) $problems[]='root_not_writable';
         $free=@disk_free_space($root);
         if (is_float($free) && $free<50*1048576) $problems[]='disk_low';
-        return ['problems'=>$problems,'php'=>$php,'extensions'=>$extensions,'argon2id'=>defined('PASSWORD_ARGON2ID'),'integrity'=>$integrity];
+        return ['operations'=>Operations::report($root),'problems'=>$problems,'php'=>$php,'extensions'=>$extensions,'argon2id'=>defined('PASSWORD_ARGON2ID'),'integrity'=>$integrity];
     }
 }

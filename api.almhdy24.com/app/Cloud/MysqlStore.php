@@ -19,7 +19,7 @@ final class MysqlStore implements Db
     private const LOCK = 'elmahdi-cloud-control';
 
     /** @param array{hostname:string,database:string,username:string,password:string,port?:int|string,socket?:string} $cfg */
-    public function __construct(array $cfg, bool $requireSchema = true)
+    public function __construct(array $cfg, bool $requireSchema = true, private ?string $root = null)
     {
         $dsn = !empty($cfg['socket'])
             ? 'mysql:unix_socket='.$cfg['socket'].';dbname='.$cfg['database'].';charset=utf8mb4'
@@ -82,6 +82,7 @@ final class MysqlStore implements Db
             return $st;
         } catch (\PDOException $e) {
             $code = (int)($e->errorInfo[1] ?? 0);
+            if ($code===1205 && $this->root) Operations::count($this->root,'lock_timeouts');
             if (in_array($code, [1205, 1213, 2006, 2013], true)) throw new Fault('busy', 503);   // lock wait, deadlock, server gone
             throw $e;
         }
@@ -120,7 +121,27 @@ final class MysqlStore implements Db
     /** One writer at a time, like SQLite's BEGIN IMMEDIATE: a named lock wraps the transaction. */
     public function atomic(callable $work): mixed
     {
-        $got = $this->db->query("SELECT GET_LOCK('".self::LOCK."', 5)")->fetchColumn();
+        return $this->locked(self::LOCK, $work);
+    }
+
+    public static function meterLock(string $pid, string $app): string
+    {
+        return 'ec-meter-'.substr(hash('sha256', $pid."\0".$app), 0, 55);
+    }
+
+    public function metered(array $app, callable $work): mixed
+    {
+        return $this->locked(self::meterLock($app['pid'], $app['slug']), $work);
+    }
+
+    private function locked(string $name, callable $work): mixed
+    {
+        $got = $this->db->query("SELECT GET_LOCK('$name', 0)")->fetchColumn();
+        if ((string)$got === '0') {
+            if ($this->root) Operations::count($this->root,'lock_waits');
+            $got = $this->db->query("SELECT GET_LOCK('$name', 5)")->fetchColumn();
+            if ((int)$got !== 1 && $this->root) Operations::count($this->root,'lock_timeouts');
+        }
         Fault::check((int)$got === 1, 'busy', 503);
         try {
             $this->db->beginTransaction();
@@ -133,7 +154,7 @@ final class MysqlStore implements Db
                 throw $e;
             }
         } finally {
-            $this->db->query("DO RELEASE_LOCK('".self::LOCK."')");
+            $this->db->query("DO RELEASE_LOCK('$name')");
         }
     }
 

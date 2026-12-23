@@ -9,7 +9,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 umask(0077);
 require __DIR__.'/vendor/autoload.php';
-use App\Cloud\{Control,Offsite,SchemaCheck};
+use App\Cloud\{Control,Offsite,SchemaCheck,Operations};
 if (is_file(__DIR__.'/.env')) (new CodeIgniter\Config\DotEnv(__DIR__))->load();
 $env = static fn(string $k): string => is_string($v = $_ENV[$k] ?? $_SERVER[$k] ?? getenv($k)) ? $v : '';
 $root = __DIR__.'/writable/cloud/';
@@ -91,12 +91,14 @@ try {
     }
     $r = Offsite::run($files, $key, $tmp, $put, $list, $delete);
     echo "day: {$r['day']}\nfiles: {$r['files']}\nencrypted bytes: {$r['bytes']}\nold files removed: {$r['removed']}\n";
+    Operations::job($root,'offsite_backup',true,['files'=>$r['files'],'bytes'=>$r['bytes'],'removed'=>$r['removed']]);
     $status = 0;
 } catch (Throwable $e) {
     // The message names what failed; it never holds credentials (the key and R2 secret are not part of any message).
     // A database error can name the user and host, so only its kind is printed.
     echo 'FAIL '.($e instanceof App\Cloud\Fault ? $e->getMessage() : ($e instanceof PDOException ? 'database error (details not printed)' : get_class($e).': '.$e->getMessage()))."\n";
     $status = 1;
+    try { Operations::job($root,'offsite_backup',false); } catch (Throwable) {}
 } finally {
     if (isset($tmp) && is_dir($tmp)) { foreach (glob($tmp.'/*') ?: [] as $f) unlink($f); rmdir($tmp); }
 }

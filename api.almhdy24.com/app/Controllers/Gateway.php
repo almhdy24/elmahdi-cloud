@@ -3,10 +3,11 @@
 declare(strict_types=1);
 namespace App\Controllers;
 
-use App\Cloud\{EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
+use App\Cloud\{Operations,EventInsights,Ed25519,SyncAdmin,SyncDb,SyncRelay,StorageBudget,BackupDownload,ClientInfo,AppBackup,Feedback,FeedbackAdmin,Push,PushAdmin,Control,Crashes,Idempotency,LicenseAdmin,Ai,ResendWebhook,Connectors,Meter,Objects,ProviderHttp,TransactionalMail,Budget,Data,Fault,Flags,Identity,Licensing,Owner,Projects,StoragePolicy,Store};
 
 final class Gateway extends BaseController
 {
+    private ?string $service=null;
     private bool $local = false;
     private Projects $projects;
     private array $auth;
@@ -24,7 +25,14 @@ final class Gateway extends BaseController
      */
     public static function appMinute(array $app): int
     {
+        if ((int)$app['daily'] === 0) return 20000;   // no daily cap: the per-minute budget stays, at its maximum
         return max(1200, min(20000, intdiv((int)$app['daily'] * 10, 1440)));
+    }
+
+    /** The daily request cap of an app; 0 in the console means no daily cap (sync, AI, mail and minute limits still apply). */
+    public static function dailyLimit(array $app): int
+    {
+        return (int)$app['daily'] === 0 ? PHP_INT_MAX : (int)$app['daily'];
     }
 
     /**
@@ -67,7 +75,7 @@ final class Gateway extends BaseController
         return $this->response->setStatusCode(404)->setJSON(['ok'=>false,'code'=>'not_found','message_key'=>'not_found']);
     }
 
-    private function run(callable $work, bool $exclusive = false)
+    private function run(callable $work, bool $exclusive = false, bool $storage = true)
     {
         umask(0077);
         header_remove('X-Powered-By');
@@ -90,10 +98,11 @@ final class Gateway extends BaseController
             $fake=PHP_SAPI==='cli-server' ? getenv('EC_TEST_PROVIDER') : false;
             if (is_string($fake) && $fake!=='' && is_file($fake)) $http=require $fake;
             $this->projects = new Projects(Control::open($root),$root,$this->auth['sign'],$http);
-            StorageBudget::apply($this->projects->db);
+            if ($storage) StorageBudget::apply($this->projects->db);
             $out = $work();
             return is_array($out) ? $this->response->setJSON(['ok'=>true]+$out) : $out;
         } catch (\Throwable $e) {
+            if ($e instanceof \PDOException && in_array((int)($e->errorInfo[1]??0),[5,6],true)) Operations::count($root,'sqlite_busy');
             if ($e instanceof \PDOException && str_contains($e->getMessage(),'database is locked')) $e = new Fault('busy',503);
             if (!$e instanceof Fault) {
                 log_message('error','Cloud failure {type} at {file} line {line}',[
@@ -109,6 +118,13 @@ final class Gateway extends BaseController
             return $this->response->setStatusCode($e->getCode())->setJSON(['ok'=>false,'code'=>$e->getMessage(),'message_key'=>$e->getMessage()]
                 +($e->details?['details'=>$e->details]:[]));
         } finally {
+            if ($this->service!==null && $this->refusedApp!==null) {
+                try {
+                    (new Meter($this->projects->db,$this->refusedApp))->response($this->service,$this->response->getStatusCode());
+                } catch (\Throwable) {
+                    // Best effort, including when the database that failed is the console.
+                }
+            }
             if (isset($lock) && is_resource($lock)) fclose($lock);
         }
     }
@@ -256,21 +272,29 @@ final class Gateway extends BaseController
 
     public function appClient(string $project,string $env,string $slug,string $service,string $part='')
     {
-        return $this->run(function () use ($project,$env,$service,$part,$slug) {
+        $token = $this->request->getHeaderLine('Authorization');
+        $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
+        $licenseRead=$service==='licenses' && $part==='check' && $token==='';
+        $storage=!$licenseRead && !in_array($service,['config','flags'],true);
+        return $this->run(function () use ($project,$env,$service,$part,$slug,$licenseRead,$token) {
             $p = $this->projects->find($project,$env);
             $registry=$this->projects->platform();
             $app=$registry->app($p['id'],$slug);
             $this->refusedApp=$app;
+            $this->service=$service;
             if ($this->cors($app['origin'],false)) return $this->response->setStatusCode(204);
             if ($service==='sync') return $this->sync($p,$app,$slug,$part);
+            $core=in_array($service,['config','flags'],true) ||
+                ($service==='licenses' && in_array($part,['check','trial-status'],true));
+            $prefix=$core?'core-':'';
             // B6: behind a carrier or office NAT many phones share one address. With an installation key the limit is that
             // installation's (120 a minute) and the address only has a 10 times higher guard; without one, 120 per address.
             $installation=$this->request->getHeaderLine('X-Installation-Key');
             if (preg_match('/^[a-f0-9]{64}$/D',$installation)===1) {
-                $this->limit('public-guard',1200);
-                Budget::check($this->projects->root,'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
+                $this->limit($prefix.'public-guard',1200);
+                Budget::check($this->projects->root,$prefix.'public-installation',$p['id'].'/'.$slug.'/'.$installation,120);
             } else {
-                $this->limit('public',120);
+                $this->limit($prefix.'public',120);
             }
             $upload = in_array($service,['storage','objects','app-storage'],true) && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
             $form = isset(self::FORM_LIMITS[$service]) && $this->request->getMethod()==='POST' && str_starts_with($this->request->getHeaderLine('Content-Type'),'multipart/form-data');
@@ -300,10 +324,9 @@ final class Gateway extends BaseController
             if ($kind==='server') Fault::check($this->request->getHeaderLine('Origin')==='','server_only',403);
             if ($app['platform']==='web' && $kind==='public') Fault::check($this->request->getHeaderLine('Origin')===$app['origin'],'origin',403);
             $meter=new Meter($this->projects->db,$app);
-            // Licence checks, config and flags have a counter of their own, so other services can never lock them out (A2).
-            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore($app['daily']);
-            else $meter->reserve('requests',$app['daily']);
-            Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
+            Budget::check($this->projects->root,$prefix.'app',$p['id'].'/'.$slug,self::appMinute($app));
+            if (in_array($service,['licenses','config','flags'],true) && !str_starts_with($part,'admin-')) $meter->reserveCore(self::dailyLimit($app));
+            else $meter->reserve('requests',self::dailyLimit($app));
             if ($service==='events') {
                 // D5 to D8: names (as before) or {name, props}; an optional app version. The meter counts first; insights
                 // record only what it counted and never fail the request.
@@ -334,11 +357,9 @@ final class Gateway extends BaseController
                 Fault::check($kind==='server','server_only',403);
                 return (new TransactionalMail($this->projects->db,$vault,$transport,$this->auth['sign']))->send($app,$in);
             }
-            $db = $this->projects->storeFor($p,$app,'auth');
+            $db = $licenseRead ? null : $this->projects->storeFor($p,$app,'auth');
             $key=$this->request->getHeaderLine('X-Installation-Key');
             $fp=$this->request->getHeaderLine('X-Hardware-Fingerprint');
-            $token = $this->request->getHeaderLine('Authorization');
-            $token = str_starts_with($token,'Bearer ') ? substr($token,7) : '';
             if ($service==='push') {
                 // Public keys only: a server key has no installation and nothing to register.
                 Fault::check($kind==='public','denied',403);
@@ -490,7 +511,7 @@ final class Gateway extends BaseController
                 $out['query'] = '?expires='.$expires.'&sig='.hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$out['id'].'/'.$expires,$this->auth['sign']);
             }
             return $out;
-        });
+        },storage:$storage);
     }
 
     /**
@@ -521,8 +542,8 @@ final class Gateway extends BaseController
         $metered=false;
         $meter=function (bool $signed) use ($app,$p,$slug,&$metered): void {
             $metered=true;
-            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
             Budget::check($this->projects->root,'app',$p['id'].'/'.$slug,self::appMinute($app));
+            (new Meter($this->projects->db,$app))->reserve($signed ? 'sync' : 'sync.pair',$signed ? self::SYNC_DAILY : self::SYNC_PAIR_DAILY);
         };
         Fault::check(Ed25519::available(),'unavailable',503);
         $body=(string)$this->request->getBody();
@@ -634,9 +655,11 @@ final class Gateway extends BaseController
             $sig = hash_hmac('sha256',$p['id'].'/'.$slug.'/'.$id.'/'.$expires,$this->auth['sign']);
             $signed = $expires>=time() && hash_equals($sig,(string)$this->request->getGet('sig'));
             $app=$this->projects->platform()->app($p['id'],$slug);
+            $this->refusedApp=$app;
+            $this->service='files';
             StoragePolicy::resolve($app,['backend'=>'local']);
             Fault::check(in_array('files.read',$app['scopes'],true),'denied',403);
-            (new Meter($this->projects->db,$app))->reserve('requests',$app['daily']);
+            (new Meter($this->projects->db,$app))->reserve('requests',self::dailyLimit($app));
             $row = $this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND (public=1 OR CAST(? AS INTEGER)=1)',[$id,(int)$signed]);
             return $this->fileResponse($row);
         });
@@ -654,6 +677,8 @@ final class Gateway extends BaseController
             $meta=$this->projects->db->one('SELECT id FROM feedback_files WHERE id=? AND pid=? AND app=?',[$id,$p['id'],$slug]);
             Fault::check($meta,'not_found',404);
             $app=$this->projects->platform()->app($p['id'],$slug,false);
+            $this->refusedApp=$app;
+            $this->service='feedback-files';
             $row=$this->projects->storeFor($p,$app,'data')->one('SELECT name,mime,body FROM files WHERE id=? AND subject LIKE ?',[$id,'fb:%']);
             return $this->fileResponse($row);
         });

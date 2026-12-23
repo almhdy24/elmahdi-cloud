@@ -62,12 +62,22 @@ try {
     $json=['Content-Type'=>'application/json','X-Project-Key'=>$key,'X-Installation-Key'=>str_repeat('ab',32)];
     $junk=['X-Sync-Group'=>sync_id(),'X-Sync-Device'=>sync_id(),'X-Sync-Timestamp'=>(string)(int)floor(microtime(true)*1000),
         'X-Sync-Nonce'=>SyncEnvelope::b64u(random_bytes(16)),'X-Sync-Signature'=>SyncEnvelope::b64u(random_bytes(64))];
+    // Config and installation checks need neither the environment store nor disk budget calculations.
+    $store=$root.$pid.'_books.sqlite';
+    rename($store,$store.'.away');
+    verify($http($A.'config','',$json,'GET')[0]===200,'config independent of storage');
+    verify($http($A.'licenses/check','{}',$json)[0]===200,'tokenless check independent of storage');
+    rename($store.'.away',$store);
+
+    $seed('requests',0);
+    verify($count('svc.config')===1 && $count('svc.licenses')===1 && $count('status.2xx')===2,'service and status counts');
     // 1. A flood of junk, unsigned sync calls, more than the whole daily allowance.
     $codes=[];
     for ($i=0;$i<$daily+20;$i++) { [$s,$j]=$http($A.'sync/hello','{}',$junk+$json); $codes[$j['code'] ?? $s]=($codes[$j['code'] ?? $s] ?? 0)+1; }
     verify($count('requests')===0 && $count('sync')===0,'junk sync is not metered: requests '.$count('requests').', sync '.$count('sync'));
     verify(($codes['too_many'] ?? 0)>0,'junk sync is cut off per address after a few failures '.json_encode($codes));
     verify($count('refused.too_many')>0,'refusals are counted per app and code');
+    verify($count('svc.sync')===$daily+20 && $count('status.4xx')===$daily+20,'rejected requests counted');
     // 2. The real licence check still answers.
     [$s,$j]=$http($A.'licenses/check','{}',$json);
     verify($s===200 && $j['ok']===true,'licenses/check after a junk sync flood '.json_encode($j));
@@ -100,6 +110,15 @@ try {
     verify($s===200,'licenses/check with sync at its cap');
     [$s,$j]=$http($A.'config','',$json,'GET');
     verify($s===200,'config with sync at its cap '.json_encode($j));
+    $bucket=hash('sha256',"app\0".$pid.'/books');
+    file_put_contents($root.'rate-'.substr($bucket,0,2),json_encode([$bucket=>[time()+60,1200]]));
+    $before=$count('requests');
+    [$s,$j]=$http($A.'notices','',$json,'GET');
+    verify($s===429 && $j['code']==='too_many' && $count('requests')===$before,'minute before daily');
+    [$s,$j]=$signed('status',[]);
+    verify($s===429 && $j['code']==='too_many','sync minute before daily');
+    verify($http($A.'licenses/check','{}',$json)[0]===200 && $http($A.'config','',$json,'GET')[0]===200,'protected minute');
+    foreach (glob($root.'rate-*') as $f) unlink($f);
     // 4. Licenses, config and flags keep working when the shared allowance is used up by other services.
     $seed('requests',$daily);
     [$s,$j]=$http($A.'notices','',$json,'GET');

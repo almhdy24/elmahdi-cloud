@@ -38,6 +38,18 @@ Files go to `offsite/<YYYY-MM-DD>/<name>.enc`. Days older than 14 are deleted by
    notify on errors. Run it once with **Run Now**: the output lists the day, the number of files and the bytes uploaded,
    or one `FAIL` line saying what is wrong (it never prints the key or the R2 secret).
 
+## Offline restore drill
+
+Download one complete day into an otherwise empty directory. Keep the base64 key file outside it and out of version control. On an isolated machine with PHP CLI, PDO SQLite and OpenSSL, allow temporary disk space for the full plaintext set and run from the repository root.
+
+```sh
+php tools/offsite-restore-drill.php /path/to/downloaded-day < /path/to/key.txt
+```
+
+The tool decrypts into a private temporary directory, requires the manifest, owner file and console export or database, checks the exact inventory, byte lengths and SHA-256 digests, and runs `PRAGMA integrity_check` on every SQLite store. It rejects symlinks, extra files and mixed or incomplete sets. It deletes its temporary copies on normal success or failure. After an interrupted run, check the system temporary directory for leftover `ec-offsite-drill-*` folders.
+
+Exit 0 prints PASS with payload and SQLite counts. Exit 1 prints FAIL with the stage and counts. Exit 2 indicates incorrect command usage. No key, file contents or database errors are printed. A pass verifies the downloaded files against the manifest. It cannot detect data omitted before manifest creation. Rehearse the MySQL JSONL import and application checks separately in a disposable environment.
+
 ## Restore
 
 1. Download the files of the day you need from the bucket (Cloudflare dashboard, or any S3 tool).

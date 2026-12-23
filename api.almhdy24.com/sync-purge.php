@@ -11,16 +11,23 @@ umask(0077);
 require __DIR__.'/vendor/autoload.php';
 if (is_file(__DIR__.'/.env')) (new CodeIgniter\Config\DotEnv(__DIR__))->load();   // database.default.* for a MySQL console database
 $root = __DIR__.'/writable/cloud/';
-if (!is_file($root.App\Cloud\SyncDb::FILE)) { echo "No sync data yet.\n"; exit(0); }
-$control = App\Cloud\Control::open($root);
-$sync = App\Cloud\SyncDb::open($root);
-$now = (int)floor(microtime(true) * 1000);
-$total = [];
-// Bounded rounds: a large backlog is worked off in several passes of the same idempotent routine.
-for ($round = 0; $round < 20; $round++) {
-    $done = App\Cloud\SyncRelay::purge($sync, $now, fn(string $pid, string $app) => (bool)$control->one('SELECT 1 FROM apps WHERE pid=? AND slug=?', [$pid, $app]), 5000);
-    foreach ($done as $k => $n) $total[$k] = ($total[$k] ?? 0) + $n;
-    if ($done['entries'] < 5000) break;
+use App\Cloud\{Control,Operations,SyncDb,SyncRelay};
+try {
+    $lock=fopen($root.'sync-purge.lock','c');
+    if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) { echo "Purge busy.\n"; exit(1); }
+    $done=[];
+    if (is_file($root.SyncDb::FILE)) {
+        $control=Control::open($root);
+        $sync=SyncDb::open($root);
+        $done=SyncRelay::purge($sync,(int)floor(microtime(true)*1000),
+            fn(string $pid,string $app)=>(bool)$control->one('SELECT 1 FROM apps WHERE pid=? AND slug=?',[$pid,$app]),5000);
+        if ($sync->check()!=='ok') throw new RuntimeException('integrity');
+        echo "integrity: ok\n";
+    } else echo "No sync data yet.\n";
+    Operations::job($root,'sync_purge',true,$done);
+    foreach ($done as $k=>$n) echo $k.': '.$n.PHP_EOL;
+} catch (Throwable $e) {
+    try { Operations::job($root,'sync_purge',false); } catch (Throwable) {}
+    echo "FAIL sync purge\n";
+    exit(1);
 }
-foreach ($total as $k => $n) echo $k.': '.$n.PHP_EOL;
-echo 'integrity: '.$sync->check().PHP_EOL;

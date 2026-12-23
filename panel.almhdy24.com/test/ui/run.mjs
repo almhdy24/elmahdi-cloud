@@ -378,7 +378,8 @@ for(const fx of ['full.json','no-apps.json']){
  r=await renderObj(comps.providers,'providers',withPush(full));check('providers with FCM',r)
  ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('my-app-1a2b3')&&r.html.includes('Test'),'providers lists Firebase with its project and a Test button')
  r=await renderObj(comps.providers,'providers',withPush(full,{provider:false}));check('providers without FCM',r)
- ok(r.html.includes('Firebase Cloud Messaging')&&r.html.includes('Not configured')&&!r.html.includes('>Test<'),'an unconfigured Firebase has no Test button')
+ {const fcmRow=(r.html.match(/<tr\b(?:(?!<\/tr>)[\s\S])*Firebase Cloud Messaging(?:(?!<\/tr>)[\s\S])*<\/tr>/)||[''])[0]
+ ok(fcmRow.includes('Not configured')&&!fcmRow.includes('>Test<'),'an unconfigured Firebase has no Test button')}
  // no app name as an example, scope and error wording
  const {errors}=await load('/messages.ts')
  for(const c of ['invalid_token','invalid_topic','topic_limit','device_limit','invalid_audience','invalid_push','invalid_push_data','invalid_push_link','empty_audience','audience_too_large','push_not_found','push_finished','fcm_auth','fcm_denied','fcm_rejected','fcm_unreachable','not_registered','invalid_platform','invalid_locale'])ok(!!errors[c],'missing message for '+c)
@@ -754,6 +755,41 @@ for(const fx of ['full.json','no-apps.json']){
  raw.report=rep
  const old=await renderObj(comps.analytics,'analytics',raw);check('analytics without insights',old)
  ok(!/Active installations|Retention|Unique installations/.test(old.html),'no insights sections before the migration')
+}
+// Provider tests: a Test button on each configured, enabled provider that has an end-to-end test.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'))
+ raw.providers=[{service:'r2',enabled:1,settings:{account:'a'.repeat(32),bucket:'b'},updated:1},{service:'gemini',enabled:1,settings:{},updated:1},{service:'openai',enabled:0,settings:{},updated:1}]
+ const r=await renderObj(comps.providers,'providers',raw);check('providers with tests',r)
+ ok((r.html.match(/>Test</g)||[]).length===2,'Test on R2 and Gemini, not on the disabled OpenAI or unconfigured Resend')
+ ok(typeof (await load('/labels.ts')).actions['provider-test']==='string','audit label for provider tests')
+}
+// Delete is offered for revoked keys only (revoke is the archive step).
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));const app=raw.apps?.[0]?.slug||'demo'
+ raw.keys=[{id:'aaaa1111bbbb2222',app,kind:'public',scopes:'["config.read"]',created:1,revoked:null,label:'',last_used:null},
+  {id:'cccc3333dddd4444',app,kind:'public',scopes:'["config.read"]',created:1,revoked:2,label:'',last_used:null}]
+ const r=await renderObj(comps.keys,'keys',raw);check('keys delete',r)
+ ok((r.html.match(/>Delete</g)||[]).length===1 && (r.html.match(/>Revoke</g)||[]).length===1,'Delete on the revoked key only, Revoke on the active one')
+}
+// Unlimited daily requests: daily 0 shows as no limit and never as a warning.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const raw=JSON.parse(readFileSync(join(here,'fixtures','full.json'),'utf8'));const day=new Date().toISOString().slice(0,10);const base=raw.apps?.[0]||{}
+ raw.apps=[{...base,slug:'big',name:'Big',enabled:1,daily:0}];raw.usage=[{app:'big',day,metric:'requests',count:250000,units_in:0,units_out:0,cost:0,failures:0}]
+ const r=await renderObj(comps.overview,'overview',raw);check('overview unlimited app',r)
+ const t=r.html.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ')
+ ok(/250,000 · No limit requests/.test(t)&&!/Big<\/bdi> is at/.test(r.html),'an unlimited app shows its count with no limit and no warning: '+t.slice(t.indexOf('Busiest'),t.indexOf('Busiest')+80))
+ ok(/0 = unlimited/.test(readFileSync(join(here,'../../src/pages/Apps.vue'),'utf8')),'the Apps form explains 0')
+}
+// Rotating a key never sends the form's app; the one-time config names the key's own app.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const keys=readFileSync(join(here,'../../src/pages/Keys.vue'),'utf8'),apiSrc2=readFileSync(join(here,'../../src/api.ts'),'utf8')
+ ok(/if\(action\.value!=='issue'\)return change\(action\.value,\{password,key_id:id\.value\}\)/.test(keys),'rotate and revoke send only the key id')
+ ok(apiSrc2.includes('app:key?.app||input.app||undefined}'),'the secret dialog prefers the key\'s own app')
 }
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)

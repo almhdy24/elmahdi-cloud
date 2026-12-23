@@ -24,7 +24,12 @@ final class Control
     public static function open(string $root): Db
     {
         $cfg = self::configured();
-        return $cfg ? new MysqlStore($cfg) : new Store($root.'control.sqlite');
+        try {
+            return $cfg ? new MysqlStore($cfg,true,$root) : new Store($root.'control.sqlite');
+        } catch (\Throwable $e) {
+            Operations::count($root,'console_failures');
+            throw $e;
+        }
     }
 
     /** A new, empty control database. $path is the SQLite file (without extension needed); ignored on MySQL, where every table is dropped and re-imported (needs EC_ALLOW_RESET=1). */

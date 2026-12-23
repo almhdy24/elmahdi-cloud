@@ -224,7 +224,7 @@ export async function change(action:string,body:object={},headers:Record<string,
    const meta=(r.secretMeta??r) as {kind?:string;scopes?:string[]}
    const kind=meta.kind||key?.kind||input.kind||(action==='application'?'public':undefined)
    const scopes=meta.scopes||(key?parseList(key.scopes):input.scopes?.filter(s=>s!=='mail.send'||kind==='server'))
-   secretMeta.value={kind,scopes,until:Number(r.until)||undefined,app:input.app||key?.app||undefined}
+   secretMeta.value={kind,scopes,until:Number(r.until)||undefined,app:key?.app||input.app||undefined}
    secretTitle.value=r.until?'One-time code, valid until '+date(Number(r.until)):'Copy the key now'
    secret.value=String(r.secret)
   }

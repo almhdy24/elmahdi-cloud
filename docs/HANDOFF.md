@@ -25,6 +25,14 @@ New facts since then: the production PHP settings (see `AGENTS.md`): PHP 8.5.13 
 
 | Phase | Scope | Status | Commit | Notes |
 |---|---|---|---|---|
+| Docs | correct the SDK path and panel map and record verification gaps | local checks passed | this commit | Check all 19 pages, English errors and API telemetry fields against the guide. Passed repository-docs and reran SQLite scale-limits, meter-concurrency and quota-isolation. |
+| R2 | verify encrypted offsite downloads in a disposable restore drill | local checks passed | 77b94bc | Require an exact manifest, owner and console. Check sizes, hashes and SQLite integrity without importing MySQL. Local offsite and offsite-script passed with wrong key, missing file, substitution and corruption cases. |
+| R6 | persist targeted config with optional stale fallback in 2.5.0 | local checks passed | a9dd086 | Revalidate cached ETags and allow transport or 5xx fallback only within the chosen age. Defaults to zero. Offline dart analyze, app.dart and config_cache.dart passed. |
+| R5 | report request counts and scheduled maintenance health | local checks passed | b0bb2fd | Add best-effort telemetry, 26-hour job freshness and paged purge with integrity failure exits. SQLite operations, quota-isolation, offsite-script, sync-relay, sync-gateway, env-backup and health-ready passed. MySQL waits pending. |
+| R4 | skip storage work for console-only reads | local checks passed | 97eac45 | Only config, flags and tokenless license checks bypass storage budgeting. SQLite quota-isolation with missing app store, flags, trial and licenses-admin passed. |
+| R3 | protect core minute allowances before daily reservations | local checks passed | d495899 | Separate caller and app buckets for reads. Keep mutations on ordinary minute limits and preserve daily accounting. SQLite quota-isolation, shared-address and budget passed. |
+| R8 | stage environment snapshots before console transactions | local checks passed | 0383a50 | Recheck identity and version before rotation or restore and audit. Staging needs room for all copies. SQLite env-backup and change-feed passed including a stale publication race. |
+| R1 | scope metering locks to each project and app | local checks passed | 54a3f7d | One lock covers coupled counters and analytics. SQLite only. Passed meter-concurrency, meter, quota-isolation and event-insights. MariaDB concurrency pending. |
 | UX | Panel mobile polish | local checks passed | 0c97371 | 2,914 UI checks, type check, one production build and extracted ZIP review. Merged to main. Refreshed the panel ZIP and SHA256SUMS in release/plesk/. See PANEL_UX_CHECKLIST.md and dist-zip/DEPLOY.md. |
 | 1 | Dialog tone/typed/labels, SecretDialog, Settings danger zone, env identity | passed | 7380031 | Panel check and build, PHP lint and database recovery fixture passed. |
 | 2 | Route-scoped context, stale-while-revalidate, session-expiry dialog | passed | 90ab916 | Panel check and build passed. Route and session behavior awaits manual checks. |
@@ -243,3 +251,9 @@ Deploy notes (owner): MySQL needs `migrations/2026-12-23-key-meta.mysql.sql`, `m
 - [ ] Settings, Alerts: enter your email; with a Resend provider (or SMTP in .env) you get one email when an app hits its daily limit.
 - [x] GitHub: branch pushed; `ci.yml` green on run 51431769543 (SQLite and MariaDB 10.11 suites, console, license-admin, SDK). The repository was made public on 23 Dec 2026 (owner's decision) so Actions could run.
 - [ ] Waraqatak: re-vendor SDK 2.4.1 (commit 58d8081); ship events with properties only after this server is deployed.
+
+### Manual checks for the owner and verifier (2026-12-24 review)
+
+- On disposable MariaDB, race final reservations, AI adjustments, core and ordinary requests and independent apps. Confirm named lock waits and timeout counts and check that unrelated metering progresses during a large backup.
+- On a real phone with a private config storage adapter, restart offline inside and beyond the stale window. Check maintenance and update behavior, then reconnect and revalidate.
+- In a disposable environment, inspect the two scheduled job receipts, elapsed purge time, staging disk headroom and recovery of a representative MySQL JSONL export. The offline file drill checks digests and SQLite integrity only.

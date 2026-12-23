@@ -1,6 +1,6 @@
 name: elmahdi_cloud
 description: Elmahdi Cloud licensing and storage client for Flutter and Dart apps.
-version: 2.4.1
+version: 2.5.0
 publish_to: none
 repository: https://github.com/almhdy24/elmahdi-cloud-dart
 issue_tracker: https://github.com/almhdy24/elmahdi-cloud-dart/issues

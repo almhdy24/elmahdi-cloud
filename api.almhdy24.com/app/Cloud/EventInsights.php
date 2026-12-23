@@ -89,7 +89,7 @@ final class EventInsights
     {
         try {
             if (!self::ready($this->db)) return;
-            $this->db->atomic(fn() => $this->write($app, $events, $installation, $version));
+            (new Meter($this->db, $app))->transaction(fn() => $this->write($app, $events, $installation, $version));
         } catch (\Throwable) {
         }
     }
