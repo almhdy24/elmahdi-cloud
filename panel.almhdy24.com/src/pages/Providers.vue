@@ -36,10 +36,13 @@ function openTest(service:string){probe.value={service,to:data.value.alerts?.ema
 const testText=(r:Record<string,unknown>)=>r.service==='resend'?'Resend accepted the test email to '+r.to+' (id '+r.message_id+'). Delivery shows in Email when the webhook is set.'
  :r.service==='r2'?'R2 wrote, read back and deleted a test file ('+r.bytes+' bytes, '+r.ms+' ms).'
  :String(r.model)+' answered "'+String(r.reply)+'" ('+r.ms+' ms, '+r.input_tokens+' + '+r.output_tokens+' tokens).'
+// Through run(): it shows the error in the dialog (and keeps it open) when the test fails; a bare request() failure was silent.
 async function runTest(password:string){
- const r=await request<Record<string,unknown>>('provider-test',{project:ctx.project,env:ctx.env,service:probe.value.service,password,
-  ...(probe.value.service==='resend'?{to:probe.value.to}:{}),...(['openai','gemini'].includes(probe.value.service)?{model:probe.value.model}:{})})
- inform(testText(r))
+ await run(async()=>{
+  const r=await request<Record<string,unknown>>('provider-test',{project:ctx.project,env:ctx.env,service:probe.value.service,password,
+   ...(probe.value.service==='resend'?{to:probe.value.to}:{}),...(['openai','gemini'].includes(probe.value.service)?{model:probe.value.model}:{})})
+  inform(testText(r))
+ })
  probe.value.service=''
 }
 </script>

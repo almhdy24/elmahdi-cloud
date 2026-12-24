@@ -932,6 +932,13 @@ async function setupPage(component,props={}){
   cases++;if(!api.error.value.includes(field)||!api.error.value.includes('JSON')||input.value!=='{broken'||requests)fail(field+' JSON needs a visible field error and retained input')
  }
 }
+// A failing provider test must show its error: runTest goes through run(), which sets the visible error for the dialog.
+{
+ const ok=(c,m)=>{cases++;if(!c)fail(m)}
+ const src=readFileSync(join(here,'../../src/pages/Providers.vue'),'utf8')
+ const body=src.slice(src.indexOf('async function runTest'),src.indexOf('</script>'))
+ ok(/await run\(async\(\)=>\{[\s\S]*request<Record<string,unknown>>\('provider-test'/.test(body),'provider test errors are shown (request wrapped in run)')
+}
 await server.close()
 if(process.env.LATIN)for(const [k,v] of latin)console.log('LATIN',v.split(' · ').slice(-1)[0],'|',k)
 console.log(cases+' checks, '+failures+' failures')
